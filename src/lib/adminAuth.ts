@@ -19,7 +19,9 @@ export interface AdminUser {
   // instance of it, seeded directly (not through the normal invite flow
   // a client would use) and exempt from the content-permission lock
   // (see the enforce_content_permission trigger).
-  role: 'owner' | 'staff' | 'agency';
+  // 'assistant' is the search growth agents' read-only login (0093):
+  // it never uses this admin, so it always gets the no-access screen.
+  role: 'owner' | 'staff' | 'agency' | 'assistant';
   status: 'pending' | 'active';
   // Set only on a 'staff' row that's a specific counselor's own login —
   // see 0028_counselor_card.sql. Grants access to
@@ -31,6 +33,8 @@ export interface AdminUser {
 }
 
 const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
+  // The agents' login never uses the admin (see tryShowAuthed).
+  assistant: [],
   owner: [
     'today',
     'analytics',
@@ -218,7 +222,7 @@ export function initAdminAuth(
   // a different nav item, doesn't fight them back to it.
   async function tryShowAuthed(isFreshLogin = false) {
     const adminUser = await resolveAdminUser();
-    if (!adminUser || adminUser.status !== 'active') {
+    if (!adminUser || adminUser.status !== 'active' || adminUser.role === 'assistant') {
       showNoAccessState();
       return;
     }

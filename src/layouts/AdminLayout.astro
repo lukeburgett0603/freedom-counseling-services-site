@@ -359,7 +359,7 @@ const svg = (name: string) =>
   });
 
   // Filled in once adminAuth.ts knows who's signed in.
-  const ROLE_LABEL: Record<AdminUser['role'], string> = { owner: 'Practice owner', staff: 'Team member', agency: 'Therapy Marketing Co.' };
+  const ROLE_LABEL: Record<AdminUser['role'], string> = { owner: 'Practice owner', staff: 'Team member', agency: 'Therapy Marketing Co.', assistant: 'TMC Assistant' };
   window.addEventListener('admin:authed', (event) => {
     const user = (event as CustomEvent<AdminUser>).detail;
     const name = user.display_name?.trim() || (user.email || '').split('@')[0].replace(/[._-]+/g, ' ').trim();

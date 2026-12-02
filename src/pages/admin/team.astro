@@ -68,7 +68,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   type TeamMember = {
     id: string;
     email: string;
-    role: 'owner' | 'staff' | 'agency';
+    role: 'owner' | 'staff' | 'agency' | 'assistant';
     status: 'pending' | 'active';
     linked_counselor_page_id: string | null;
     display_name: string | null;
@@ -134,6 +134,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         const role =
           member.role === 'agency'
             ? 'Agency support'
+            : member.role === 'assistant'
+              ? 'TMC Assistant (read only)'
             : member.role === 'owner'
               ? 'Owner'
               : linkedPage
