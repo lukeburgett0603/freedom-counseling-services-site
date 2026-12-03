@@ -35,6 +35,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     reviewed_at: string | null;
     submitted_by: string | null;
     created_at: string;
+    // Why (0094): set by the TMC Assistant's page optimizer, else null.
+    reason: string | null;
   };
 
   type PageInfo = { id: string; title: string };
@@ -44,6 +46,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   // the submit side.
   const FIELD_LABELS: Record<string, string> = {
     h1: 'Page heading (H1)',
+    meta_title: 'Search title',
     meta_description: 'Meta description',
     focus_keyword: 'Focus keyword',
     hero_subhead: 'Hero subheading',
@@ -72,6 +75,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   // enforce_content_permission entirely, so this write always succeeds).
   const FIELD_COLUMNS: Record<string, string> = {
     h1: 'h1',
+    meta_title: 'meta_title',
     meta_description: 'meta_description',
     focus_keyword: 'focus_keyword',
     hero_subhead: 'hero_subhead',
@@ -126,6 +130,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         return `
       <article class="t-card sg-card" data-suggestion-id="${s.id}">
         <div class="sg-top"><b>${escapeHtml(pageTitle(s.page_id))}</b><span class="sg-field">${escapeHtml(fieldLabel)}</span><span class="sg-date">Sent ${date}</span></div>
+        ${s.reason ? `<p class="i-hint">Why: ${escapeHtml(s.reason)}</p>` : ''}
         <div class="sg-diff">
           <div><span>Now</span><p class="sg-was">${escapeHtml(s.current_value ?? '(not set)')}</p></div>
           <div><span>Suggested${canAutoApply ? ' (you can edit before applying)' : ''}</span>${
