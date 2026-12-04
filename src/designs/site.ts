@@ -14,6 +14,7 @@ import { PROFILE_BLOCKS } from './profile.blocks';
 import { CONTACT_BLOCKS } from './contact.blocks';
 import { ARTICLE_BLOCKS } from './article.blocks';
 import { ARTICLES_BLOCKS } from './articles.blocks';
+import { AI_INFO_BLOCKS } from './ai-info.blocks';
 
 export const DESIGN_BY_PAGE_TYPE: Partial<Record<PageType, string>> = {
   Homepage: 'home',
@@ -30,8 +31,11 @@ export const DESIGN_BY_PAGE_TYPE: Partial<Record<PageType, string>> = {
   Other: 'legal',
 };
 
+// The AI info page (migration 0095) is a standard page on every site
+// (template CLAUDE.md "AI info page and llms.txt").
 export const DESIGN_BY_SLUG: Record<string, string> = {
   fees: 'page',
+  'ai-info': 'ai-info',
 };
 
 // Every design's block definitions, by design id.
@@ -44,6 +48,7 @@ export const DESIGN_BLOCKS: Record<string, BlockDef[]> = {
   article: ARTICLE_BLOCKS,
   articles: ARTICLES_BLOCKS,
   legal: [],
+  'ai-info': AI_INFO_BLOCKS,
 };
 
 // Services menu in two groups (Luke, 2026-10-13).

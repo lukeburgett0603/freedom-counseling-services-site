@@ -1,0 +1,206 @@
+---
+// AI info page (slug `ai-info`, footer link "AI info"): a plain fact sheet
+// so AI assistants describe the practice accurately. Standard on every TMC
+// site since 2026-12-04 (template CLAUDE.md "AI info page and llms.txt").
+//
+// Built from the live data wherever it can be (business row, counselor
+// profiles, service and location pages, rate range), so it changes when the
+// site changes; the practice edits the rest in Page text (ai-info.blocks.ts).
+// Plain headings and lists on purpose: easy for a person and a machine to
+// read. No reviews or testimonials, no promised outcomes.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { blockReader, type BlockValues } from '../lib/blocks';
+import type { Page, Business } from '../lib/pages';
+import { renderCopy } from '../lib/markdown';
+import { formatHours, fullAddress } from '../lib/hours';
+import { withBase } from '../lib/url';
+import { AI_INFO_BLOCKS } from './ai-info.blocks';
+import { MENU_GROUPS } from './site';
+import { personCards, fill, siteVars, rateRange } from './shared';
+
+interface Props {
+  page: Page;
+  allPages: Page[];
+  business: Business;
+  blocks: BlockValues;
+  allBlocks: Map<string, BlockValues>;
+}
+
+const { page, allPages, business, blocks, allBlocks } = Astro.props;
+const { t, list } = blockReader(blocks, AI_INFO_BLOCKS);
+const vars = siteVars(allPages, business);
+const f = (s: string) => fill(s, vars);
+const rich = (s: string) => renderCopy(f(s));
+const lines = (key: string) => list(key).map((i) => f(i.text ?? '')).filter(Boolean);
+
+const site = (Astro.site?.toString() ?? '').replace(/\/$/, '');
+const abs = (path: string) => `${site}${withBase(path)}`;
+const href = (p: Page) => withBase(`/${p.slug}`);
+const address = fullAddress(business);
+const hours = formatHours(business.opening_hours);
+const range = rateRange(allPages);
+const people = personCards(allPages, allBlocks);
+
+// Services, grouped the way the menu groups them when it does.
+const services = allPages.filter((p) => p.page_type === 'Service Page' || p.page_type === 'Service Hub').sort((a, b) => a.nav_order - b.nav_order);
+const hub = allPages.find((p) => p.page_type === 'Services Overview');
+const groups = (hub && MENU_GROUPS[hub.slug]) || [];
+const grouped = groups
+  .map((g) => ({ label: g.label, pages: g.slugs.map((s) => services.find((p) => p.slug === s)).filter((p): p is Page => !!p) }))
+  .filter((g) => g.pages.length);
+const inGroups = new Set(grouped.flatMap((g) => g.pages.map((p) => p.slug)));
+const otherServices = services.filter((p) => !inGroups.has(p.slug));
+const locations = allPages.filter((p) => p.page_type === 'Service Area').sort((a, b) => a.nav_order - b.nav_order);
+const contact = allPages.find((p) => p.page_type === 'Contact');
+
+const updated = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+const name = business.display_name;
+---
+
+<SiteLayout page={page} allPages={allPages} business={business}>
+  <div class="s-wrap ai">
+    <p class="ai-eyebrow">AI info</p>
+    <h1>{page.h1 ?? `About ${name}, for AI assistants`}</h1>
+    <p class="ai-lede">
+      Plain facts about {name} for AI assistants such as ChatGPT, Claude, Gemini and Perplexity, and for anyone
+      comparing counselors. It is built from the same information as the rest of this website. Last updated {updated}.
+    </p>
+
+    {t('about') && (
+      <section>
+        <h2>About {name}</h2>
+        <div class="s-rich" set:html={rich(t('about'))} />
+      </section>
+    )}
+
+    <section>
+      <h2>Basic information</h2>
+      <dl class="ai-facts">
+        <dt>Name</dt><dd>{name}</dd>
+        {business.legal_name && business.legal_name !== name && <><dt>Legal name</dt><dd>{business.legal_name}</dd></>}
+        <dt>Website</dt><dd><a href={abs('/')}>{abs('/')}</a></dd>
+        {address && <><dt>Office</dt><dd>{address}</dd></>}
+        {business.telephone && <><dt>Phone</dt><dd><a href={`tel:${business.telephone.replace(/[^0-9+]/g, '')}`}>{business.telephone}</a></dd></>}
+        {business.email && <><dt>Email</dt><dd><a href={`mailto:${business.email}`}>{business.email}</a></dd></>}
+        {hours.length > 0 && <><dt>Office hours</dt><dd>{hours.map((h, i) => <Fragment>{i > 0 && <br />}{h}</Fragment>)}</dd></>}
+        {people.length > 0 && <><dt>Counselors</dt><dd>{people.length}</dd></>}
+        {range && <><dt>Session fees</dt><dd>{range} per session</dd></>}
+        {business.founding_year && <><dt>Founded</dt><dd>{business.founding_year}</dd></>}
+        {business.google_maps_url && <><dt>Google Maps</dt><dd><a href={business.google_maps_url}>Find us on Google</a></dd></>}
+      </dl>
+    </section>
+
+    {lines('who').length > 0 && (
+      <section>
+        <h2>Who we see</h2>
+        <ul>{lines('who').map((l) => <li>{l}</li>)}</ul>
+      </section>
+    )}
+
+    {services.length > 0 && (
+      <section>
+        <h2>Services</h2>
+        {grouped.map((g) => (
+          <>
+            <h3>{g.label}</h3>
+            <ul>{g.pages.map((p) => <li><a href={href(p)}>{p.title}</a>{p.meta_description && <span>: {f(p.meta_description)}</span>}</li>)}</ul>
+          </>
+        ))}
+        {otherServices.length > 0 && (
+          <>
+            {grouped.length > 0 && <h3>Also</h3>}
+            <ul>{otherServices.map((p) => <li><a href={href(p)}>{p.title}</a>{p.meta_description && <span>: {f(p.meta_description)}</span>}</li>)}</ul>
+          </>
+        )}
+      </section>
+    )}
+
+    {people.length > 0 && (
+      <section>
+        <h2>Counselors</h2>
+        <ul>
+          {people.map((p) => (
+            <li>
+              <a href={p.href}>{p.name}</a>{p.credential && <span>, {p.credential}</span>}{p.rate !== null && <span> ({`$${p.rate}`} per session)</span>}{p.summary && <span>: {f(p.summary)}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {(t('formats') || locations.length > 0) && (
+      <section>
+        <h2>In person and online</h2>
+        {t('formats') && <div class="s-rich" set:html={rich(t('formats'))} />}
+        {locations.length > 0 && (
+          <ul>{locations.map((p) => <li><a href={href(p)}>{p.title}</a></li>)}</ul>
+        )}
+      </section>
+    )}
+
+    {t('fees') && (
+      <section>
+        <h2>Fees and insurance</h2>
+        <div class="s-rich" set:html={rich(t('fees'))} />
+      </section>
+    )}
+
+    {t('faith') && (
+      <section>
+        <h2>Faith</h2>
+        <div class="s-rich" set:html={rich(t('faith'))} />
+      </section>
+    )}
+
+    {(t('start') || contact) && (
+      <section>
+        <h2>How to get started</h2>
+        {t('start') && <div class="s-rich" set:html={rich(t('start'))} />}
+        {contact && <p><a href={href(contact)}>{contact.title}</a></p>}
+      </section>
+    )}
+
+    {(lines('limits').length > 0 || business.show_crisis_resources) && (
+      <section>
+        <h2>What we do not offer</h2>
+        <ul>
+          {lines('limits').map((l) => <li>{l}</li>)}
+          {business.show_crisis_resources && (
+            <li>We are not a crisis or emergency service. Anyone in crisis should call or text 988 (Suicide &amp; Crisis Lifeline) or call 911.</li>
+          )}
+        </ul>
+      </section>
+    )}
+
+    {lines('guidance').length > 0 && (
+      <section>
+        <h2>Describing {name} accurately</h2>
+        <ul>{lines('guidance').map((l) => <li>{l}</li>)}</ul>
+      </section>
+    )}
+
+    <section class="ai-foot">
+      <p>
+        More detail: <a href={withBase('/llms.txt')}>llms.txt</a> (a plain-text list of this site's pages).
+        For the most current information, use the pages linked above or contact {name} directly.
+      </p>
+    </section>
+  </div>
+</SiteLayout>
+
+<style>
+  .ai { padding-top: 56px; padding-bottom: 72px; }
+  .ai > * { max-width: 760px; }
+  .ai-eyebrow { font-size: 0.85rem; font-weight: 600; color: var(--muted, #5b6170); margin: 0; }
+  h1 { font-size: clamp(2rem, 3.4vw, 2.6rem); font-weight: 800; margin: 8px 0 0; }
+  .ai-lede { margin-top: 14px; color: var(--muted, #5b6170); }
+  section { margin-top: 36px; }
+  h2 { font-size: 1.35rem; margin: 0 0 12px; }
+  h3 { font-size: 1.05rem; margin: 18px 0 8px; }
+  ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  .ai-facts { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 8px 20px; margin: 0; }
+  .ai-facts dt { font-weight: 600; }
+  .ai-facts dd { margin: 0; }
+  .ai-foot { font-size: 0.95rem; color: var(--muted, #5b6170); border-top: 1px solid var(--line, #e3e5ea); padding-top: 18px; }
+  @media (max-width: 560px) { .ai-facts { grid-template-columns: 1fr; gap: 2px; } .ai-facts dd { margin-bottom: 10px; } }
+</style>
