@@ -999,6 +999,97 @@ html.cmc-admin [hidden] {
   font-weight: 500;
 }
 
+/* "Your next marketing step" (0096): one step, full width, above the rest. */
+.t-next {
+  padding: 20px 22px;
+  border-color: color-mix(in srgb, var(--a-accent) 28%, var(--a-line));
+}
+.t-next h2 svg {
+  width: 15px;
+  height: 15px;
+  color: var(--a-accent);
+}
+.t-next-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--a-faint);
+  font-size: 12.5px;
+}
+.t-next h3 {
+  margin: 10px 0 6px;
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.t-next-why {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--a-fg2);
+  font-size: 14.5px;
+}
+.t-next-reason {
+  margin: 8px 0 0;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.t-next-reason b {
+  color: var(--a-fg2);
+  font-weight: 500;
+}
+.t-next-how {
+  margin-top: 14px;
+  border-top: 1px solid var(--a-line);
+  padding-top: 10px;
+}
+.t-next-how summary {
+  width: fit-content;
+  color: var(--a-accent);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.t-next-how ol {
+  margin: 10px 0 2px;
+  padding-left: 22px;
+  list-style: decimal;
+  max-width: 76ch;
+  color: var(--a-fg2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.t-next-how li::marker {
+  color: var(--a-faint);
+}
+.t-next-how li + li {
+  margin-top: 4px;
+}
+.t-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.t-next-actions .a-btn {
+  padding: 8px 14px;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.t-next-skip {
+  color: var(--a-muted);
+}
+.t-next-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.t-next.leaving {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.3s, transform 0.3s;
+}
+
 .t-bars {
   display: flex;
   flex-direction: column;

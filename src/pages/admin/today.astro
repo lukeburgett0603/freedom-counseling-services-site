@@ -13,10 +13,19 @@
 //   without the per-counselor team section.
 // - Other staff (blog-only): a greeting and links to what they can use.
 //
-// "Your next moves" is built only from real records (waiting inquiries,
-// inquiries to book, due follow-ups, overdue partner follow-ups). Its
-// check circles perform the real action; nothing is marked done unless
-// the database changed.
+// "Your next marketing step" (2026-12-06, 0096; plan: Counselor Marking
+// Co./next-marketing-step/plan.md) is one card on top: the single most
+// useful step right now, picked by the shared rules in
+// supabase/functions/_shared/marketingSteps.ts from the practice's own
+// records (people items below plus the step library: Google profile,
+// listings, counselor pages, Psychology Today, partners, links, articles,
+// searches). Done / Not now / Doesn't apply are saved in
+// marketing_step_status.
+//
+// "Also today" (was "Your next moves") is built only from real records
+// (waiting inquiries, inquiries to book, due follow-ups, overdue partner
+// follow-ups). Its check circles perform the real action; nothing is
+// marked done unless the database changed.
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 
@@ -53,6 +62,19 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   import { leadSourceShortLabel, hoursToFirstContact, formatHours, median } from '../../lib/leadSource';
   import { partnerHealth, type PartnerHealthRow } from '../../lib/referralPartners';
   import { touchesInSeason, seasonalKey, touchAppliesTo, daysLeft } from '../../lib/seasonalTouches';
+  import {
+    libraryCandidates,
+    rankSteps,
+    foundationProgress,
+    addDays,
+    MOVE_HOWTO,
+    SYSTEM_STEP_LABELS,
+    TIER_REASONS,
+    type Candidate,
+    type StepFacts,
+    type StepStatusRow,
+    type Tier,
+  } from '../../lib/marketingSteps';
 
   type Lead = {
     id: string;
@@ -70,7 +92,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     next_step: string | null;
     check_back_date: string | null;
   };
-  type Counselor = { id: string; title: string; availability_status: string | null };
+  type Counselor = { id: string; title: string; availability_status: string | null; images: { headshot?: { url?: string } } | null; session_rate_usd: number | null };
   type Partner = { id: string; name: string; next_follow_up: string | null; status: string; archived_at: string | null; priority: string | null; created_at: string; email: string | null; category: string };
 
   const MANUAL_SOURCE = 'Manually added';
@@ -86,6 +108,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
     partner: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 2.7-5 6-5s6 2 6 5m0-4.6c.6-.3 1.3-.4 2-.4 3.3 0 6 2 6 5"/></svg>',
     profile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg>',
+    step: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M19 5h-8M19 5v8"/></svg>',
     gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V12l6 6"/></svg>',
   };
 
@@ -174,8 +197,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     toastTimer = window.setTimeout(() => t.classList.remove('show'), 4200);
   }
 
+  // Local calendar day, YYYY-MM-DD.
+  function localDay(d = new Date()): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
   // ---------------------------------------------------------------- load
-  async function load(user: AdminUser) {
+  type Verify = { verifyKey: string; hint?: string; counselorPageId?: string | null };
+  async function load(user: AdminUser, verify?: Verify) {
     $('t-date').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     const isCounselor = user.role === 'staff' && !!user.linked_counselor_page_id;
     const isFull = user.role === 'owner' || user.role === 'agency';
@@ -191,16 +220,16 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       caseQuery = caseQuery.eq('counselor_page_id', user.linked_counselor_page_id!);
     }
     const seasonKeys = touchesInSeason().map((t) => seasonalKey(t));
-    const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes] = await Promise.all([
+    const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes] = await Promise.all([
       leadsQuery,
-      supabase.from('pages').select('id, title, availability_status').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title'),
+      supabase.from('pages').select('id, title, availability_status, images, session_rate_usd').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title'),
       caseQuery,
       // Counselors get the partners they own (RLS, migration 0090).
       isFull || isCounselor ? supabase.from('referral_partners').select('id, name, next_follow_up, status, archived_at, priority, created_at, email, category') : Promise.resolve({ data: [] }),
-      isFull ? supabase.from('target_keywords').select('id').eq('status', 'active') : Promise.resolve({ data: [] }),
+      isFull ? supabase.from('target_keywords').select('id, keyword').eq('status', 'active') : Promise.resolve({ data: [] }),
       // Latest check only (plus a week, for a search the newest run missed).
       isFull ? fetchRankHistory(supabase, 8, 'target_keyword_id, position, checked_at').then((data) => ({ data }), () => ({ data: [] })) : Promise.resolve({ data: [] }),
-      supabase.from('business').select('display_name, availability_update_cadence').single(),
+      supabase.from('business').select('display_name, availability_update_cadence, lead_auto_reply_enabled, google_maps_url').single(),
       // Rhythm and going cold (0083).
       isFull || isCounselor ? supabase.from('referral_partner_health').select('*') : Promise.resolve({ data: [] }),
       // Availability updates sent in the last quarter (0087), one row each.
@@ -219,6 +248,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       (isFull || isCounselor) && seasonKeys.length
         ? supabase.from('referral_partner_activities').select('partner_id, seasonal_key').in('seasonal_key', seasonKeys).limit(5000)
         : Promise.resolve({ data: [] }),
+      // "Your next marketing step" (0096): what was done, snoozed or skipped.
+      supabase.from('marketing_step_status').select('step_key, status, snoozed_until, done_at, counselor_page_id').limit(5000),
+      isFull ? supabase.from('review_snapshots').select('recorded_on').order('recorded_on', { ascending: false }).limit(1) : Promise.resolve({ data: [] }),
+      isFull ? supabase.from('content_plan_items').select('id, title, status, due_date, priority, created_at').in('status', ['idea', 'assigned']).limit(200) : Promise.resolve({ data: [] }),
+      isFull
+        ? supabase.from('link_opportunities').select('id, name, next_step_date, created_at').in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200)
+        : Promise.resolve({ data: [] }),
     ]);
     if ('error' in leadsRes && leadsRes.error) {
       $('t-headline').textContent = "Couldn't load your numbers. Try reloading the page.";
@@ -233,19 +269,73 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const me = isCounselor ? counselors.find((c) => c.id === user.linked_counselor_page_id) ?? null : null;
 
     // Search rankings: active keywords whose latest position is on page 1.
-    const activeKw = new Set(((kwRes.data ?? []) as { id: string }[]).map((k) => k.id));
-    const latest = new Map<string, number | null>();
-    for (const r of (rankRes.data ?? []) as { target_keyword_id: string; position: number | null }[]) {
-      if (activeKw.has(r.target_keyword_id) && !latest.has(r.target_keyword_id)) latest.set(r.target_keyword_id, r.position);
+    const kwNames = new Map(((kwRes.data ?? []) as { id: string; keyword: string }[]).map((k) => [k.id, k.keyword]));
+    const activeKw = new Set(kwNames.keys());
+    // Newest first: the latest check and the one before it, per search.
+    const checks = new Map<string, { position: number | null; day: string }[]>();
+    for (const r of (rankRes.data ?? []) as { target_keyword_id: string; position: number | null; checked_at: string }[]) {
+      if (!activeKw.has(r.target_keyword_id)) continue;
+      const list = checks.get(r.target_keyword_id) ?? [];
+      const day = r.checked_at.slice(0, 10);
+      if (list.length < 2 && !list.some((x) => x.day === day)) list.push({ position: r.position, day });
+      checks.set(r.target_keyword_id, list);
     }
+    const latest = new Map([...checks].map(([id, list]) => [id, list[0].position]));
     const pageOne = [...latest.values()].filter((p) => p != null && p <= 10).length;
+    // Fell off page 1 since the previous check.
+    const droppedSearches = [...checks]
+      .filter(([, l]) => l.length === 2 && l[1].position != null && l[1].position <= 10 && (l[0].position == null || l[0].position > 10))
+      .map(([id, l]) => ({ id, keyword: kwNames.get(id) ?? 'A tracked search', was: l[1].position!, now: l[0].position, checkedOn: l[0].day }))
+      .sort((a, b) => a.was - b.was);
 
     const partnerHealthRows = (healthRes.data ?? []) as PartnerHealthRow[];
     const availabilityCadence = ((bizRes.data as { availability_update_cadence?: string } | null)?.availability_update_cadence ?? 'monthly') as string;
     const availabilitySent = (availRes.data ?? []) as { partner_id: string; occurred_on: string }[];
     const partnersWithContactEmail = new Set(((contactsRes.data ?? []) as { partner_id: string }[]).map((c) => c.partner_id));
     const seasonalDone = (seasonRes.data ?? []) as { partner_id: string; seasonal_key: string }[];
-    render({ user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me, keywords: activeKw.size, pageOne });
+
+    // Facts for the step library (shared rules, marketingSteps.ts).
+    const biz = (bizRes.data ?? {}) as { lead_auto_reply_enabled?: boolean; google_maps_url?: string | null };
+    const today = localDay();
+    const inScope = isCounselor ? (me ? [me] : []) : counselors;
+    const prio: Record<string, number> = { high: 0, medium: 1, low: 2 };
+    const articles = ((articleRes.data ?? []) as { id: string; title: string; status: string; due_date: string | null; priority: string | null; created_at: string }[]).sort(
+      (a, b) =>
+        (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') ||
+        (a.status === 'assigned' ? 0 : 1) - (b.status === 'assigned' ? 0 : 1) ||
+        (prio[a.priority ?? 'medium'] ?? 1) - (prio[b.priority ?? 'medium'] ?? 1) ||
+        a.created_at.localeCompare(b.created_at)
+    );
+    const links = ((linkRes.data ?? []) as { id: string; name: string; next_step_date: string | null; created_at: string }[]).sort(
+      (a, b) => (a.next_step_date ?? '9999').localeCompare(b.next_step_date ?? '9999') || a.created_at.localeCompare(b.created_at)
+    );
+    const quarterAgoIso = new Date(Date.now() - 90 * DAY).toISOString();
+    const facts: StepFacts = {
+      today,
+      isCounselor,
+      counselors: inScope.map((c) => {
+        const cl = caseloads.find((x) => x.counselor_page_id === c.id);
+        return {
+          id: c.id,
+          name: c.title.split(',')[0].split(/\s+/)[0],
+          hasHeadshot: Boolean(c.images?.headshot?.url),
+          hasRate: c.session_rate_usd != null,
+          caseloadSet: Boolean(cl && targetCaseload(cl.weekly_client_target, cl.full_caseload)),
+        };
+      }),
+      activePartners: partners.filter((p) => p.status === 'active').length,
+      autoReplyOn: Boolean(biz.lead_auto_reply_enabled),
+      googleMapsUrlSet: Boolean(biz.google_maps_url?.trim()),
+      lastReviewLog: ((reviewRes.data ?? []) as { recorded_on: string }[])[0]?.recorded_on ?? null,
+      nextArticle: articles[0] ? { id: articles[0].id, title: articles[0].title, status: articles[0].status, due: articles[0].due_date } : null,
+      nextLink: links[0] ? { id: links[0].id, name: links[0].name, due: links[0].next_step_date } : null,
+      droppedSearches,
+      openWithoutNextStep: leads.filter((l) => l.status === 'contacted' && !l.next_step?.trim() && !l.follow_up_date).length,
+      clientsMissingSource: leads.filter((l) => l.status === 'scheduled' && !l.lead_source && (l.scheduled_at ?? l.created_at) >= quarterAgoIso).length,
+    };
+    const stepStatus = new Map(((stepRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));
+
+    render({ user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me, keywords: activeKw.size, pageOne, facts, stepStatus, verify });
   }
 
   type Ctx = {
@@ -264,6 +354,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     me: Counselor | null;
     keywords: number;
     pageOne: number;
+    facts: StepFacts;
+    stepStatus: Map<string, StepStatusRow>;
+    verify?: Verify;
   };
 
   function render(ctx: Ctx) {
@@ -377,7 +470,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         },
       });
     }
-    const today = new Date().toISOString().slice(0, 10);
+    // Local calendar day (was UTC, which flipped to tomorrow in the evening).
+    const today = ctx.facts.today;
     for (const l of leads.filter((x) => x.follow_up_date && x.follow_up_date <= today && !['scheduled', 'referred', 'withdrawn', 'new'].includes(x.status ?? '')).slice(0, 2)) {
       if (moves.some((m) => m.id.endsWith(l.id))) continue;
       moves.push({ id: `f-${l.id}`, title: `Follow up with ${nameOf(l)}`, sub: (l.follow_up_date! < today ? `Follow-up was due ${new Date(l.follow_up_date! + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Follow-up due today') + (l.next_step ? `: ${l.next_step}` : ''), tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
@@ -454,9 +548,101 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     if (isCounselor && me && full && cur / full >= ALMOST_FULL_THRESHOLD && me.availability_status === 'accepting') {
       moves.push({ id: 'avail', title: 'Update your availability', sub: 'Your caseload is nearly full, but your page still says you\'re accepting new clients.', tag: 'Profile', icon: ICON.profile, link: '#t-status', linkText: 'Update' });
     }
-    if (!full) {
-      moves.push({ id: 'case', title: isCounselor ? 'Set your caseload' : 'Set each counselor\'s caseload', sub: 'A weekly client target turns on the caseload meter and open spots.', tag: 'Watch it work', icon: ICON.gauge, link: withBase('/admin/counselor-settings'), linkText: 'Set it' });
+    // (Setting the caseload is now a foundation step in the library.)
+
+    // ------------------------------------------- your next marketing step
+    // People items become candidates too; the shared rules pick one.
+    const { facts, stepStatus } = ctx;
+    const moveCandidate = (m: Move): Candidate => {
+      const p = m.id.split('-')[0];
+      const overdue = /overdue|was due/i.test(m.sub);
+      const kind = p === 'w' ? 'reply' : p === 's' ? 'book' : p === 'f' || p === 'c' ? 'followup' : p === 'p' || p === 'r' ? 'partner' : p === 'season' ? 'seasonal' : 'availability';
+      const tier: Tier = p === 'w' ? 1 : (p === 'f' || p === 'p') && overdue ? 2 : p === 'r' ? (m.warn ? 2 : 5) : 3;
+      const counselorAvail = isCounselor && m.id === 'avail';
+      return {
+        key: `move:${m.id}`,
+        step: kind === 'reply' || kind === 'book' || kind === 'followup' ? 'booked' : counselorAvail ? 'chosen' : 'referred',
+        tier,
+        title: m.title,
+        why: m.sub,
+        howTo: counselorAvail
+          ? ['Pick "Almost full" or "Not accepting right now" under Your availability, below.', 'Your page on the website updates after the next site update.', 'Switch back to accepting when spots open up.']
+          : MOVE_HOWTO[kind],
+        link: m.link ? { href: m.link, text: m.linkText ?? 'Open' } : undefined,
+        counselorPageId: isCounselor ? me?.id ?? null : null,
+        done: m.check ? 'action' : 'auto',
+        clearHint: kind === 'partner' ? 'Log your contact on their record.' : kind === 'followup' ? 'Update the next step or status on the inquiry.' : undefined,
+        canSkip: false,
+        score: 3 / Math.sqrt(10),
+      };
+    };
+    const candidates = [...moves.map(moveCandidate), ...libraryCandidates(facts)];
+    const ranked = rankSteps(candidates, stepStatus, today);
+    const next = ranked[0] ?? null;
+    const nextMove = next?.key.startsWith('move:') ? moves.find((m) => `move:${m.id}` === next.key) ?? null : null;
+    const listMoves = nextMove ? moves.filter((m) => m !== nextMove) : moves;
+    // "I did it" on a step that clears itself: did the records change?
+    if (ctx.verify) {
+      const v = ctx.verify;
+      if (ranked.some((c) => c.key === v.verifyKey)) {
+        setTimeout(() => toast('It still shows as open', v.hint ?? 'Finish it on its screen, then try again.', true), 50);
+      } else {
+        // Record it, so it counts toward this month's steps.
+        void supabase
+          .from('marketing_step_status')
+          .upsert({ step_key: v.verifyKey, counselor_page_id: v.counselorPageId ?? null, status: 'done', snoozed_until: null, done_at: new Date().toISOString(), done_by: user.id, updated_at: new Date().toISOString() }, { onConflict: 'step_key' })
+          .then(() => undefined);
+        setTimeout(() => toast('Step done', "It cleared. Here's the next one."), 50);
+      }
     }
+    const progress = foundationProgress(facts, stepStatus, today);
+    const m0Day = today.slice(0, 8) + '01';
+    const doneThisMonth = [...stepStatus.values()].filter((r) => r.status === 'done' && r.done_at && localDay(new Date(r.done_at)) >= m0Day).length;
+
+    // Saves what the practice did with a step (0096).
+    const saveStep = async (c: Candidate, status: 'done' | 'snoozed' | 'not_applicable') => {
+      const { error } = await supabase.from('marketing_step_status').upsert(
+        {
+          step_key: c.key,
+          counselor_page_id: c.counselorPageId ?? null,
+          status,
+          snoozed_until: status === 'snoozed' ? addDays(today, 7) : null,
+          done_at: status === 'done' ? new Date().toISOString() : null,
+          done_by: status === 'done' ? user.id : null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'step_key' }
+      );
+      if (error) toast("That didn't save", error.message, true);
+      return !error;
+    };
+    const stepHref = (href: string) => (/^https?:/.test(href) || href.startsWith('#') ? href : href.startsWith('/admin') ? withBase(href) : href);
+    const ext = (href: string) => (/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : '');
+    const progressText = progress.total
+      ? `Basics: ${progress.done} of ${progress.total} done${doneThisMonth ? ` · ${doneThisMonth} ${doneThisMonth === 1 ? 'step' : 'steps'} done this month` : ''}`
+      : doneThisMonth
+        ? `${doneThisMonth} ${doneThisMonth === 1 ? 'step' : 'steps'} done this month`
+        : '';
+    const nextHtml = next
+      ? `<div class="t-card t-s12 t-next" id="t-next">
+          <h2>${ICON.step}Your next marketing step<span class="t-aside">${progressText}</span></h2>
+          <div class="t-next-meta"><span class="t-tag${next.tier <= 2 ? ' warn' : ''}">${SYSTEM_STEP_LABELS[next.step]}</span>${next.time && next.done === 'manual' ? `<span>${next.time}</span>` : ''}</div>
+          <h3>${esc(next.title)}</h3>
+          <p class="t-next-why">${esc(next.why)}</p>
+          <p class="t-next-reason"><b>Why this step now:</b> ${esc(TIER_REASONS[next.tier])}</p>
+          <details class="t-next-how"><summary>Show me how</summary><ol>${next.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>
+          <div class="t-next-actions">
+            ${next.done === 'auto'
+              ? `${next.link ? `<a class="a-btn a-btn-primary" href="${stepHref(next.link.href)}"${ext(next.link.href)}>${esc(next.link.text)}</a>` : ''}<button type="button" class="a-btn" data-step="verify">I did it</button>`
+              : `<button type="button" class="a-btn a-btn-primary" data-step="done">Done</button>${next.link ? `<a class="a-btn" href="${stepHref(next.link.href)}"${ext(next.link.href)}>${esc(next.link.text)}</a>` : ''}`}
+            <button type="button" class="t-act" data-step="snooze">Not now</button>
+            ${next.canSkip ? `<button type="button" class="t-act t-next-skip" data-step="skip">Doesn't apply to us</button>` : ''}
+          </div>
+        </div>`
+      : `<div class="t-card t-s12 t-next" id="t-next">
+          <h2>${ICON.step}Your next marketing step<span class="t-aside">${progressText}</span></h2>
+          <div class="t-empty"><b>You're caught up.</b>Every step is done or set aside for now. New ones show up here as your practice changes.</div>
+        </div>`;
 
     // ---------------------------------------------------------- sources
     const quarterAgo = new Date(Date.now() - 90 * DAY);
@@ -469,7 +655,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     // ---------------------------------------------------------- markup
     const pct = full ? Math.round((cur / full) * 100) : 0;
-    let html = `
+    let html = nextHtml + `
       <div class="t-card t-s4 t-ringcard">
         <h2>${isCounselor ? 'Your caseload' : 'Practice caseload'}</h2>
         ${full
@@ -481,11 +667,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         ${kpis.map((k, i) => `<div class="t-kpi"><span class="t-lbl">${k.l}</span><div class="t-row"><span class="t-v a-num" data-k="${i}">${k.v == null ? 'Not enough data' : '0'}</span>${spark(k.s, (k as { invert?: boolean }).invert)}</div><span class="t-delta ${k.d.cls}">${k.d.text}</span></div>`).join('')}
       </div>
       <div class="t-card t-s7">
-        <h2>Your next moves<span class="t-aside">${moves.length ? `${moves.length} for today` : ''}</span></h2>
+        <h2>Also today<span class="t-aside">${listMoves.length ? `${listMoves.length} more` : ''}</span></h2>
         <div class="t-moves" id="t-moves">
-          ${moves.length
-            ? moves.map((m, i) => `<div class="t-move" data-m="${i}">${m.check ? `<button type="button" class="t-chk" data-chk="${i}" aria-label="Done: ${esc(m.title)}">${ICON.check}</button>` : `<span class="t-dot">${m.icon ?? ''}</span>`}<div class="t-t">${esc(m.title)}<small>${esc(m.sub)}</small></div><span class="t-tag${m.warn ? ' warn' : ''}">${m.tag}</span>${m.link ? `<a class="t-act" href="${m.link}">${m.linkText}</a>` : ''}</div>`).join('')
-            : `<div class="t-empty"><b>You're all caught up.</b>No inquiries waiting and no follow-ups due. New ones will show up here.</div>`}
+          ${listMoves.length
+            ? listMoves.map((m) => [m, moves.indexOf(m)] as const).map(([m, i]) => `<div class="t-move" data-m="${i}">${m.check ? `<button type="button" class="t-chk" data-chk="${i}" aria-label="Done: ${esc(m.title)}">${ICON.check}</button>` : `<span class="t-dot">${m.icon ?? ''}</span>`}<div class="t-t">${esc(m.title)}<small>${esc(m.sub)}</small></div><span class="t-tag${m.warn ? ' warn' : ''}">${m.tag}</span>${m.link ? `<a class="t-act" href="${m.link}">${m.linkText}</a>` : ''}</div>`).join('')
+            : `<div class="t-empty"><b>Nothing else for today.</b>No other inquiries waiting and no follow-ups due. New ones will show up here.</div>`}
         </div>
       </div>
       <div class="t-card t-s5">
@@ -517,7 +703,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         .join('')}</div></div>`;
     }
 
-    const body = $('t-body');
+    // A fresh element each render, so a re-render after a step doesn't stack
+    // click handlers.
+    const oldBody = $('t-body');
+    const body = oldBody.cloneNode(false) as HTMLElement;
+    oldBody.replaceWith(body);
     body.innerHTML = html;
     $('t-loading').hidden = true;
     body.hidden = false;
@@ -550,6 +740,34 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     // Interactions.
     body.addEventListener('click', async (e) => {
       const t = e.target as HTMLElement;
+      const stepBtn = t.closest<HTMLButtonElement>('[data-step]');
+      if (stepBtn && next && !stepBtn.disabled) {
+        const card = $('t-next');
+        card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
+        const action = stepBtn.dataset.step;
+        let ok = false;
+        if (action === 'done') {
+          ok = nextMove?.check ? (await nextMove.check()) && (await saveStep(next, 'done')) : await saveStep(next, 'done');
+          if (ok && !nextMove) toast('Step done', 'Nice work. Here\'s the next one.');
+        } else if (action === 'snooze') {
+          ok = await saveStep(next, 'snoozed');
+          if (ok) toast('Set aside for a week', 'It comes back in 7 days.');
+        } else if (action === 'skip') {
+          ok = await saveStep(next, 'not_applicable');
+          if (ok) toast('Hidden for good', "It won't come back unless you bring it back.");
+        } else if (action === 'verify') {
+          // The records are the truth: reload and see whether it cleared.
+          await load(user, { verifyKey: next.key, hint: next.clearHint, counselorPageId: next.counselorPageId });
+          return;
+        }
+        if (!ok) {
+          card.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = false));
+          return;
+        }
+        card.classList.add('leaving');
+        setTimeout(() => load(user), reduced ? 0 : 320);
+        return;
+      }
       const chk = t.closest<HTMLButtonElement>('[data-chk]');
       if (chk && !chk.disabled) {
         chk.disabled = true;

@@ -1,0 +1,709 @@
+// "Your next marketing step" (phase 1, 2026-12-06; plan:
+// Counselor Marking Co./next-marketing-step/plan.md).
+//
+// ONE copy of the step library and the rules that pick the next step,
+// shared by the admin (re-exported from src/lib/marketingSteps.ts) and,
+// later, Edge Functions (the weekly "Your step this week" email), so they
+// always agree. Plain TypeScript with no imports, so Astro and Deno can both
+// load it. Same pattern as partnerHealth.ts.
+//
+// How a step is picked (each card says why):
+//   1. Someone is waiting for a reply.
+//   2. Something is slipping (a partner stopped referring or went cold, a
+//      search fell off page 1, an overdue follow-up).
+//   3. Time-limited (a seasonal touch, the availability update, a booking).
+//   4. The basics aren't finished (foundation steps, in this file's order).
+//   5. Otherwise, the most useful growth step for the effort, favoring the
+//      part of the system that hasn't had attention lately.
+//
+// Rules for anything written here (Luke's standing rules): plain words, with
+// the trade term in brackets only for real jargon; never promise clients,
+// rankings or revenue; never ask clients for reviews or testimonials; never
+// mention a client to a referral partner; no em-dashes.
+
+export type SystemStep = 'found' | 'chosen' | 'referred' | 'booked' | 'watch';
+export const SYSTEM_STEP_LABELS: Record<SystemStep, string> = {
+  found: 'Get found',
+  chosen: 'Get chosen',
+  referred: 'Get referred',
+  booked: 'Get booked',
+  watch: 'Watch it work',
+};
+
+export type Tier = 1 | 2 | 3 | 4 | 5;
+export const TIER_REASONS: Record<Tier, string> = {
+  1: 'Someone is waiting on you. A fast reply matters more than anything else today.',
+  2: "This is slipping. Catching it now is easier than winning it back later.",
+  3: "This one has a deadline, so it comes before the rest.",
+  4: 'This is one of the basics. Everything else works better once these are done.',
+  5: 'The most useful next step for the time it takes.',
+};
+
+/** What the practice did with a step (marketing_step_status, 0096). */
+export type StepStatusRow = {
+  step_key: string;
+  status: 'done' | 'snoozed' | 'not_applicable';
+  snoozed_until: string | null;
+  done_at: string | null;
+  counselor_page_id: string | null;
+};
+
+export type CounselorFacts = {
+  id: string;
+  name: string; // first name or short title
+  hasHeadshot: boolean;
+  hasRate: boolean;
+  caseloadSet: boolean;
+};
+
+/** Plain facts the library reads. Built by Today (and later the email). */
+export type StepFacts = {
+  today: string; // YYYY-MM-DD, local
+  isCounselor: boolean; // a counselor login: only their own steps
+  counselors: CounselorFacts[]; // in scope (a counselor login: just them)
+  activePartners: number;
+  autoReplyOn: boolean;
+  googleMapsUrlSet: boolean;
+  lastReviewLog: string | null; // YYYY-MM-DD
+  nextArticle: { id: string; title: string; status: string; due: string | null } | null;
+  nextLink: { id: string; name: string; due: string | null } | null;
+  droppedSearches: { id: string; keyword: string; was: number; now: number | null; checkedOn: string }[];
+  openWithoutNextStep: number;
+  clientsMissingSource: number;
+};
+
+/** One step that could be shown, from the library or from Today's people items. */
+export type Candidate = {
+  key: string; // marketing_step_status.step_key
+  step: SystemStep;
+  tier: Tier;
+  title: string;
+  why: string;
+  howTo: string[];
+  time?: string;
+  link?: { href: string; text: string }; // admin path, without the base
+  counselorPageId?: string | null;
+  // manual: Done writes "done". auto: clears itself when the record changes
+  // (Done re-checks). action: Done performs a real action (Today supplies it).
+  done: 'manual' | 'auto' | 'action';
+  clearHint?: string; // for auto steps: what makes it clear
+  canSkip: boolean; // offers "Doesn't apply to us"
+  repeatDays?: number; // manual steps that come back
+  foundation?: boolean;
+  score: number; // impact / sqrt(minutes), for tier 5
+  libraryKey?: string;
+};
+
+type Inst = Partial<Candidate> & { suffix?: string };
+type LibraryStep = {
+  key: string;
+  step: SystemStep;
+  scope: 'practice' | 'counselor';
+  kind: 'setup' | 'recurring' | 'data';
+  foundation?: boolean;
+  impact: number; // 1-5
+  minutes: number; // honest estimate
+  repeatDays?: number;
+  canSkip?: boolean;
+  tier?: Tier; // data steps can raise their own tier
+  title: string;
+  // Counselor steps seen by the owner of a group practice: "Set Rhonda's ...".
+  titleFor?: (name: string) => string;
+  why: string;
+  howTo: string[];
+  link?: { href: string; text: string };
+  clearHint?: string;
+  // Data steps: open instances (none = satisfied). Setup/recurring steps:
+  // always one instance; the status row decides whether it shows.
+  open?: (f: StepFacts, c?: CounselorFacts) => Inst[] | Inst | null;
+};
+
+const time = (m: number) => (m < 60 ? `About ${m} minutes` : m === 60 ? 'About an hour' : `About ${Math.round(m / 60)} hours`);
+
+// --------------------------------------------------------------- library
+// Foundation steps run in the order they appear here.
+export const STEP_LIBRARY: LibraryStep[] = [
+  // ---- Foundation
+  {
+    key: 'auto-reply',
+    step: 'booked',
+    scope: 'practice',
+    kind: 'data',
+    foundation: true,
+    impact: 5,
+    minutes: 5,
+    title: 'Turn on the automatic reply to new inquiries',
+    why: 'People often reach out to more than one counselor. An instant, warm reply tells them a real person will be in touch soon.',
+    howTo: [
+      'Open Business info and find "Automatic reply".',
+      'Turn it on and read the message. Keep it short: thank them, say when you will reply, and give the 988 line for a crisis.',
+      'Never promise a time you can\'t keep. "Within one business day" is a good default.',
+      'Save. Every new inquiry gets it right away.',
+    ],
+    link: { href: '/admin/content/business-info', text: 'Open Business info' },
+    clearHint: 'Turn on the automatic reply in Business info.',
+    open: (f) => (f.autoReplyOn ? null : {}),
+  },
+  {
+    key: 'caseload',
+    step: 'watch',
+    scope: 'counselor',
+    kind: 'data',
+    foundation: true,
+    impact: 4,
+    minutes: 5,
+    title: 'Set your weekly client target',
+    titleFor: (n) => `Set ${n}'s weekly client target`,
+    why: 'It turns on the caseload meter, so you can see how many open spots you have and whether your marketing is filling them.',
+    howTo: [
+      'Open Counselor settings.',
+      'Enter how many clients a week you want to see, and how many you see now.',
+      'If your mix includes every-other-week clients, set "Active clients when you\'re full" too.',
+      'Save. The meter on Today fills in.',
+    ],
+    link: { href: '/admin/counselor-settings', text: 'Open Counselor settings' },
+    clearHint: 'Enter a weekly client target in Counselor settings.',
+    open: (_f, c) => (c && !c.caseloadSet ? {} : null),
+  },
+  {
+    key: 'gbp-main-category',
+    step: 'found',
+    scope: 'practice',
+    kind: 'setup',
+    foundation: true,
+    canSkip: true,
+    impact: 5,
+    minutes: 15,
+    title: 'Check your Google profile\'s main category',
+    why: 'Your main category is one of the strongest signals for showing up on the map when people nearby search for a counselor.',
+    howTo: [
+      'Search Google for the kind of counselor you are plus your city (for example "counselor Louisville KY") and note the main category of the top 3 practices on the map.',
+      'Sign in to business.google.com and open your profile. Choose Edit profile, then Business category.',
+      'Set the main category to the one that best fits most of your work, usually "Counselor", "Psychotherapist", "Mental health service" or "Psychologist". Match the top practices if it truly fits.',
+      'Save. Google may take a few days to review the change.',
+    ],
+    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+  },
+  {
+    key: 'gbp-more-categories',
+    step: 'found',
+    scope: 'practice',
+    kind: 'setup',
+    foundation: true,
+    canSkip: true,
+    impact: 4,
+    minutes: 10,
+    title: 'Add the other Google categories that fit',
+    why: 'Extra categories let you show up for more of the searches you actually help with, like marriage or family counseling.',
+    howTo: [
+      'In your Google profile, choose Edit profile, then Business category, then Add another category.',
+      'Add only categories that describe real services, for example "Marriage counselor", "Family counselor", "Psychotherapist" or "Mental health clinic".',
+      'Leave out anything you don\'t offer. Wrong categories can hurt more than help.',
+      'Save.',
+    ],
+    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+  },
+  {
+    key: 'gbp-basics',
+    step: 'found',
+    scope: 'practice',
+    kind: 'setup',
+    foundation: true,
+    canSkip: true,
+    impact: 4,
+    minutes: 20,
+    title: 'Fill in your Google profile: hours, services, description, website',
+    why: 'A complete profile is easier for Google to show and easier for a nervous first-time client to trust.',
+    howTo: [
+      'Hours: enter your real office hours, plus special hours for holidays.',
+      'Services: add each service you offer, using the same names as the pages on your website.',
+      'Description: two or three plain sentences on who you help and how. No phone numbers or links in it.',
+      'Website: link to your homepage, and the appointment link to your contact page.',
+      'Check the name, address and phone match your website exactly.',
+    ],
+    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+  },
+  {
+    key: 'gbp-photos',
+    step: 'found',
+    scope: 'practice',
+    kind: 'setup',
+    foundation: true,
+    canSkip: true,
+    impact: 3,
+    minutes: 20,
+    title: 'Add at least 10 real photos to your Google profile',
+    why: 'Real photos of your office and team help people picture walking in, which makes the first call less scary.',
+    howTo: [
+      'Take photos of the outside of the building, the entrance, the waiting room and an office (no clients in any photo).',
+      'Add a headshot of each counselor and your logo.',
+      'In your Google profile, choose Add photo and upload them. Daylight photos work best.',
+      'Never post a photo with a client or anything that could identify one.',
+    ],
+    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+  },
+  {
+    key: 'find-us-link',
+    step: 'chosen',
+    scope: 'practice',
+    kind: 'data',
+    foundation: true,
+    impact: 3,
+    minutes: 5,
+    title: 'Add your "Find us on Google" link',
+    why: 'It puts a quiet link to your Google profile on your website, so visitors can see your reviews without anyone being asked for one.',
+    howTo: [
+      'Search Google for your practice name and open your profile on Google Maps.',
+      'Choose Share and copy the link.',
+      'Open the Review program screen and paste it into "Find us on Google".',
+      'Save. It shows in your website footer and on the contact page.',
+    ],
+    link: { href: '/admin/review-program', text: 'Open Review program' },
+    clearHint: 'Paste your Google Maps link into the Review program screen.',
+    open: (f) => (f.googleMapsUrlSet ? null : {}),
+  },
+  {
+    key: 'listings',
+    step: 'found',
+    scope: 'practice',
+    kind: 'setup',
+    foundation: true,
+    canSkip: true,
+    impact: 3,
+    minutes: 45,
+    title: 'Make your listings match exactly (name, address, phone)',
+    why: 'When every directory shows the same name, address and phone, Google trusts your location more. One old phone number can quietly cost you.',
+    howTo: [
+      'Write down your name, address (with suite) and phone exactly as they appear on your website.',
+      'Check each listing: Google profile, Psychology Today, Yelp, Facebook, Apple Maps, Bing Places, your insurance directories and any local chamber or church listing.',
+      'Fix anything that differs, even small things like "Ste" vs "Suite" or an old phone number.',
+      'Keep a list of where you are listed, so a future move or new number takes one afternoon.',
+    ],
+  },
+  {
+    key: 'counselor-page',
+    step: 'chosen',
+    scope: 'counselor',
+    kind: 'data',
+    foundation: true,
+    impact: 4,
+    minutes: 10,
+    title: 'Finish your page: headshot and session rate',
+    why: 'People choose a counselor by face and fit, and a clear price removes a big reason not to reach out.',
+    howTo: [
+      'Use a recent, friendly headshot in good light, from the shoulders up.',
+      'Upload it on your page in Website pages, or send it to your Therapy Marketing Co. contact.',
+      'Send your full session rate (and any sliding scale) to your Therapy Marketing Co. contact so it shows on your page and the fees page.',
+    ],
+    link: { href: '/admin/content/page-copy', text: 'Open Website pages' },
+    clearHint: 'Add the headshot and session rate to the page.',
+    open: (f, c) => {
+      if (!c || (c.hasHeadshot && c.hasRate)) return null;
+      const missing = [!c.hasHeadshot && 'headshot', !c.hasRate && 'session rate'].filter(Boolean).join(' and ');
+      const own = f.isCounselor || f.counselors.length === 1;
+      return { title: own ? `Finish your page: add your ${missing}` : `Finish ${c.name}'s page: add the ${missing}` };
+    },
+  },
+  {
+    key: 'pt-profile',
+    step: 'found',
+    scope: 'counselor',
+    kind: 'recurring',
+    foundation: true,
+    canSkip: true,
+    repeatDays: 182,
+    impact: 4,
+    minutes: 30,
+    title: 'Check your Psychology Today profile against your website',
+    titleFor: (n) => `Check ${n}'s Psychology Today profile against the website`,
+    why: 'Many people compare your directory profile with your website. When they say the same thing in the same voice, you look like the right fit, not a stranger.',
+    howTo: [
+      'Open the Psychology Today screen and follow its five steps.',
+      'Match your phone, website link, fees and specialties to your page on the website.',
+      'Rewrite the first two sentences so they speak to the person you most want to help, in their words.',
+      'Add the same headshot you use on the website.',
+      'Come back in six months. The platform reminds you.',
+    ],
+    link: { href: '/admin/psychology-today', text: 'Open the Psychology Today guide' },
+  },
+  {
+    key: 'first-partners',
+    step: 'referred',
+    scope: 'practice',
+    kind: 'data',
+    foundation: true,
+    impact: 5,
+    minutes: 30,
+    title: 'Add your referral partners',
+    why: 'Doctors, pastors, school counselors and attorneys send people to counselors every week. Writing them down is how you stay the name they think of first.',
+    howTo: [
+      'Open Referral partners and choose Add partner.',
+      'Start with people who already know you: doctors, pastors, school counselors, other therapists who refer out, attorneys.',
+      'Pick how often to stay in touch with each (every 30, 60 or 90 days).',
+      'The platform tells you when each one is due for a touch.',
+    ],
+    link: { href: '/admin/referral-partners', text: 'Open Referral partners' },
+    clearHint: 'Add partners until you have 10 active ones.',
+    open: (f) => (f.activePartners >= 10 ? null : { title: f.activePartners ? `Add referral partners: ${f.activePartners} of 10 so far` : 'Add your first referral partners' }),
+  },
+
+  // ---- Growth (after the basics)
+  {
+    key: 'search-drop',
+    step: 'found',
+    scope: 'practice',
+    kind: 'data',
+    tier: 2,
+    impact: 4,
+    minutes: 20,
+    title: 'A search fell off Google\'s first page',
+    why: 'Most people never look past the first page, so a drop costs visits. Most drops are small and easy to win back when caught early.',
+    howTo: [
+      'Open Search rankings and find the search.',
+      'Search it yourself and look at what now ranks above you: is it a newer page, a longer answer, or a directory?',
+      'Check your page for that search still loads and still answers the question in the first paragraph.',
+      'Note what you find. Rankings move week to week, so give a change a few weeks before judging it.',
+    ],
+    link: { href: '/admin/seo-insights', text: 'Open Search rankings' },
+    open: (f) =>
+      f.droppedSearches.map((s) => ({
+        suffix: `${s.id}@${s.checkedOn}`,
+        title: `"${s.keyword}" fell off Google's first page`,
+        why: `It was #${s.was} last check and is ${s.now ? `#${s.now}` : 'past the first page'} now. Most drops are small and easy to win back when caught early.`,
+      })),
+  },
+  {
+    key: 'next-link',
+    step: 'found',
+    scope: 'practice',
+    kind: 'data',
+    impact: 4,
+    minutes: 30,
+    title: 'Go after your next link',
+    why: 'A handful of real local links (a church resource page, a local news quote, a directory) is often what moves a practice up the map and search results.',
+    howTo: [
+      'Open Links and find this one.',
+      'Follow its steps: most are a short form, an email, or asking someone who already knows you.',
+      'Update its status when you\'ve asked, and paste the link once it\'s live.',
+    ],
+    link: { href: '/admin/links', text: 'Open Links' },
+    clearHint: 'Update its status on the Links screen.',
+    open: (f) =>
+      f.nextLink
+        ? {
+            suffix: f.nextLink.id,
+            title: `Next link: ${f.nextLink.name}`,
+            tier: f.nextLink.due && f.nextLink.due <= f.today ? 3 : 5,
+          }
+        : null,
+  },
+  {
+    key: 'next-article',
+    step: 'found',
+    scope: 'practice',
+    kind: 'data',
+    impact: 4,
+    minutes: 120,
+    title: 'Write the next article',
+    why: 'Each article answers a question your future clients are already typing into Google, so they find you before they find a directory.',
+    howTo: [
+      'Open the content plan and find this topic. It shows the search it\'s for and the question to answer.',
+      'Answer the question in your first paragraph, in plain words, the way you would in session.',
+      'Write from your own experience as a counselor. Never use a client\'s story.',
+      'Mark it drafted when it\'s ready for review.',
+    ],
+    link: { href: '/admin/content-plan', text: 'Open the content plan' },
+    clearHint: 'Mark it drafted or published in the content plan.',
+    open: (f) =>
+      f.nextArticle
+        ? {
+            suffix: f.nextArticle.id,
+            title: `Write the next article: "${f.nextArticle.title}"`,
+            tier: f.nextArticle.due && f.nextArticle.due < f.today ? 2 : 5,
+          }
+        : null,
+  },
+  {
+    key: 'gbp-post',
+    step: 'found',
+    scope: 'practice',
+    kind: 'recurring',
+    canSkip: true,
+    repeatDays: 30,
+    impact: 3,
+    minutes: 15,
+    title: 'Post an update on your Google profile',
+    why: 'A recent post shows Google and visitors that the practice is active, and gives people one more reason to call.',
+    howTo: [
+      'In your Google profile, choose Add update.',
+      'Share something useful: a new article, an opening for new clients, a group starting, or a seasonal note (for example, holiday stress).',
+      'Add a real photo and a "Learn more" button to the matching page on your website.',
+      'Never mention a client or anything that could identify one.',
+    ],
+    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+  },
+  {
+    key: 'next-step-missing',
+    step: 'booked',
+    scope: 'practice',
+    kind: 'data',
+    impact: 3,
+    minutes: 10,
+    title: 'Give every open inquiry a next step',
+    why: 'An inquiry with no next step is the easiest one to lose. One line ("call back Tuesday") keeps it moving.',
+    howTo: [
+      'Open Inquiries and filter to Contacted.',
+      'For each one, write the next step and pick a follow-up date.',
+      'If they decided not to book, mark why and choose a check-back date.',
+    ],
+    link: { href: '/admin/crm', text: 'Open Inquiries' },
+    clearHint: 'Add a next step or follow-up date to each contacted inquiry.',
+    open: (f) =>
+      f.openWithoutNextStep
+        ? { title: `Give ${f.openWithoutNextStep} open ${f.openWithoutNextStep === 1 ? 'inquiry' : 'inquiries'} a next step` }
+        : null,
+  },
+  {
+    key: 'missing-source',
+    step: 'watch',
+    scope: 'practice',
+    kind: 'data',
+    impact: 2,
+    minutes: 10,
+    title: 'Mark where your new clients came from',
+    why: 'Knowing which source brings clients (Google, a partner, a directory) tells you where to spend your next hour. No more marketing guesswork.',
+    howTo: [
+      'Open Inquiries and filter to Scheduled.',
+      'For each one with no source, ask or check your intake notes, then set "How did they hear about you?".',
+      'Add the partner\'s name when it was a referral, so the partner gets credit.',
+    ],
+    link: { href: '/admin/crm', text: 'Open Inquiries' },
+    clearHint: 'Set "How did they hear about you?" on each new client.',
+    open: (f) =>
+      f.clientsMissingSource
+        ? { title: `Mark where ${f.clientsMissingSource} new ${f.clientsMissingSource === 1 ? 'client' : 'clients'} came from` }
+        : null,
+  },
+  {
+    key: 'review-log',
+    step: 'chosen',
+    scope: 'practice',
+    kind: 'data',
+    impact: 2,
+    minutes: 5,
+    title: 'Log your Google review count',
+    why: 'A monthly count shows whether your profile is growing on its own, without anyone being asked for a review.',
+    howTo: [
+      'Look up your practice on Google and note the number of reviews and the star rating.',
+      'Open the Review program screen and add them to the log.',
+      'Reply to any new review with the HIPAA-safe reply, never confirming the person was a client.',
+    ],
+    link: { href: '/admin/review-program', text: 'Open Review program' },
+    clearHint: 'Add this month\'s count to the review log.',
+    open: (f) => {
+      if (!f.googleMapsUrlSet) return null;
+      if (f.lastReviewLog && daysBetween(f.lastReviewLog, f.today) < 30) return null;
+      return {};
+    },
+  },
+  {
+    key: 'front-desk-script',
+    step: 'chosen',
+    scope: 'practice',
+    kind: 'setup',
+    canSkip: true,
+    impact: 2,
+    minutes: 15,
+    title: 'Read the front-desk script and staff guidelines',
+    why: 'Everyone who answers the phone or email sounds the same and stays inside the ethics rules, including never asking a client for a review.',
+    howTo: [
+      'Open the Review program screen and read the policy, the front-desk script and the staff guidelines.',
+      'Share them with anyone who answers the phone or email.',
+      'Print the script for the front desk if you have one.',
+    ],
+    link: { href: '/admin/review-program', text: 'Open Review program' },
+  },
+  {
+    key: 'monthly-report',
+    step: 'watch',
+    scope: 'practice',
+    kind: 'recurring',
+    repeatDays: 30,
+    impact: 2,
+    minutes: 10,
+    title: 'Read your monthly report',
+    why: 'Ten minutes a month shows what is bringing clients and what isn\'t, so next month\'s time goes where it counts.',
+    howTo: [
+      'Open the Monthly report.',
+      'Look at three things: new clients, where they came from, and your reply time.',
+      'Pick one thing to do more of next month.',
+    ],
+    link: { href: '/admin/analytics/overview', text: 'Open the Monthly report' },
+  },
+];
+
+// -------------------------------------------------------------- helpers
+export function daysBetween(from: string, to: string): number {
+  const a = Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10));
+  const b = Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10));
+  return Math.round((b - a) / 86_400_000);
+}
+export function addDays(ymd: string, n: number): string {
+  const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10) + n));
+  return d.toISOString().slice(0, 10);
+}
+const score = (impact: number, minutes: number) => impact / Math.sqrt(Math.max(1, minutes));
+
+/** Every library step that applies, as candidates (status not applied yet). */
+export function libraryCandidates(f: StepFacts): Candidate[] {
+  const out: Candidate[] = [];
+  for (const s of STEP_LIBRARY) {
+    // A counselor login sees only their own steps.
+    if (f.isCounselor && s.scope === 'practice') continue;
+    const scopes: (CounselorFacts | undefined)[] = s.scope === 'counselor' ? f.counselors : [undefined];
+    for (const c of scopes) {
+      let insts: Inst[];
+      if (s.kind === 'data') {
+        const r = s.open?.(f, c) ?? null;
+        insts = r === null ? [] : Array.isArray(r) ? r : [r];
+      } else {
+        insts = [{}];
+      }
+      for (const i of insts) {
+        const scopeKey = c ? `@${c.id}` : '';
+        const key = `${s.key}${scopeKey}${i.suffix ? `#${i.suffix}` : ''}`;
+        const ownerView = Boolean(c && s.scope === 'counselor' && !f.isCounselor && f.counselors.length > 1);
+        const title = i.title ?? (ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${s.title} (${c!.name})`) : s.title);
+        out.push({
+          key,
+          libraryKey: s.key,
+          step: s.step,
+          tier: i.tier ?? s.tier ?? (s.foundation ? 4 : 5),
+          title,
+          why: i.why ?? s.why,
+          howTo: s.howTo,
+          time: time(s.minutes),
+          link: i.link ?? s.link,
+          counselorPageId: c?.id ?? null,
+          done: s.kind === 'data' && s.key !== 'search-drop' ? 'auto' : 'manual',
+          clearHint: s.clearHint,
+          canSkip: Boolean(s.canSkip) || s.kind === 'data',
+          repeatDays: s.repeatDays,
+          foundation: s.foundation,
+          score: score(s.impact, s.minutes),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Is a candidate still open, given what the practice did with it? */
+export function isOpen(c: Candidate, status: Map<string, StepStatusRow>, today: string): boolean {
+  const row = status.get(c.key);
+  if (!row) return true;
+  if (row.status === 'not_applicable') return false;
+  if (row.status === 'snoozed') return !row.snoozed_until || row.snoozed_until <= today;
+  // done
+  if (c.repeatDays && row.done_at) return daysBetween(row.done_at.slice(0, 10), today) >= c.repeatDays;
+  // An auto step that's still open in the data stays open even if someone
+  // pressed Done earlier; the data is the truth.
+  return c.done === 'auto';
+}
+
+/**
+ * Orders open candidates; the first is "Your next marketing step".
+ * `lastDone` maps each part of the system to the day a step in it was last
+ * done, so tier 5 favors the part that hasn't had attention lately.
+ */
+export function rankSteps(cands: Candidate[], status: Map<string, StepStatusRow>, today: string): Candidate[] {
+  const open = cands.filter((c) => isOpen(c, status, today));
+  const lastDone = new Map<SystemStep, string>();
+  const stepOf = new Map(cands.map((c) => [c.key, c.step]));
+  for (const r of status.values()) {
+    const st = stepOf.get(r.step_key);
+    if (r.status === 'done' && r.done_at && st) {
+      const d = r.done_at.slice(0, 10);
+      if (!lastDone.has(st) || lastDone.get(st)! < d) lastDone.set(st, d);
+    }
+  }
+  const foundationOrder = new Map(STEP_LIBRARY.filter((s) => s.foundation).map((s, i) => [s.key, i]));
+  const freshness = (c: Candidate) => {
+    const d = lastDone.get(c.step);
+    const days = d ? daysBetween(d, today) : 60;
+    return 1 + Math.min(days, 60) / 60; // 1 to 2
+  };
+  return open
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => {
+      if (a.c.tier !== b.c.tier) return a.c.tier - b.c.tier;
+      if (a.c.tier === 4) {
+        const fa = foundationOrder.get(a.c.libraryKey ?? '') ?? 99;
+        const fb = foundationOrder.get(b.c.libraryKey ?? '') ?? 99;
+        if (fa !== fb) return fa - fb;
+      }
+      if (a.c.tier === 5) {
+        const d = b.c.score * freshness(b.c) - a.c.score * freshness(a.c);
+        if (Math.abs(d) > 1e-9) return d;
+      }
+      return a.i - b.i; // keep the caller's order (oldest first, etc.)
+    })
+    .map((x) => x.c);
+}
+
+/** Foundation progress: done or satisfied, out of all that apply. */
+export function foundationProgress(f: StepFacts, status: Map<string, StepStatusRow>, today: string): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const s of STEP_LIBRARY.filter((x) => x.foundation)) {
+    if (f.isCounselor && s.scope === 'practice') continue;
+    const scopes: (CounselorFacts | undefined)[] = s.scope === 'counselor' ? f.counselors : [undefined];
+    for (const c of scopes) {
+      const key = `${s.key}${c ? `@${c.id}` : ''}`;
+      const row = status.get(key);
+      if (row?.status === 'not_applicable') continue;
+      total += 1;
+      if (s.kind === 'data') {
+        const r = s.open?.(f, c) ?? null;
+        if (r === null || (Array.isArray(r) && !r.length)) done += 1;
+      } else if (row?.status === 'done' && row.done_at && (!s.repeatDays || daysBetween(row.done_at.slice(0, 10), today) < s.repeatDays)) {
+        done += 1;
+      }
+    }
+  }
+  return { done, total };
+}
+
+/** How-to for Today's people items, by kind. */
+export const MOVE_HOWTO: Record<string, string[]> = {
+  reply: [
+    'Call or email them today. A short, warm reply is better than a perfect one later.',
+    'Use a reply script from Inquiries if you want a starting point.',
+    'Check it off once you\'ve reached out. Your reply time is counted from then.',
+  ],
+  book: [
+    'Offer two or three specific times rather than "when works for you?".',
+    'Confirm the first session in writing with the address or telehealth link.',
+    'Check it off when it\'s on the calendar. They\'re added to the caseload.',
+  ],
+  followup: [
+    'Open the inquiry and read your last note and next step.',
+    'Reach out the way they prefer (call, text or email).',
+    'Write the new next step, or mark them scheduled or not ready.',
+  ],
+  partner: [
+    'Open their record and read your last note.',
+    'Send a short check-in: a thank-you, your current openings, or a new article that fits their patients or members. Never mention a client.',
+    'Log it so the clock resets. It clears from here once logged.',
+  ],
+  seasonal: [
+    'Open Referral partners and the seasonal card.',
+    'Send a handwritten card or short note to each partner on the list.',
+    'Cards and notes only, never a gift in exchange for referrals. Mark each one done as you go.',
+  ],
+  availability: [
+    'Open Referral partners and choose Start on the availability update.',
+    'Check the draft: it lists which counselors have openings.',
+    'Send it. Each partner is logged as contacted.',
+  ],
+};
