@@ -5711,3 +5711,144 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 .r-season-list li:first-child {
   border-top: 0;
 }
+
+/* Marketing plan page (next-marketing-step phase 2, 2026-12-06). */
+.mp-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: end;
+}
+.mp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mp-stat .a-num {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.mp-stat .t-track {
+  height: 6px;
+  margin-top: 4px;
+}
+.mp-stat .t-fill {
+  height: 100%;
+}
+.mp-list {
+  display: flex;
+  flex-direction: column;
+}
+.mp-row {
+  display: flex;
+  gap: 18px;
+  padding: 12px 2px;
+  border-top: 1px solid var(--a-line);
+}
+.mp-row:first-child {
+  border-top: 0;
+}
+.mp-main {
+  flex: 1;
+  min-width: 0;
+}
+.mp-title {
+  font-size: 14px;
+  color: var(--a-fg);
+}
+.mp-basic {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-size: 11px;
+  vertical-align: 1px;
+}
+.mp-done .mp-title,
+.mp-clear .mp-title,
+.mp-skipped .mp-title {
+  color: var(--a-muted);
+}
+.mp-why {
+  margin: 3px 0 0;
+  max-width: 70ch;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.mp-how {
+  margin-top: 6px;
+}
+.mp-how summary {
+  width: fit-content;
+  color: var(--a-accent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.mp-how ol {
+  margin: 8px 0 2px;
+  padding-left: 22px;
+  max-width: 76ch;
+  list-style: decimal;
+  color: var(--a-fg2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.mp-how li::marker {
+  color: var(--a-faint);
+}
+.mp-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 46%;
+}
+.mp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.mp-btn {
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+.mp-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.mp-note {
+  color: var(--a-faint);
+  font-size: 12px;
+}
+.mp-quiet {
+  color: var(--a-muted);
+}
+.t-tag.mp-good {
+  border-color: transparent;
+  background: var(--a-good-soft);
+  color: var(--a-good);
+}
+.t-tag.mp-quiet {
+  border-style: dashed;
+}
+@media (max-width: 760px) {
+  .mp-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mp-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mp-side {
+    align-items: flex-start;
+    max-width: none;
+  }
+  .mp-actions {
+    justify-content: flex-start;
+  }
+}

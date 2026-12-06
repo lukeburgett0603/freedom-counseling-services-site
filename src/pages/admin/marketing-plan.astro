@@ -1,0 +1,175 @@
+---
+// Marketing plan (next-marketing-step phase 2, 2026-12-06; plan:
+// Counselor Marking Co./next-marketing-step/plan.md). Every step in the
+// shared library (supabase/functions/_shared/marketingSteps.ts), grouped by
+// the five parts of the Full Caseload System, with where each stands: to do,
+// done (and when it comes back), set aside, or doesn't apply. Today shows the
+// one next step; this page is the whole roadmap, and the place to pick a
+// different step or bring one back. Same facts as Today (src/lib/stepFacts.ts).
+// A counselor login sees only their own steps (RLS, 0096).
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="Marketing plan | Admin" current="marketing-plan">
+  <p class="i-intro" id="mp-intro">
+    Every marketing step for your practice in one place. <a id="mp-today" href="#">Today</a> always shows the next one. Here you can see the whole plan, take a different step, or bring back one you set aside.
+  </p>
+
+  <div class="t-grid v-top" id="mp-root">
+    <section class="t-card t-s12 mp-summary" id="mp-summary">
+      <div class="t-skel" style="height:64px"></div>
+    </section>
+  </div>
+  <div class="t-toast" id="t-toast" role="status" aria-live="polite"></div>
+</AdminLayout>
+
+<script>
+  import { initAdminAuth, supabase, type AdminUser } from '../../lib/adminAuth';
+  import { withBase } from '../../lib/url';
+  import { planEntries, SYSTEM_STEP_LABELS, type PlanEntry, type SystemStep } from '../../lib/marketingSteps';
+  import { loadStepFacts, saveStepStatus, clearStepStatus } from '../../lib/stepFacts';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const esc = (v: string) => {
+    const d = document.createElement('div');
+    d.textContent = v;
+    return d.innerHTML;
+  };
+  const fmtDay = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const href = (h: string) => (/^https?:/.test(h) || h.startsWith('#') ? h : withBase(h));
+  const ext = (h: string) => (/^https?:/.test(h) ? ' target="_blank" rel="noopener"' : '');
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+  const ORDER: SystemStep[] = ['found', 'chosen', 'referred', 'booked', 'watch'];
+  const STATE_RANK: Record<string, number> = { open: 0, snoozed: 1, done: 2, clear: 2, skipped: 3 };
+
+  let toastTimer: number | undefined;
+  function toast(title: string, sub: string, error = false) {
+    const t = $('t-toast');
+    t.classList.toggle('err', error);
+    t.innerHTML = `<span class="t-ok">${error ? '!' : CHECK}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span>`;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => t.classList.remove('show'), 4200);
+  }
+
+  function badge(e: PlanEntry): string {
+    switch (e.state) {
+      case 'open':
+        return `<span class="t-tag${e.tier <= 2 ? ' warn' : ''}">To do</span>`;
+      case 'done':
+        return `<span class="t-tag mp-good">Done${e.doneAt ? ` ${fmtDay(e.doneAt)}` : ''}</span>`;
+      case 'clear':
+        return e.foundation ? `<span class="t-tag mp-good">Done</span>` : `<span class="t-tag">Nothing waiting</span>`;
+      case 'snoozed':
+        return `<span class="t-tag">Set aside until ${fmtDay(e.snoozedUntil!)}</span>`;
+      case 'skipped':
+        return `<span class="t-tag mp-quiet">Doesn't apply</span>`;
+    }
+  }
+
+  function actions(e: PlanEntry, i: number): string {
+    const link = e.link ? `<a class="t-act" href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a>` : '';
+    if (e.state === 'open') {
+      return [
+        e.done === 'manual' ? `<button type="button" class="a-btn a-btn-primary mp-btn" data-act="done" data-i="${i}">Done</button>` : '',
+        link,
+        `<button type="button" class="t-act" data-act="snooze" data-i="${i}">Not now</button>`,
+        e.canSkip ? `<button type="button" class="t-act mp-quiet" data-act="skip" data-i="${i}">Doesn't apply to us</button>` : '',
+      ].join('');
+    }
+    if (e.state === 'done') return `${e.comesBack ? `<span class="mp-note">Comes back ${fmtDay(e.comesBack)}</span>` : ''}<button type="button" class="t-act mp-quiet" data-act="undo" data-i="${i}">Undo</button>`;
+    if (e.state === 'snoozed' || (e.state === 'skipped' && e.hasRow)) return `<button type="button" class="t-act" data-act="undo" data-i="${i}">Bring it back</button>`;
+    return link && e.state === 'clear' && !e.foundation ? link : '';
+  }
+
+  async function load(user: AdminUser) {
+    const isCounselor = user.role === 'staff' && !!user.linked_counselor_page_id;
+    const isFull = user.role === 'owner' || user.role === 'agency';
+    $('mp-today').setAttribute('href', withBase('/admin/today'));
+    if (isCounselor) $('mp-intro').firstChild!.textContent = 'Your own marketing steps: your page, your Psychology Today profile and your caseload. The practice owner sees the rest. ';
+    if (!isFull && !isCounselor) {
+      $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Nothing here for your login.</b>Your work lives in the blog and the content plan.</div></section>`;
+      return;
+    }
+    const { facts, status } = await loadStepFacts(supabase, user);
+    const entries = planEntries(facts, status, facts.today);
+
+    const basics = entries.filter((e) => e.foundation && e.state !== 'skipped');
+    const basicsDone = basics.filter((e) => e.state === 'done' || e.state === 'clear').length;
+    const toDo = entries.filter((e) => e.state === 'open').length;
+    const setAside = entries.filter((e) => e.state === 'snoozed' || e.state === 'skipped').length;
+    const monthStart = facts.today.slice(0, 8) + '01';
+    const doneThisMonth = [...status.values()].filter((r) => r.status === 'done' && r.done_at && r.done_at.slice(0, 10) >= monthStart).length;
+    const pct = basics.length ? Math.round((basicsDone / basics.length) * 100) : 100;
+
+    let html = `<section class="t-card t-s12 mp-summary">
+        <div class="mp-stat"><span class="t-lbl">The basics</span><span class="a-num">${basicsDone} of ${basics.length}</span><div class="t-track"><div class="t-fill${pct === 100 ? ' good' : ''}" style="width:${pct}%"></div></div></div>
+        <div class="mp-stat"><span class="t-lbl">To do</span><span class="a-num">${toDo}</span></div>
+        <div class="mp-stat"><span class="t-lbl">Done this month</span><span class="a-num">${doneThisMonth}</span></div>
+        <div class="mp-stat"><span class="t-lbl">Set aside</span><span class="a-num">${setAside}</span></div>
+      </section>`;
+
+    for (const step of ORDER) {
+      const list = entries
+        .map((e, i) => ({ e, i }))
+        .filter(({ e }) => e.step === step)
+        .sort((a, b) => STATE_RANK[a.e.state] - STATE_RANK[b.e.state] || a.i - b.i);
+      if (!list.length) continue;
+      const open = list.filter(({ e }) => e.state === 'open').length;
+      html += `<section class="t-card t-s12 mp-group" id="mp-${step}">
+        <h2>${SYSTEM_STEP_LABELS[step]}<span class="t-aside">${open ? `${open} to do` : 'Nothing to do right now'}</span></h2>
+        <div class="mp-list">${list
+          .map(
+            ({ e, i }) => `<div class="mp-row mp-${e.state}">
+              <div class="mp-main">
+                <div class="mp-title">${esc(e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}</div>
+                ${e.state === 'open' || e.state === 'snoozed' ? `<p class="mp-why">${esc(e.why)}</p>
+                <details class="mp-how"><summary>Show me how${e.time ? ` · ${e.time.toLowerCase()}` : ''}</summary><ol>${e.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
+              </div>
+              <div class="mp-side">${badge(e)}<div class="mp-actions">${actions(e, i)}</div></div>
+            </div>`
+          )
+          .join('')}</div>
+      </section>`;
+    }
+    $('mp-root').innerHTML = html;
+
+    const root = $('mp-root');
+    const fresh = root.cloneNode(true) as HTMLElement; // drop old click handlers
+    root.replaceWith(fresh);
+    fresh.addEventListener('click', async (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
+      if (!btn || btn.disabled) return;
+      const e = entries[Number(btn.dataset.i)];
+      btn.closest('.mp-row')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
+      const act = btn.dataset.act;
+      const err =
+        act === 'done'
+          ? await saveStepStatus(supabase, user, e, 'done')
+          : act === 'snooze'
+            ? await saveStepStatus(supabase, user, e, 'snoozed')
+            : act === 'skip'
+              ? await saveStepStatus(supabase, user, e, 'not_applicable')
+              : await clearStepStatus(supabase, e.key);
+      if (err) {
+        toast("That didn't save", err, true);
+        btn.closest('.mp-row')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = false));
+        return;
+      }
+      toast(
+        act === 'done' ? 'Step done' : act === 'snooze' ? 'Set aside for a week' : act === 'skip' ? 'Marked as not for you' : 'Brought back',
+        act === 'done' ? 'Nice work.' : act === 'snooze' ? 'It comes back in 7 days.' : act === 'skip' ? 'You can bring it back here anytime.' : "It's back on your plan."
+      );
+      await load(user);
+    });
+  }
+
+  initAdminAuth(async (user) => {
+    try {
+      await load(user);
+    } catch (err) {
+      console.error('marketing plan: failed to load', err);
+      $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Couldn't load your plan.</b>Try reloading the page.</div></section>`;
+    }
+  }, { allowedRoles: ['owner', 'agency', 'staff'] });
+</script>

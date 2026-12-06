@@ -356,7 +356,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     tier: 2,
     impact: 4,
     minutes: 20,
-    title: 'A search fell off Google\'s first page',
+    title: 'Keep your tracked searches on Google\'s first page',
     why: 'Most people never look past the first page, so a drop costs visits. Most drops are small and easy to win back when caught early.',
     howTo: [
       'Open Search rankings and find the search.',
@@ -672,6 +672,70 @@ export function foundationProgress(f: StepFacts, status: Map<string, StepStatusR
     }
   }
   return { done, total };
+}
+
+// ------------------------------------------------- Marketing plan page
+export type PlanState = 'open' | 'done' | 'clear' | 'snoozed' | 'skipped';
+export type PlanEntry = Candidate & {
+  state: PlanState;
+  comesBack?: string | null; // recurring steps: when it shows again
+  snoozedUntil?: string | null;
+  doneAt?: string | null;
+  hasRow: boolean; // a status row exists (so "Bring it back" can remove it)
+};
+
+/**
+ * Every library step in scope with where it stands, in library order
+ * (basics first). 'clear' = a data step with nothing waiting (for a basic,
+ * that means it's done).
+ */
+export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, today: string): PlanEntry[] {
+  const open = libraryCandidates(f);
+  const out: PlanEntry[] = [];
+  for (const s of STEP_LIBRARY) {
+    if (f.isCounselor && s.scope === 'practice') continue;
+    const scopes: (CounselorFacts | undefined)[] = s.scope === 'counselor' ? f.counselors : [undefined];
+    for (const c of scopes) {
+      const base = `${s.key}${c ? `@${c.id}` : ''}`;
+      const mine = open.filter((x) => x.libraryKey === s.key && (x.counselorPageId ?? null) === (c?.id ?? null));
+      if (!mine.length) {
+        const ownerView = Boolean(c && !f.isCounselor && f.counselors.length > 1);
+        const row = status.get(base);
+        out.push({
+          key: base,
+          libraryKey: s.key,
+          step: s.step,
+          tier: s.foundation ? 4 : 5,
+          title: ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${s.title} (${c!.name})`) : s.title,
+          why: s.why,
+          howTo: s.howTo,
+          time: time(s.minutes),
+          link: s.link,
+          counselorPageId: c?.id ?? null,
+          done: 'auto',
+          canSkip: false,
+          foundation: s.foundation,
+          score: 0,
+          state: row?.status === 'not_applicable' ? 'skipped' : 'clear',
+          hasRow: Boolean(row),
+        });
+        continue;
+      }
+      for (const m of mine) {
+        const row = status.get(m.key);
+        let state: PlanState = 'open';
+        let comesBack: string | null = null;
+        if (row?.status === 'not_applicable') state = 'skipped';
+        else if (row?.status === 'snoozed' && row.snoozed_until && row.snoozed_until > today) state = 'snoozed';
+        else if (row?.status === 'done' && !isOpen(m, status, today)) {
+          state = 'done';
+          if (m.repeatDays && row.done_at) comesBack = addDays(row.done_at.slice(0, 10), m.repeatDays);
+        }
+        out.push({ ...m, state, comesBack, snoozedUntil: row?.snoozed_until ?? null, doneAt: row?.done_at ?? null, hasRow: Boolean(row) });
+      }
+    }
+  }
+  return out;
 }
 
 /** How-to for Today's people items, by kind. */

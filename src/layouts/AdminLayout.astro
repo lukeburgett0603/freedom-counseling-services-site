@@ -22,6 +22,7 @@ interface Props {
   hideTitle?: boolean;
   current:
     | 'today'
+    | 'marketing-plan'
     | 'analytics-overview'
     | 'analytics-caseload'
     | 'analytics-leads'
@@ -70,6 +71,7 @@ const practiceInitials =
 // Icons are inline SVG paths (24px grid, stroke-based), one per item.
 const ICONS: Record<string, string> = {
   today: '<path d="M3 12 12 4l9 8M5 10v10h14V10"/>',
+  roadmap: '<path d="M5 4v16M5 5h11l-2 3.5 2 3.5H5"/>',
   report: '<path d="M5 3h14v18H5zM9 16v-4m3 4V9m3 7v-2"/>',
   rank: '<path d="M4 19V9m6 10V5m6 14v-7m4 7H2"/>',
   gbp: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -98,7 +100,12 @@ const ICONS: Record<string, string> = {
 // see none of its items (adminAuth.ts applyNavAccess).
 type NavItem = { key: string; label: string; href: string; icon: string; badge?: string };
 const groups: { label?: string; items: NavItem[] }[] = [
-  { items: [{ key: 'today', label: 'Today', href: '/admin/today', icon: 'today' }] },
+  {
+    items: [
+      { key: 'today', label: 'Today', href: '/admin/today', icon: 'today' },
+      { key: 'marketing-plan', label: 'Marketing plan', href: '/admin/marketing-plan', icon: 'roadmap' },
+    ],
+  },
   {
     label: 'Get found',
     items: [

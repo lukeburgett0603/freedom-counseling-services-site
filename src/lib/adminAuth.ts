@@ -37,6 +37,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
   assistant: [],
   owner: [
     'today',
+    'marketing-plan',
     'analytics',
     'analytics-overview',
     'analytics-caseload',
@@ -65,6 +66,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
   staff: ['today', 'blog', 'content-plan'],
   agency: [
     'today',
+    'marketing-plan',
     'analytics',
     'analytics-overview',
     'analytics-caseload',
@@ -168,6 +170,10 @@ export function initAdminAuth(
       allowed.add('analytics-caseload');
       // "My referral partners": only the partners they own (0090).
       allowed.add('referral-partners');
+      // Their own marketing steps (0096) and the Psychology Today guide
+      // their profile step links to.
+      allowed.add('marketing-plan');
+      allowed.add('psychology-today');
     }
     document.querySelectorAll<HTMLElement>('[data-nav-key]').forEach((el) => {
       el.classList.toggle('hidden', !allowed.has(el.dataset.navKey!));

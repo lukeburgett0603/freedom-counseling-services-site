@@ -39,6 +39,7 @@ const facts: [string, string | null][] = [
   <p class="i-intro">
     Many clients still look here first. Make your profile sound like you, and make it lead to your website.
     {profileUrl && <> <a href={profileUrl} target="_blank" rel="noopener">Open your profile</a></>}
+    When you've checked it, mark it done in your <a href={withBase('/admin/marketing-plan')}>marketing plan</a>; it comes back in six months for a refresh.
   </p>
 
   <div class="t-grid v-top">
@@ -131,5 +132,5 @@ const facts: [string, string | null][] = [
     });
   });
 
-  initAdminAuth(() => {}, { allowedRoles: ['owner', 'agency'] });
+  initAdminAuth(() => {}, { allowedRoles: ['owner', 'agency', 'staff'] });
 </script>
