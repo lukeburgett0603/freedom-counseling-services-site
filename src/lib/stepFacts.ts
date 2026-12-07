@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AdminUser } from './adminAuth';
 import { fetchRankHistory } from './seoInsights';
 import { targetCaseload, type CounselorCaseload } from './caseload';
-import type { StepFacts, StepStatusRow } from './marketingSteps';
+import { CUSTOM_STEP_COLUMNS, type CustomStepRow, type ServicePlan, type StepFacts, type StepStatusRow } from './marketingSteps';
 
 const DAY = 86_400_000;
 
@@ -36,7 +36,7 @@ export type StepInput = {
   counselors: StepCounselor[]; // already limited to the login's scope
   caseloads: CounselorCaseload[];
   activePartners: number;
-  business: { lead_auto_reply_enabled?: boolean | null; google_maps_url?: string | null } | null;
+  business: { lead_auto_reply_enabled?: boolean | null; google_maps_url?: string | null; service_plan?: string | null } | null;
   lastReviewLog: string | null;
   articles: { id: string; title: string; status: string; due_date: string | null; priority: string | null; created_at: string }[];
   links: { id: string; name: string; next_step_date: string | null; created_at: string }[];
@@ -83,6 +83,7 @@ export function buildStepFacts(i: StepInput): StepFacts {
     droppedSearches,
     openWithoutNextStep: i.leads.filter((l) => l.status === 'contacted' && !l.next_step?.trim() && !l.follow_up_date).length,
     clientsMissingSource: i.leads.filter((l) => l.status === 'scheduled' && !l.lead_source && (l.scheduled_at ?? l.created_at) >= quarterAgoIso).length,
+    servicePlan: (i.business?.service_plan === 'done_for_you' ? 'done_for_you' : 'self_guided') as ServicePlan,
   };
 }
 
@@ -91,8 +92,19 @@ export function buildStepFacts(i: StepInput): StepFacts {
 export const STEP_STATUS_COLUMNS = 'step_key, status, snoozed_until, done_at, counselor_page_id';
 export const ARTICLE_COLUMNS = 'id, title, status, due_date, priority, created_at';
 export const LINK_COLUMNS = 'id, name, next_step_date, created_at';
+export const BUSINESS_STEP_COLUMNS = 'lead_auto_reply_enabled, google_maps_url, service_plan';
 
-export async function loadStepFacts(supabase: SupabaseClient, user: AdminUser): Promise<{ facts: StepFacts; status: Map<string, StepStatusRow> }> {
+/** Custom steps (0097). RLS decides what each login sees (agency: all, incl. proposals). */
+export async function loadCustomSteps(supabase: SupabaseClient): Promise<CustomStepRow[]> {
+  const { data, error } = await supabase.from('marketing_custom_steps').select(CUSTOM_STEP_COLUMNS).neq('status', 'archived').order('created_at').limit(500);
+  if (error) console.warn('custom steps: not loaded', error.message);
+  return (data ?? []) as CustomStepRow[];
+}
+
+export async function loadStepFacts(
+  supabase: SupabaseClient,
+  user: AdminUser
+): Promise<{ facts: StepFacts; status: Map<string, StepStatusRow>; custom: CustomStepRow[] }> {
   const isCounselor = user.role === 'staff' && !!user.linked_counselor_page_id;
   const isFull = user.role === 'owner' || user.role === 'agency';
   const none = Promise.resolve({ data: [] as unknown[] });
@@ -104,18 +116,20 @@ export async function loadStepFacts(supabase: SupabaseClient, user: AdminUser): 
     caseQ = caseQ.eq('counselor_page_id', user.linked_counselor_page_id!);
     leadsQ = leadsQ.eq('assigned_counselor_page_id', user.linked_counselor_page_id!);
   }
-  const [statusRes, counselorRes, caseRes, partnerRes, bizRes, reviewRes, articleRes, linkRes, kwRes, rankRows, leadsRes] = await Promise.all([
+  const [statusRes, counselorRes, caseRes, partnerRes, bizRes, reviewRes, articleRes, linkRes, kwRes, rankRows, leadsRes, custom] = await Promise.all([
     supabase.from('marketing_step_status').select(STEP_STATUS_COLUMNS).limit(5000),
     counselorQ,
     caseQ,
     isFull ? supabase.from('referral_partners').select('id', { count: 'exact', head: true }).eq('status', 'active').is('archived_at', null) : Promise.resolve({ count: 0 }),
-    isFull ? supabase.from('business').select('lead_auto_reply_enabled, google_maps_url').single() : Promise.resolve({ data: null }),
+    // Counselors read the business row too (public), for the plan.
+    supabase.from('business').select(BUSINESS_STEP_COLUMNS).single(),
     isFull ? supabase.from('review_snapshots').select('recorded_on').order('recorded_on', { ascending: false }).limit(1) : none,
     isFull ? supabase.from('content_plan_items').select(ARTICLE_COLUMNS).in('status', ['idea', 'assigned']).limit(200) : none,
     isFull ? supabase.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200) : none,
     isFull ? supabase.from('target_keywords').select('id, keyword').eq('status', 'active') : none,
     isFull ? fetchRankHistory<RankRow>(supabase, 8, 'target_keyword_id, position, checked_at').catch(() => [] as RankRow[]) : Promise.resolve([] as RankRow[]),
     leadsQ,
+    loadCustomSteps(supabase),
   ]);
   const facts = buildStepFacts({
     isCounselor,
@@ -131,7 +145,7 @@ export async function loadStepFacts(supabase: SupabaseClient, user: AdminUser): 
     leads: ((leadsRes.data ?? []) as (StepLead & { archived_at: string | null })[]).filter((l) => !l.archived_at),
   });
   const status = new Map(((statusRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));
-  return { facts, status };
+  return { facts, status, custom };
 }
 
 /** Saves what the practice did with a step (marketing_step_status, 0096). */

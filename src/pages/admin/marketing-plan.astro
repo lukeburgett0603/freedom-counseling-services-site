@@ -7,6 +7,9 @@
 // one next step; this page is the whole roadmap, and the place to pick a
 // different step or bring one back. Same facts as Today (src/lib/stepFacts.ts).
 // A counselor login sees only their own steps (RLS, 0096).
+// Phase 3 (0097): on Done for You, steps we do are marked "We do this" (the
+// practice gets no buttons on them). The agency login also gets the queue:
+// the plan switch, the assistant's proposed steps to approve, and Add a step.
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 
@@ -15,6 +18,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     Every marketing step for your practice in one place. <a id="mp-today" href="#">Today</a> always shows the next one. Here you can see the whole plan, take a different step, or bring back one you set aside.
   </p>
 
+  <div class="t-grid v-top" id="mp-agency" hidden></div>
   <div class="t-grid v-top" id="mp-root">
     <section class="t-card t-s12 mp-summary" id="mp-summary">
       <div class="t-skel" style="height:64px"></div>
@@ -26,7 +30,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 <script>
   import { initAdminAuth, supabase, type AdminUser } from '../../lib/adminAuth';
   import { withBase } from '../../lib/url';
-  import { planEntries, SYSTEM_STEP_LABELS, type PlanEntry, type SystemStep } from '../../lib/marketingSteps';
+  import { planEntries, SYSTEM_STEP_LABELS, type CustomStepRow, type PlanEntry, type StepFacts, type SystemStep } from '../../lib/marketingSteps';
   import { loadStepFacts, saveStepStatus, clearStepStatus } from '../../lib/stepFacts';
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -55,7 +59,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   function badge(e: PlanEntry): string {
     switch (e.state) {
       case 'open':
-        return `<span class="t-tag${e.tier <= 2 ? ' warn' : ''}">To do</span>`;
+        return canAct(e) ? `<span class="t-tag${e.tier <= 2 ? ' warn' : ''}">To do</span>` : `<span class="t-tag">Coming up</span>`;
       case 'done':
         return `<span class="t-tag mp-good">Done${e.doneAt ? ` ${fmtDay(e.doneAt)}` : ''}</span>`;
       case 'clear':
@@ -67,17 +71,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     }
   }
 
+  let canAct = (_e: PlanEntry) => true;
+  let isAgency = false;
   function actions(e: PlanEntry, i: number): string {
     const link = e.link ? `<a class="t-act" href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a>` : '';
+    const remove = isAgency && e.libraryKey === 'custom' ? `<button type="button" class="t-act mp-quiet" data-act="remove" data-i="${i}">Remove</button>` : '';
+    if (!canAct(e)) return '';
     if (e.state === 'open') {
       return [
         e.done === 'manual' ? `<button type="button" class="a-btn a-btn-primary mp-btn" data-act="done" data-i="${i}">Done</button>` : '',
         link,
         `<button type="button" class="t-act" data-act="snooze" data-i="${i}">Not now</button>`,
         e.canSkip ? `<button type="button" class="t-act mp-quiet" data-act="skip" data-i="${i}">Doesn't apply to us</button>` : '',
+        remove,
       ].join('');
     }
-    if (e.state === 'done') return `${e.comesBack ? `<span class="mp-note">Comes back ${fmtDay(e.comesBack)}</span>` : ''}<button type="button" class="t-act mp-quiet" data-act="undo" data-i="${i}">Undo</button>`;
+    if (e.state === 'done') return `${e.comesBack ? `<span class="mp-note">Comes back ${fmtDay(e.comesBack)}</span>` : ''}<button type="button" class="t-act mp-quiet" data-act="undo" data-i="${i}">Undo</button>${remove}`;
     if (e.state === 'snoozed' || (e.state === 'skipped' && e.hasRow)) return `<button type="button" class="t-act" data-act="undo" data-i="${i}">Bring it back</button>`;
     return link && e.state === 'clear' && !e.foundation ? link : '';
   }
@@ -91,20 +100,27 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Nothing here for your login.</b>Your work lives in the blog and the content plan.</div></section>`;
       return;
     }
-    const { facts, status } = await loadStepFacts(supabase, user);
-    const entries = planEntries(facts, status, facts.today);
+    const { facts, status, custom } = await loadStepFacts(supabase, user);
+    const entries = planEntries(facts, status, facts.today, custom);
+    isAgency = user.role === 'agency';
+    const ours = (e: PlanEntry) => (e.owner ?? 'practice') === 'agency';
+    canAct = (e) => isAgency || !ours(e);
+    if (isAgency) renderAgency(user, facts, custom);
 
     const basics = entries.filter((e) => e.foundation && e.state !== 'skipped');
     const basicsDone = basics.filter((e) => e.state === 'done' || e.state === 'clear').length;
-    const toDo = entries.filter((e) => e.state === 'open').length;
+    const toDo = entries.filter((e) => e.state === 'open' && !ours(e)).length;
+    const weDo = entries.filter((e) => e.state === 'open' && ours(e)).length;
+    const anyOurs = entries.some(ours);
     const setAside = entries.filter((e) => e.state === 'snoozed' || e.state === 'skipped').length;
     const monthStart = facts.today.slice(0, 8) + '01';
     const doneThisMonth = [...status.values()].filter((r) => r.status === 'done' && r.done_at && r.done_at.slice(0, 10) >= monthStart).length;
     const pct = basics.length ? Math.round((basicsDone / basics.length) * 100) : 100;
 
-    let html = `<section class="t-card t-s12 mp-summary">
+    let html = `<section class="t-card t-s12 mp-summary${anyOurs ? ' mp-five' : ''}">
         <div class="mp-stat"><span class="t-lbl">The basics</span><span class="a-num">${basicsDone} of ${basics.length}</span><div class="t-track"><div class="t-fill${pct === 100 ? ' good' : ''}" style="width:${pct}%"></div></div></div>
-        <div class="mp-stat"><span class="t-lbl">To do</span><span class="a-num">${toDo}</span></div>
+        <div class="mp-stat"><span class="t-lbl">${isAgency && anyOurs ? 'Their to do' : 'To do'}</span><span class="a-num">${toDo}</span></div>
+        ${anyOurs ? `<div class="mp-stat"><span class="t-lbl">${isAgency ? 'Our to do' : "We're doing"}</span><span class="a-num">${weDo}</span></div>` : ''}
         <div class="mp-stat"><span class="t-lbl">Done this month</span><span class="a-num">${doneThisMonth}</span></div>
         <div class="mp-stat"><span class="t-lbl">Set aside</span><span class="a-num">${setAside}</span></div>
       </section>`;
@@ -115,15 +131,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         .filter(({ e }) => e.step === step)
         .sort((a, b) => STATE_RANK[a.e.state] - STATE_RANK[b.e.state] || a.i - b.i);
       if (!list.length) continue;
-      const open = list.filter(({ e }) => e.state === 'open').length;
+      const open = list.filter(({ e }) => e.state === 'open' && canAct(e)).length;
       html += `<section class="t-card t-s12 mp-group" id="mp-${step}">
         <h2>${SYSTEM_STEP_LABELS[step]}<span class="t-aside">${open ? `${open} to do` : 'Nothing to do right now'}</span></h2>
         <div class="mp-list">${list
           .map(
             ({ e, i }) => `<div class="mp-row mp-${e.state}">
               <div class="mp-main">
-                <div class="mp-title">${esc(e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}</div>
-                ${e.state === 'open' || e.state === 'snoozed' ? `<p class="mp-why">${esc(e.why)}</p>
+                <div class="mp-title">${esc(!isAgency && ours(e) ? e.weTitle ?? e.title : e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}${ours(e) ? `<span class="mp-we">${isAgency ? 'Ours' : 'We do this'}</span>` : ''}${e.due && e.state === 'open' ? `<span class="mp-note"> · by ${fmtDay(e.due)}</span>` : ''}</div>
+                ${(e.state === 'open' || e.state === 'snoozed') && canAct(e) ? `<p class="mp-why">${esc(e.why)}</p>
                 <details class="mp-how"><summary>Show me how${e.time ? ` · ${e.time.toLowerCase()}` : ''}</summary><ol>${e.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
               </div>
               <div class="mp-side">${badge(e)}<div class="mp-actions">${actions(e, i)}</div></div>
@@ -143,6 +159,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       const e = entries[Number(btn.dataset.i)];
       btn.closest('.mp-row')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
       const act = btn.dataset.act;
+      if (act === 'remove') {
+        const id = e.key.replace(/^custom:/, '');
+        const { error } = await supabase.from('marketing_custom_steps').update({ status: 'archived', reviewed_at: new Date().toISOString() }).eq('id', id);
+        if (error) return toast("That didn't save", error.message, true);
+        toast('Step removed', 'It no longer shows on Today or here.');
+        return load(user);
+      }
       const err =
         act === 'done'
           ? await saveStepStatus(supabase, user, e, 'done')
@@ -161,6 +184,110 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         act === 'done' ? 'Nice work.' : act === 'snooze' ? 'It comes back in 7 days.' : act === 'skip' ? 'You can bring it back here anytime.' : "It's back on your plan."
       );
       await load(user);
+    });
+  }
+
+  // ------------------------------------------------ agency queue (0097)
+  const PART_OPTIONS = (['found', 'chosen', 'referred', 'booked', 'watch'] as SystemStep[]).map((k) => `<option value="${k}">${SYSTEM_STEP_LABELS[k]}</option>`).join('');
+  function renderAgency(user: AdminUser, facts: StepFacts, custom: CustomStepRow[]) {
+    const old = $('mp-agency');
+    const box = old.cloneNode(false) as HTMLElement; // drop old handlers
+    old.replaceWith(box);
+    box.hidden = false;
+    const proposed = custom.filter((c) => c.status === 'proposed');
+    const dfy = facts.servicePlan === 'done_for_you';
+    box.innerHTML = `
+      <section class="t-card t-s12 mp-agency">
+        <h2>For Therapy Marketing Co.<span class="t-aside">Only our login sees this</span></h2>
+        <div class="mp-plan">
+          <div><b>Plan</b><p class="mp-why">Done for You moves our steps into "What we're doing" on their Today, so their card holds only what needs them.</p></div>
+          <div class="mp-plan-pick" role="radiogroup" aria-label="Plan">
+            <button type="button" class="t-pill" role="radio" aria-checked="${!dfy}" data-plan="self_guided">Self-Guided</button>
+            <button type="button" class="t-pill" role="radio" aria-checked="${dfy}" data-plan="done_for_you">Done for You</button>
+          </div>
+        </div>
+        ${proposed.length
+          ? `<h3 class="mp-sub">Waiting for your OK <span class="mp-note">${proposed.length} from the assistant</span></h3>
+             <div class="mp-list">${proposed
+               .map(
+                 (c) => `<div class="mp-row"><div class="mp-main">
+                   <div class="mp-title">${esc(c.title)}<span class="mp-we">${c.owner === 'agency' ? 'Ours' : 'Theirs'}</span>${c.due_date ? `<span class="mp-note"> · by ${fmtDay(c.due_date)}</span>` : ''}</div>
+                   <p class="mp-why"><b>${SYSTEM_STEP_LABELS[c.system_step]}.</b> ${esc(c.why ?? '')}</p>
+                   ${c.reason ? `<p class="mp-why"><b>Why:</b> ${esc(c.reason)}</p>` : ''}
+                   ${c.how_to?.length ? `<details class="mp-how"><summary>Steps</summary><ol>${c.how_to.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
+                 </div><div class="mp-side"><div class="mp-actions">
+                   <button type="button" class="a-btn a-btn-primary mp-btn" data-review="approve" data-id="${c.id}">Approve</button>
+                   <button type="button" class="t-act mp-quiet" data-review="dismiss" data-id="${c.id}">Dismiss</button>
+                 </div></div></div>`
+               )
+               .join('')}</div>`
+          : ''}
+        <details class="mp-add">
+          <summary>Add a step</summary>
+          <form id="mp-add-form" class="i-fields">
+            <div class="i-field"><label for="mpa-title">Step</label><input id="mpa-title" name="title" type="text" maxlength="200" required placeholder="e.g. Send us two new office photos" /></div>
+            <div class="mp-add-grid">
+              <div class="i-field"><label for="mpa-owner">Who does it</label><select id="mpa-owner" name="owner"><option value="agency">We do (shows in "What we're doing")</option><option value="practice">They do (their card)</option></select></div>
+              <div class="i-field"><label for="mpa-step">Part of the system</label><select id="mpa-step" name="system_step">${PART_OPTIONS}</select></div>
+              <div class="i-field"><label for="mpa-who">For</label><select id="mpa-who" name="counselor_page_id"><option value="">The whole practice</option>${facts.counselors.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+              <div class="i-field"><label for="mpa-due">Due (optional)</label><input id="mpa-due" name="due_date" type="date" /></div>
+              <div class="i-field"><label for="mpa-min">Minutes</label><input id="mpa-min" name="minutes" type="number" min="1" max="2400" value="30" /></div>
+            </div>
+            <div class="i-field"><label for="mpa-why">Why it matters (one sentence)</label><input id="mpa-why" name="why" type="text" maxlength="500" /></div>
+            <div class="i-field"><label for="mpa-how">How to do it (one step per line)</label><textarea id="mpa-how" name="how_to" rows="4"></textarea></div>
+            <div class="i-inline"><button type="submit" class="a-btn a-btn-primary i-btn">Add step</button><span class="i-hint">Plain words; never ask clients for reviews; nothing about a client.</span></div>
+          </form>
+        </details>
+      </section>`;
+
+    box.addEventListener('click', async (ev) => {
+      const t = ev.target as HTMLElement;
+      const pick = t.closest<HTMLButtonElement>('[data-plan]');
+      if (pick && pick.getAttribute('aria-checked') !== 'true') {
+        const { data: biz } = await supabase.from('business').select('id').single();
+        const { error } = biz
+          ? await supabase.from('business').update({ service_plan: pick.dataset.plan }).eq('id', (biz as { id: string }).id)
+          : { error: { message: 'No business row found.' } };
+        if (error) return toast("That didn't save", error.message, true);
+        toast('Plan updated', pick.dataset.plan === 'done_for_you' ? 'Our steps now show as "What we\'re doing".' : 'Every step is theirs again.');
+        return load(user);
+      }
+      const rev = t.closest<HTMLButtonElement>('[data-review]');
+      if (rev && !rev.disabled) {
+        rev.disabled = true;
+        const approve = rev.dataset.review === 'approve';
+        const { error } = await supabase
+          .from('marketing_custom_steps')
+          .update({ status: approve ? 'active' : 'archived', reviewed_at: new Date().toISOString() })
+          .eq('id', rev.dataset.id!);
+        if (error) {
+          rev.disabled = false;
+          return toast("That didn't save", error.message, true);
+        }
+        toast(approve ? 'Step approved' : 'Step dismissed', approve ? "It's on their plan now." : 'The assistant sees it was dismissed.');
+        return load(user);
+      }
+    });
+    box.querySelector<HTMLFormElement>('#mp-add-form')!.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target as HTMLFormElement);
+      const str = (k: string) => String(fd.get(k) ?? '').trim();
+      const { error } = await supabase.from('marketing_custom_steps').insert({
+        title: str('title'),
+        owner: str('owner'),
+        system_step: str('system_step'),
+        counselor_page_id: str('counselor_page_id') || null,
+        due_date: str('due_date') || null,
+        minutes: Number(str('minutes')) || null,
+        why: str('why') || null,
+        how_to: str('how_to').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8),
+        status: 'active',
+        source: 'agency',
+        created_by: user.id,
+      });
+      if (error) return toast("That didn't save", error.message, true);
+      toast('Step added', str('owner') === 'agency' ? 'It shows in "What we\'re doing".' : 'It joins their plan.');
+      load(user);
     });
   }
 

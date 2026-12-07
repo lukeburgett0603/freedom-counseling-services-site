@@ -64,17 +64,21 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   import { touchesInSeason, seasonalKey, touchAppliesTo, daysLeft } from '../../lib/seasonalTouches';
   import {
     libraryCandidates,
+    customCandidates,
+    forOwner,
+    planEntries,
     rankSteps,
     foundationProgress,
     MOVE_HOWTO,
     SYSTEM_STEP_LABELS,
     TIER_REASONS,
     type Candidate,
+    type CustomStepRow,
     type StepFacts,
     type StepStatusRow,
     type Tier,
   } from '../../lib/marketingSteps';
-  import { buildStepFacts, rankChecks, localDay, STEP_STATUS_COLUMNS, ARTICLE_COLUMNS, LINK_COLUMNS, saveStepStatus, type RankRow, type StepInput } from '../../lib/stepFacts';
+  import { buildStepFacts, rankChecks, localDay, loadCustomSteps, STEP_STATUS_COLUMNS, ARTICLE_COLUMNS, LINK_COLUMNS, saveStepStatus, type RankRow, type StepInput } from '../../lib/stepFacts';
 
   type Lead = {
     id: string;
@@ -215,7 +219,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       caseQuery = caseQuery.eq('counselor_page_id', user.linked_counselor_page_id!);
     }
     const seasonKeys = touchesInSeason().map((t) => seasonalKey(t));
-    const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes] = await Promise.all([
+    const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes, customSteps] = await Promise.all([
       leadsQuery,
       supabase.from('pages').select('id, title, availability_status, images, session_rate_usd').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title'),
       caseQuery,
@@ -224,7 +228,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       isFull ? supabase.from('target_keywords').select('id, keyword').eq('status', 'active') : Promise.resolve({ data: [] }),
       // Latest check only (plus a week, for a search the newest run missed).
       isFull ? fetchRankHistory(supabase, 8, 'target_keyword_id, position, checked_at').then((data) => ({ data }), () => ({ data: [] })) : Promise.resolve({ data: [] }),
-      supabase.from('business').select('display_name, availability_update_cadence, lead_auto_reply_enabled, google_maps_url').single(),
+      supabase.from('business').select('display_name, availability_update_cadence, lead_auto_reply_enabled, google_maps_url, service_plan').single(),
       // Rhythm and going cold (0083).
       isFull || isCounselor ? supabase.from('referral_partner_health').select('*') : Promise.resolve({ data: [] }),
       // Availability updates sent in the last quarter (0087), one row each.
@@ -250,6 +254,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       isFull
         ? supabase.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200)
         : Promise.resolve({ data: [] }),
+      // Steps the agency or the assistant filed (0097).
+      loadCustomSteps(supabase),
     ]);
     if ('error' in leadsRes && leadsRes.error) {
       $('t-headline').textContent = "Couldn't load your numbers. Try reloading the page.";
@@ -292,7 +298,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     });
     const stepStatus = new Map(((stepRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));
 
-    render({ user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me, keywords: activeKw.size, pageOne, facts, stepStatus, verify });
+    render({ user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me, keywords: activeKw.size, pageOne, facts, stepStatus, customSteps, verify });
   }
 
   type Ctx = {
@@ -313,6 +319,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     pageOne: number;
     facts: StepFacts;
     stepStatus: Map<string, StepStatusRow>;
+    customSteps: CustomStepRow[];
     verify?: Verify;
   };
 
@@ -533,8 +540,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         score: 3 / Math.sqrt(10),
       };
     };
-    const candidates = [...moves.map(moveCandidate), ...libraryCandidates(facts)];
-    const ranked = rankSteps(candidates, stepStatus, today);
+    // Done for You (0097): steps we do never take the practice's card; they
+    // show in "What we're doing". The agency's own login gets our steps.
+    const stepPool = [...libraryCandidates(facts), ...customCandidates(ctx.customSteps, facts)];
+    const ourRanked = rankSteps(forOwner(stepPool, 'agency'), stepStatus, today);
+    const agencyView = user.role === 'agency' && ourRanked.length > 0;
+    const candidates = agencyView ? ourRanked : [...moves.map(moveCandidate), ...forOwner(stepPool, 'practice')];
+    const ranked = agencyView ? ourRanked : rankSteps(candidates, stepStatus, today);
     const next = ranked[0] ?? null;
     const nextMove = next?.key.startsWith('move:') ? moves.find((m) => `move:${m.id}` === next.key) ?? null : null;
     const listMoves = nextMove ? moves.filter((m) => m !== nextMove) : moves;
@@ -566,9 +578,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       : doneThisMonth
         ? `${doneThisMonth} ${doneThisMonth === 1 ? 'step' : 'steps'} done this month`
         : '';
+    const cardTitle = agencyView ? `Our next step for ${esc(ctx.practice)}` : 'Your next marketing step';
     const nextHtml = next
       ? `<div class="t-card t-s12 t-next" id="t-next">
-          <h2>${ICON.step}Your next marketing step<a class="t-aside" href="${withBase('/admin/marketing-plan')}">${progressText || 'See the whole plan'}</a></h2>
+          <h2>${ICON.step}${cardTitle}<a class="t-aside" href="${withBase('/admin/marketing-plan')}">${progressText || 'See the whole plan'}</a></h2>
           <div class="t-next-meta"><span class="t-tag${next.tier <= 2 ? ' warn' : ''}">${SYSTEM_STEP_LABELS[next.step]}</span>${next.time && next.done === 'manual' ? `<span>${next.time}</span>` : ''}</div>
           <h3>${esc(next.title)}</h3>
           <p class="t-next-why">${esc(next.why)}</p>
@@ -583,9 +596,34 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           </div>
         </div>`
       : `<div class="t-card t-s12 t-next" id="t-next">
-          <h2>${ICON.step}Your next marketing step<a class="t-aside" href="${withBase('/admin/marketing-plan')}">${progressText || 'See the whole plan'}</a></h2>
+          <h2>${ICON.step}${cardTitle}<a class="t-aside" href="${withBase('/admin/marketing-plan')}">${progressText || 'See the whole plan'}</a></h2>
           <div class="t-empty"><b>You're caught up.</b>Every step is done or set aside for now. New ones show up here as your practice changes.</div>
         </div>`;
+
+    // ------------------------------------------------- what we're doing
+    // The practice's view of our steps: what's next (top 4) and what we
+    // finished in the last 30 days. Shown only when there are any.
+    let weHtml = '';
+    if (!agencyView) {
+      const monthAgo = localDay(new Date(Date.now() - 30 * DAY));
+      const ours = forOwner(planEntries(facts, stepStatus, today, ctx.customSteps), 'agency');
+      const doing = ourRanked.slice(0, 4);
+      const finished = ours
+        .filter((e) => (e.state === 'done' || e.state === 'clear') && e.doneAt && localDay(new Date(e.doneAt)) >= monthAgo)
+        .sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''))
+        .slice(0, 4);
+      const fmt = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      if (doing.length || finished.length) {
+        weHtml = `<div class="t-card t-s12 t-we" id="t-we">
+          <h2>What we're doing<a class="t-aside" href="${withBase('/admin/marketing-plan')}">${ourRanked.length > doing.length ? `${ourRanked.length} in all` : 'See the whole plan'}</a></h2>
+          <p class="t-we-sub">Therapy Marketing Co. handles these for you. Nothing to do here unless we ask.</p>
+          <div class="t-we-list">
+            ${doing.map((c, i) => `<div class="t-we-row"><span class="t-tag">${SYSTEM_STEP_LABELS[c.step]}</span><span class="t-we-t">${esc(c.weTitle ?? c.title)}</span><span class="t-we-when">${c.due ? `By ${fmt(c.due)}` : i === 0 ? 'Up next' : 'Coming up'}</span></div>`).join('')}
+            ${finished.map((e) => `<div class="t-we-row done"><span class="t-tag">${SYSTEM_STEP_LABELS[e.step]}</span><span class="t-we-t">${esc(e.weTitle ?? e.title)}</span><span class="t-we-when">Done ${fmt(localDay(new Date(e.doneAt!)))}</span></div>`).join('')}
+          </div>
+        </div>`;
+      }
+    }
 
     // ---------------------------------------------------------- sources
     const quarterAgo = new Date(Date.now() - 90 * DAY);
@@ -598,7 +636,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     // ---------------------------------------------------------- markup
     const pct = full ? Math.round((cur / full) * 100) : 0;
-    let html = nextHtml + `
+    let html = nextHtml + weHtml + `
       <div class="t-card t-s4 t-ringcard">
         <h2>${isCounselor ? 'Your caseload' : 'Practice caseload'}</h2>
         ${full

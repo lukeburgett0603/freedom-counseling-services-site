@@ -5852,3 +5852,105 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
     justify-content: flex-start;
   }
 }
+
+/* Done for You (next-marketing-step phase 3, 0097): "What we're doing" on
+   Today, "We do this" rows and the agency queue on the Marketing plan page. */
+.t-we-sub {
+  margin: -4px 0 10px;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.t-we-list {
+  display: flex;
+  flex-direction: column;
+}
+.t-we-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--a-line);
+  font-size: 14px;
+}
+.t-we-row:first-child {
+  border-top: 0;
+}
+.t-we-row .t-tag {
+  flex: none;
+}
+.t-we-t {
+  flex: 1;
+  min-width: 0;
+  color: var(--a-fg);
+}
+.t-we-when {
+  flex: none;
+  color: var(--a-faint);
+  font-size: 12.5px;
+}
+.t-we-row.done .t-we-t {
+  color: var(--a-muted);
+}
+.t-we-row.done .t-we-when {
+  color: var(--a-good);
+}
+.mp-summary.mp-five {
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+}
+.mp-we {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--a-line);
+  border-radius: 5px;
+  color: var(--a-muted);
+  font-size: 11px;
+  vertical-align: 1px;
+}
+.mp-plan {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 12px;
+}
+.mp-plan-pick {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.mp-sub {
+  margin: 12px 0 2px;
+  font-size: 14px;
+}
+.mp-add {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--a-line);
+}
+.mp-add summary {
+  width: fit-content;
+  color: var(--a-accent);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.mp-add form {
+  margin-top: 12px;
+}
+.mp-add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0 14px;
+}
+@media (max-width: 760px) {
+  .mp-summary.mp-five {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mp-plan {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .t-we-row {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+}

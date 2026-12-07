@@ -70,7 +70,35 @@ export type StepFacts = {
   droppedSearches: { id: string; keyword: string; was: number; now: number | null; checkedOn: string }[];
   openWithoutNextStep: number;
   clientsMissingSource: number;
+  // Done for You (0097): agency-owned steps show as "What we're doing".
+  servicePlan: ServicePlan;
 };
+
+export type ServicePlan = 'self_guided' | 'done_for_you';
+/** Who a step is for: the practice, or Therapy Marketing Co. ("we"). */
+export type StepOwner = 'practice' | 'agency';
+
+/** A step the agency or the TMC Assistant filed (marketing_custom_steps, 0097). */
+export type CustomStepRow = {
+  id: string;
+  system_step: SystemStep;
+  title: string;
+  why: string | null;
+  how_to: string[] | null;
+  link_href: string | null;
+  link_text: string | null;
+  owner: StepOwner;
+  counselor_page_id: string | null;
+  minutes: number | null;
+  impact: number;
+  due_date: string | null;
+  status: 'proposed' | 'active' | 'archived';
+  source: 'agency' | 'assistant';
+  reason: string | null;
+  created_at: string;
+};
+export const CUSTOM_STEP_COLUMNS =
+  'id, system_step, title, why, how_to, link_href, link_text, owner, counselor_page_id, minutes, impact, due_date, status, source, reason, created_at';
 
 /** One step that could be shown, from the library or from Today's people items. */
 export type Candidate = {
@@ -92,6 +120,9 @@ export type Candidate = {
   foundation?: boolean;
   score: number; // impact / sqrt(minutes), for tier 5
   libraryKey?: string;
+  owner?: StepOwner; // default practice
+  weTitle?: string; // agency steps, as the practice reads them ("Writing your next article")
+  due?: string | null; // custom steps: YYYY-MM-DD
 };
 
 type Inst = Partial<Candidate> & { suffix?: string };
@@ -109,6 +140,14 @@ type LibraryStep = {
   title: string;
   // Counselor steps seen by the owner of a group practice: "Set Rhonda's ...".
   titleFor?: (name: string) => string;
+  // Done for You: who does it (default: the practice), and how the practice
+  // reads it when we do ("Checking your Google profile's main category").
+  dfy?: StepOwner;
+  weTitle?: string;
+  weTitleFor?: (name: string) => string;
+  // Done for You, a step that stays with the practice but changes shape
+  // (we post the photos; they send them).
+  dfyPractice?: { title: string; why?: string; howTo: string[]; link?: { href: string; text: string } };
   why: string;
   howTo: string[];
   link?: { href: string; text: string };
@@ -133,6 +172,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 5,
     minutes: 5,
     title: 'Turn on the automatic reply to new inquiries',
+    dfy: 'agency',
+    weTitle: 'Setting up your automatic reply to new inquiries',
     why: 'People often reach out to more than one counselor. An instant, warm reply tells them a real person will be in touch soon.',
     howTo: [
       'Open Business info and find "Automatic reply".',
@@ -175,6 +216,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 5,
     minutes: 15,
     title: 'Check your Google profile\'s main category',
+    dfy: 'agency',
+    weTitle: 'Checking your Google profile\'s main category',
     why: 'Your main category is one of the strongest signals for showing up on the map when people nearby search for a counselor.',
     howTo: [
       'Search Google for the kind of counselor you are plus your city (for example "counselor Louisville KY") and note the main category of the top 3 practices on the map.',
@@ -194,6 +237,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 10,
     title: 'Add the other Google categories that fit',
+    dfy: 'agency',
+    weTitle: 'Adding the other Google categories that fit',
     why: 'Extra categories let you show up for more of the searches you actually help with, like marriage or family counseling.',
     howTo: [
       'In your Google profile, choose Edit profile, then Business category, then Add another category.',
@@ -213,6 +258,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 20,
     title: 'Fill in your Google profile: hours, services, description, website',
+    dfy: 'agency',
+    weTitle: 'Filling in your Google profile: hours, services, description, website',
     why: 'A complete profile is easier for Google to show and easier for a nervous first-time client to trust.',
     howTo: [
       'Hours: enter your real office hours, plus special hours for holidays.',
@@ -233,6 +280,15 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 3,
     minutes: 20,
     title: 'Add at least 10 real photos to your Google profile',
+    dfyPractice: {
+      title: 'Send us at least 10 real photos for your Google profile',
+      howTo: [
+        'Take photos of the outside of the building, the entrance, the waiting room and an office (no clients in any photo).',
+        'Add a headshot of each counselor and your logo.',
+        'Email them to your Therapy Marketing Co. contact. We add them to your Google profile.',
+        'Daylight photos work best. Never send a photo with a client or anything that could identify one.',
+      ],
+    },
     why: 'Real photos of your office and team help people picture walking in, which makes the first call less scary.',
     howTo: [
       'Take photos of the outside of the building, the entrance, the waiting room and an office (no clients in any photo).',
@@ -251,6 +307,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 3,
     minutes: 5,
     title: 'Add your "Find us on Google" link',
+    dfy: 'agency',
+    weTitle: 'Adding your "Find us on Google" link',
     why: 'It puts a quiet link to your Google profile on your website, so visitors can see your reviews without anyone being asked for one.',
     howTo: [
       'Search Google for your practice name and open your profile on Google Maps.',
@@ -272,6 +330,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 3,
     minutes: 45,
     title: 'Make your listings match exactly (name, address, phone)',
+    dfy: 'agency',
+    weTitle: 'Making your listings match exactly (name, address, phone)',
     why: 'When every directory shows the same name, address and phone, Google trusts your location more. One old phone number can quietly cost you.',
     howTo: [
       'Write down your name, address (with suite) and phone exactly as they appear on your website.',
@@ -315,6 +375,9 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 30,
     title: 'Check your Psychology Today profile against your website',
+    dfy: 'agency',
+    weTitle: 'Rewriting your Psychology Today profile to match your website',
+    weTitleFor: (n) => `Rewriting ${n}'s Psychology Today profile to match the website`,
     titleFor: (n) => `Check ${n}'s Psychology Today profile against the website`,
     why: 'Many people compare your directory profile with your website. When they say the same thing in the same voice, you look like the right fit, not a stranger.',
     howTo: [
@@ -357,6 +420,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 20,
     title: 'Keep your tracked searches on Google\'s first page',
+    dfy: 'agency',
+    weTitle: 'Watching your tracked searches on Google\'s first page',
     why: 'Most people never look past the first page, so a drop costs visits. Most drops are small and easy to win back when caught early.',
     howTo: [
       'Open Search rankings and find the search.',
@@ -369,6 +434,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
       f.droppedSearches.map((s) => ({
         suffix: `${s.id}@${s.checkedOn}`,
         title: `"${s.keyword}" fell off Google's first page`,
+        weTitle: `Looking into why "${s.keyword}" fell off Google's first page`,
         why: `It was #${s.was} last check and is ${s.now ? `#${s.now}` : 'past the first page'} now. Most drops are small and easy to win back when caught early.`,
       })),
   },
@@ -405,6 +471,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 120,
     title: 'Write the next article',
+    dfy: 'agency',
+    weTitle: 'Writing your next article',
     why: 'Each article answers a question your future clients are already typing into Google, so they find you before they find a directory.',
     howTo: [
       'Open the content plan and find this topic. It shows the search it\'s for and the question to answer.',
@@ -419,6 +487,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
         ? {
             suffix: f.nextArticle.id,
             title: `Write the next article: "${f.nextArticle.title}"`,
+            weTitle: `Writing your next article: "${f.nextArticle.title}"`,
             tier: f.nextArticle.due && f.nextArticle.due < f.today ? 2 : 5,
           }
         : null,
@@ -433,6 +502,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 3,
     minutes: 15,
     title: 'Post an update on your Google profile',
+    dfy: 'agency',
+    weTitle: 'Posting this month\'s update on your Google profile',
     why: 'A recent post shows Google and visitors that the practice is active, and gives people one more reason to call.',
     howTo: [
       'In your Google profile, choose Add update.',
@@ -492,6 +563,8 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 2,
     minutes: 5,
     title: 'Log your Google review count',
+    dfy: 'agency',
+    weTitle: 'Logging your Google review count',
     why: 'A monthly count shows whether your profile is growing on its own, without anyone being asked for a review.',
     howTo: [
       'Look up your practice on Google and note the number of reviews and the star rating.',
@@ -554,6 +627,26 @@ export function addDays(ymd: string, n: number): string {
 }
 const score = (impact: number, minutes: number) => impact / Math.sqrt(Math.max(1, minutes));
 
+/** Who does a library step on this practice's plan. */
+function ownerOf(s: LibraryStep, f: StepFacts): StepOwner {
+  return f.servicePlan === 'done_for_you' && s.dfy === 'agency' ? 'agency' : 'practice';
+}
+/** The practice's view of a step we do. */
+function weTitleOf(s: LibraryStep, c: CounselorFacts | undefined, f: StepFacts, inst?: Inst): string | undefined {
+  if (ownerOf(s, f) !== 'agency') return undefined;
+  if (inst?.weTitle) return inst.weTitle;
+  const ownerView = Boolean(c && !f.isCounselor && f.counselors.length > 1);
+  if (ownerView && s.weTitleFor) return s.weTitleFor(c!.name);
+  return s.weTitle;
+}
+/** Library text, swapped for the Done for You version where it changes shape. */
+function textOf(s: LibraryStep, f: StepFacts): Pick<LibraryStep, 'title' | 'why' | 'howTo' | 'link'> {
+  if (f.servicePlan === 'done_for_you' && s.dfyPractice) {
+    return { title: s.dfyPractice.title, why: s.dfyPractice.why ?? s.why, howTo: s.dfyPractice.howTo, link: s.dfyPractice.link };
+  }
+  return { title: s.title, why: s.why, howTo: s.howTo, link: s.link };
+}
+
 /** Every library step that applies, as candidates (status not applied yet). */
 export function libraryCandidates(f: StepFacts): Candidate[] {
   const out: Candidate[] = [];
@@ -573,17 +666,20 @@ export function libraryCandidates(f: StepFacts): Candidate[] {
         const scopeKey = c ? `@${c.id}` : '';
         const key = `${s.key}${scopeKey}${i.suffix ? `#${i.suffix}` : ''}`;
         const ownerView = Boolean(c && s.scope === 'counselor' && !f.isCounselor && f.counselors.length > 1);
-        const title = i.title ?? (ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${s.title} (${c!.name})`) : s.title);
+        const txt = textOf(s, f);
+        const title = i.title ?? (ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${txt.title} (${c!.name})`) : txt.title);
         out.push({
           key,
           libraryKey: s.key,
           step: s.step,
           tier: i.tier ?? s.tier ?? (s.foundation ? 4 : 5),
           title,
-          why: i.why ?? s.why,
-          howTo: s.howTo,
+          why: i.why ?? txt.why,
+          howTo: txt.howTo,
           time: time(s.minutes),
-          link: i.link ?? s.link,
+          link: i.link ?? txt.link,
+          owner: ownerOf(s, f),
+          weTitle: weTitleOf(s, c, f, i),
           counselorPageId: c?.id ?? null,
           done: s.kind === 'data' && s.key !== 'search-drop' ? 'auto' : 'manual',
           clearHint: s.clearHint,
@@ -596,6 +692,43 @@ export function libraryCandidates(f: StepFacts): Candidate[] {
     }
   }
   return out;
+}
+
+/**
+ * Approved custom steps (0097) as candidates. Due within a week (or overdue)
+ * counts as a deadline; otherwise they compete as growth steps.
+ */
+export function customCandidates(rows: CustomStepRow[], f: StepFacts): Candidate[] {
+  return rows
+    .filter((r) => r.status === 'active')
+    .filter((r) => !f.isCounselor || (r.counselor_page_id && f.counselors.some((c) => c.id === r.counselor_page_id)))
+    .map((r) => {
+      const minutes = r.minutes ?? 30;
+      const soon = r.due_date ? daysBetween(f.today, r.due_date) : null;
+      return {
+        key: `custom:${r.id}`,
+        libraryKey: 'custom',
+        step: r.system_step,
+        tier: (soon != null && soon < 0 ? 2 : soon != null && soon <= 7 ? 3 : 5) as Tier,
+        title: r.title,
+        weTitle: r.owner === 'agency' ? r.title : undefined,
+        why: r.why ?? '',
+        howTo: r.how_to ?? [],
+        time: time(minutes),
+        link: r.link_href ? { href: r.link_href, text: r.link_text || 'Open' } : undefined,
+        counselorPageId: r.counselor_page_id,
+        done: 'manual' as const,
+        canSkip: true,
+        score: score(r.impact, minutes),
+        owner: r.owner,
+        due: r.due_date,
+      };
+    });
+}
+
+/** Steps for one side: what the practice does, or what we do. */
+export function forOwner<T extends Candidate>(cands: T[], owner: StepOwner): T[] {
+  return cands.filter((c) => (c.owner ?? 'practice') === owner);
 }
 
 /** Is a candidate still open, given what the practice did with it? */
@@ -689,7 +822,7 @@ export type PlanEntry = Candidate & {
  * (basics first). 'clear' = a data step with nothing waiting (for a basic,
  * that means it's done).
  */
-export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, today: string): PlanEntry[] {
+export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, today: string, custom: CustomStepRow[] = []): PlanEntry[] {
   const open = libraryCandidates(f);
   const out: PlanEntry[] = [];
   for (const s of STEP_LIBRARY) {
@@ -701,22 +834,26 @@ export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, to
       if (!mine.length) {
         const ownerView = Boolean(c && !f.isCounselor && f.counselors.length > 1);
         const row = status.get(base);
+        const txt = textOf(s, f);
         out.push({
           key: base,
           libraryKey: s.key,
           step: s.step,
           tier: s.foundation ? 4 : 5,
-          title: ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${s.title} (${c!.name})`) : s.title,
-          why: s.why,
-          howTo: s.howTo,
+          title: ownerView ? (s.titleFor ? s.titleFor(c!.name) : `${txt.title} (${c!.name})`) : txt.title,
+          why: txt.why,
+          howTo: txt.howTo,
           time: time(s.minutes),
-          link: s.link,
+          link: txt.link,
+          owner: ownerOf(s, f),
+          weTitle: weTitleOf(s, c, f),
           counselorPageId: c?.id ?? null,
           done: 'auto',
           canSkip: false,
           foundation: s.foundation,
           score: 0,
           state: row?.status === 'not_applicable' ? 'skipped' : 'clear',
+          doneAt: row?.status === 'done' ? row.done_at : null, // cleared with "I did it"
           hasRow: Boolean(row),
         });
         continue;
@@ -734,6 +871,15 @@ export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, to
         out.push({ ...m, state, comesBack, snoozedUntil: row?.snoozed_until ?? null, doneAt: row?.done_at ?? null, hasRow: Boolean(row) });
       }
     }
+  }
+  // Approved custom steps, after the library ones.
+  for (const m of customCandidates(custom, f)) {
+    const row = status.get(m.key);
+    let state: PlanState = 'open';
+    if (row?.status === 'not_applicable') state = 'skipped';
+    else if (row?.status === 'snoozed' && row.snoozed_until && row.snoozed_until > today) state = 'snoozed';
+    else if (row?.status === 'done') state = 'done';
+    out.push({ ...m, state, comesBack: null, snoozedUntil: row?.snoozed_until ?? null, doneAt: row?.done_at ?? null, hasRow: Boolean(row) });
   }
   return out;
 }
