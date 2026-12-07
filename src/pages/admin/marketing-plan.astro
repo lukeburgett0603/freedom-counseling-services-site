@@ -16,6 +16,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 <AdminLayout title="Marketing plan | Admin" current="marketing-plan">
   <p class="i-intro" id="mp-intro">
     Every marketing step for your practice in one place. <a id="mp-today" href="#">Today</a> always shows the next one. Here you can see the whole plan, take a different step, or bring back one you set aside.
+    <span id="mp-email-line" hidden>Want this week's step by email? Turn on the <a id="mp-email" href="#">weekly email</a>.</span>
   </p>
 
   <div class="t-grid v-top" id="mp-agency" hidden></div>
@@ -95,12 +96,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const isCounselor = user.role === 'staff' && !!user.linked_counselor_page_id;
     const isFull = user.role === 'owner' || user.role === 'agency';
     $('mp-today').setAttribute('href', withBase('/admin/today'));
+    $('mp-email').setAttribute('href', withBase('/admin/referral-partners') + '#weekly-email');
     if (isCounselor) $('mp-intro').firstChild!.textContent = 'Your own marketing steps: your page, your Psychology Today profile and your caseload. The practice owner sees the rest. ';
     if (!isFull && !isCounselor) {
       $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Nothing here for your login.</b>Your work lives in the blog and the content plan.</div></section>`;
       return;
     }
     const { facts, status, custom } = await loadStepFacts(supabase, user);
+    if (isFull) {
+      // Point owners to the Monday email when it's off (0086/0098).
+      const { data: biz } = await supabase.from('business').select('partner_digest_enabled').maybeSingle();
+      $('mp-email-line').hidden = Boolean((biz as { partner_digest_enabled?: boolean } | null)?.partner_digest_enabled);
+    }
     const entries = planEntries(facts, status, facts.today, custom);
     isAgency = user.role === 'agency';
     const ours = (e: PlanEntry) => (e.owner ?? 'practice') === 'agency';

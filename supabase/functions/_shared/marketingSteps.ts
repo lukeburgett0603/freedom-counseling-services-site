@@ -429,7 +429,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
       'Check your page for that search still loads and still answers the question in the first paragraph.',
       'Note what you find. Rankings move week to week, so give a change a few weeks before judging it.',
     ],
-    link: { href: '/admin/seo-insights', text: 'Open Search rankings' },
+    link: { href: '/admin/analytics/seo', text: 'Open Search rankings' },
     open: (f) =>
       f.droppedSearches.map((s) => ({
         suffix: `${s.id}@${s.checkedOn}`,
@@ -917,3 +917,171 @@ export const MOVE_HOWTO: Record<string, string[]> = {
     'Send it. Each partner is logged as contacted.',
   ],
 };
+
+// ------------------------------------------------ facts from the records
+// Shared by the admin (src/lib/stepFacts.ts) and the weekly email
+// (send-partner-digest), so both see the same step. Phase 4, 2026-12-06.
+const DAY_MS = 86_400_000;
+
+/** Local calendar day, YYYY-MM-DD (UTC in Edge Functions). */
+export function localDay(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export type StepCounselor = { id: string; title: string; images: { headshot?: { url?: string } } | null; session_rate_usd: number | null };
+export type StepLead = { status: string | null; next_step: string | null; follow_up_date: string | null; lead_source: string | null; scheduled_at: string | null; created_at: string };
+export type RankRow = { target_keyword_id: string; position: number | null; checked_at: string };
+export type StepCaseload = { counselor_page_id: string; weekly_client_target: number | null; full_caseload?: number | null };
+
+/** Per search: the newest check and the one before it (newest first). */
+export function rankChecks(rows: RankRow[], activeIds: Set<string>): Map<string, { position: number | null; day: string }[]> {
+  const checks = new Map<string, { position: number | null; day: string }[]>();
+  for (const r of [...rows].sort((a, b) => b.checked_at.localeCompare(a.checked_at))) {
+    if (!activeIds.has(r.target_keyword_id)) continue;
+    const list = checks.get(r.target_keyword_id) ?? [];
+    const day = r.checked_at.slice(0, 10);
+    if (list.length < 2 && !list.some((x) => x.day === day)) list.push({ position: r.position, day });
+    checks.set(r.target_keyword_id, list);
+  }
+  return checks;
+}
+
+export type StepInput = {
+  isCounselor: boolean;
+  counselors: StepCounselor[]; // already limited to the login's scope
+  caseloads: StepCaseload[];
+  activePartners: number;
+  business: { lead_auto_reply_enabled?: boolean | null; google_maps_url?: string | null; service_plan?: string | null } | null;
+  lastReviewLog: string | null;
+  articles: { id: string; title: string; status: string; due_date: string | null; priority: string | null; created_at: string }[];
+  links: { id: string; name: string; next_step_date: string | null; created_at: string }[];
+  kwNames: Map<string, string>;
+  rankRows: RankRow[];
+  leads: StepLead[];
+  today?: string;
+};
+
+export function buildStepFacts(i: StepInput): StepFacts {
+  const prio: Record<string, number> = { high: 0, medium: 1, low: 2 };
+  const articles = [...i.articles].sort(
+    (a, b) =>
+      (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') ||
+      (a.status === 'assigned' ? 0 : 1) - (b.status === 'assigned' ? 0 : 1) ||
+      (prio[a.priority ?? 'medium'] ?? 1) - (prio[b.priority ?? 'medium'] ?? 1) ||
+      a.created_at.localeCompare(b.created_at)
+  );
+  const links = [...i.links].sort((a, b) => (a.next_step_date ?? '9999').localeCompare(b.next_step_date ?? '9999') || a.created_at.localeCompare(b.created_at));
+  const checks = rankChecks(i.rankRows, new Set(i.kwNames.keys()));
+  const droppedSearches = [...checks]
+    .filter(([, l]) => l.length === 2 && l[1].position != null && l[1].position <= 10 && (l[0].position == null || l[0].position > 10))
+    .map(([id, l]) => ({ id, keyword: i.kwNames.get(id) ?? 'A tracked search', was: l[1].position!, now: l[0].position, checkedOn: l[0].day }))
+    .sort((a, b) => a.was - b.was);
+  const quarterAgoIso = new Date(Date.now() - 90 * DAY_MS).toISOString();
+  return {
+    today: i.today ?? localDay(),
+    isCounselor: i.isCounselor,
+    counselors: i.counselors.map((c) => {
+      const cl = i.caseloads.find((x) => x.counselor_page_id === c.id);
+      return {
+        id: c.id,
+        name: c.title.split(',')[0].split(/\s+/)[0],
+        hasHeadshot: Boolean(c.images?.headshot?.url),
+        hasRate: c.session_rate_usd != null,
+        // Same rule as targetCaseload() in src/lib/caseload.ts: a full number, or a weekly target.
+        caseloadSet: Boolean(cl && ((cl.full_caseload ?? 0) > 0 || (cl.weekly_client_target ?? 0) > 0)),
+      };
+    }),
+    activePartners: i.activePartners,
+    autoReplyOn: Boolean(i.business?.lead_auto_reply_enabled),
+    googleMapsUrlSet: Boolean(i.business?.google_maps_url?.trim()),
+    lastReviewLog: i.lastReviewLog,
+    nextArticle: articles[0] ? { id: articles[0].id, title: articles[0].title, status: articles[0].status, due: articles[0].due_date } : null,
+    nextLink: links[0] ? { id: links[0].id, name: links[0].name, due: links[0].next_step_date } : null,
+    droppedSearches,
+    openWithoutNextStep: i.leads.filter((l) => l.status === 'contacted' && !l.next_step?.trim() && !l.follow_up_date).length,
+    clientsMissingSource: i.leads.filter((l) => l.status === 'scheduled' && !l.lead_source && (l.scheduled_at ?? l.created_at) >= quarterAgoIso).length,
+    servicePlan: i.business?.service_plan === 'done_for_you' ? 'done_for_you' : 'self_guided',
+  };
+}
+
+export const STEP_STATUS_COLUMNS = 'step_key, status, snoozed_until, done_at, counselor_page_id';
+export const ARTICLE_COLUMNS = 'id, title, status, due_date, priority, created_at';
+export const LINK_COLUMNS = 'id, name, next_step_date, created_at';
+export const BUSINESS_STEP_COLUMNS = 'lead_auto_reply_enabled, google_maps_url, service_plan';
+
+/**
+ * Loads everything the step library reads, with any supabase-js client (the
+ * admin's signed-in client, or the service role in an Edge Function). One
+ * set of queries for Today's plan page and the weekly email.
+ * `counselorId`: a counselor login (only their steps). `rankRows`: recent
+ * rank checks (the admin uses fetchRankHistory; the email its own query).
+ */
+// deno-lint-ignore no-explicit-any
+export async function loadStepData(db: any, o: { counselorId: string | null; rankRows: Promise<RankRow[]> }): Promise<{
+  facts: StepFacts;
+  status: Map<string, StepStatusRow>;
+  custom: CustomStepRow[];
+}> {
+  const isCounselor = Boolean(o.counselorId);
+  const isFull = !isCounselor;
+  const none = Promise.resolve({ data: [] as unknown[] });
+  let counselorQ = db.from('pages').select('id, title, images, session_rate_usd').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title');
+  let caseQ = db.from('counselor_caseload').select('counselor_page_id, weekly_client_target, full_caseload');
+  let leadsQ = db.from('leads').select('status, next_step, follow_up_date, lead_source, scheduled_at, created_at, archived_at').is('lead_magnet_id', null).in('status', ['contacted', 'scheduled']);
+  if (o.counselorId) {
+    counselorQ = counselorQ.eq('id', o.counselorId);
+    caseQ = caseQ.eq('counselor_page_id', o.counselorId);
+    leadsQ = leadsQ.eq('assigned_counselor_page_id', o.counselorId);
+  }
+  const [statusRes, counselorRes, caseRes, partnerRes, bizRes, reviewRes, articleRes, linkRes, kwRes, rankRows, leadsRes, customRes] = await Promise.all([
+    db.from('marketing_step_status').select(STEP_STATUS_COLUMNS).limit(5000),
+    counselorQ,
+    caseQ,
+    isFull ? db.from('referral_partners').select('id', { count: 'exact', head: true }).eq('status', 'active').is('archived_at', null) : Promise.resolve({ count: 0 }),
+    db.from('business').select(BUSINESS_STEP_COLUMNS).maybeSingle(),
+    isFull ? db.from('review_snapshots').select('recorded_on').order('recorded_on', { ascending: false }).limit(1) : none,
+    isFull ? db.from('content_plan_items').select(ARTICLE_COLUMNS).in('status', ['idea', 'assigned']).limit(200) : none,
+    isFull ? db.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200) : none,
+    isFull ? db.from('target_keywords').select('id, keyword').eq('status', 'active') : none,
+    isFull ? o.rankRows.catch(() => [] as RankRow[]) : Promise.resolve([] as RankRow[]),
+    leadsQ,
+    db.from('marketing_custom_steps').select(CUSTOM_STEP_COLUMNS).neq('status', 'archived').order('created_at').limit(500),
+  ]);
+  if (customRes.error) console.warn('custom steps: not loaded', customRes.error.message);
+  const facts = buildStepFacts({
+    isCounselor,
+    counselors: (counselorRes.data ?? []) as StepCounselor[],
+    caseloads: (caseRes.data ?? []) as StepCaseload[],
+    activePartners: (partnerRes as { count?: number | null }).count ?? 0,
+    business: (bizRes as { data: StepInput['business'] }).data,
+    lastReviewLog: ((reviewRes.data ?? []) as { recorded_on: string }[])[0]?.recorded_on ?? null,
+    articles: (articleRes.data ?? []) as StepInput['articles'],
+    links: (linkRes.data ?? []) as StepInput['links'],
+    kwNames: new Map(((kwRes.data ?? []) as { id: string; keyword: string }[]).map((k) => [k.id, k.keyword])),
+    rankRows: rankRows as RankRow[],
+    leads: ((leadsRes.data ?? []) as (StepLead & { archived_at: string | null })[]).filter((l) => !l.archived_at),
+  });
+  const status = new Map(((statusRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));
+  return { facts, status, custom: (customRes.data ?? []) as CustomStepRow[] };
+}
+
+/**
+ * The practice's step for the week (the weekly email): their own top step
+ * from the library and custom steps. People items (a waiting inquiry, a
+ * partner due) aren't here: the email lists partners itself, and inquiries
+ * get their own instant notice. Plus, on Done for You, what we're doing.
+ */
+export function weeklySteps(facts: StepFacts, status: Map<string, StepStatusRow>, custom: CustomStepRow[]): {
+  step: Candidate | null;
+  weDoing: Candidate[];
+  weDone: PlanEntry[];
+} {
+  const pool = [...libraryCandidates(facts), ...customCandidates(custom, facts)];
+  const step = rankSteps(forOwner(pool, 'practice'), status, facts.today)[0] ?? null;
+  const weDoing = rankSteps(forOwner(pool, 'agency'), status, facts.today).slice(0, 3);
+  const weekAgo = addDays(facts.today, -7);
+  const weDone = forOwner(planEntries(facts, status, facts.today, custom), 'agency')
+    .filter((e) => (e.state === 'done' || e.state === 'clear') && e.doneAt && e.doneAt.slice(0, 10) >= weekAgo)
+    .slice(0, 3);
+  return { step, weDoing, weDone };
+}

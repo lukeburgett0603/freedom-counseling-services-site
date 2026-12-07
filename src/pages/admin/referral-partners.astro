@@ -133,11 +133,17 @@ import { withBase } from '../../lib/url';
     <!-- Weekly email (step 5, 0086): a Monday note to the owner about
          partners to reach out to, follow-ups due and new referrals. Off by
          default; nothing is sent on a week with nothing to report. -->
-    <section class="t-card r-digest" data-practice-only>
+    <!-- Phase 4 of the next marketing step (0098): the same email opens with
+         "Your step this week" unless digest_include_step is off. -->
+    <section class="t-card r-digest" id="weekly-email" data-practice-only>
       <h2>Weekly email</h2>
       <label class="i-check">
         <input id="digest-enabled" type="checkbox" />
         <span>Email me every Monday: partners to reach out to, follow-ups due, and new referrals</span>
+      </label>
+      <label class="i-check">
+        <input id="digest-step" type="checkbox" />
+        <span>Start it with my marketing step for the week (the same one Today shows)</span>
       </label>
       <div class="i-field r-digest-to">
         <label for="digest-email">Send it to</label>
@@ -1561,6 +1567,7 @@ import { withBase } from '../../lib/url';
   // ---------------------------------------------------------------------
   const digestEnabled = document.getElementById('digest-enabled') as HTMLInputElement;
   const digestEmail = document.getElementById('digest-email') as HTMLInputElement;
+  const digestStep = document.getElementById('digest-step') as HTMLInputElement;
   const digestStatus = document.getElementById('digest-status')!;
   let businessId: string | null = null;
 
@@ -1570,11 +1577,12 @@ import { withBase } from '../../lib/url';
   }
 
   async function loadDigest() {
-    const { data } = await supabase.from('business').select('id, partner_digest_enabled, partner_digest_email, availability_update_cadence').maybeSingle();
+    const { data } = await supabase.from('business').select('id, partner_digest_enabled, partner_digest_email, digest_include_step, availability_update_cadence').maybeSingle();
     if (!data) return;
     businessId = data.id as string;
     digestEnabled.checked = Boolean(data.partner_digest_enabled);
     digestEmail.value = (data.partner_digest_email as string | null) ?? '';
+    digestStep.checked = data.digest_include_step !== false;
     availCadence.value = (data.availability_update_cadence as string) ?? 'monthly';
     renderAvailability();
   }
@@ -1662,7 +1670,7 @@ import { withBase } from '../../lib/url';
     setDigestStatus('Saving...');
     const { error } = await supabase
       .from('business')
-      .update({ partner_digest_enabled: digestEnabled.checked, partner_digest_email: emails.join(', ') || null })
+      .update({ partner_digest_enabled: digestEnabled.checked, partner_digest_email: emails.join(', ') || null, digest_include_step: digestStep.checked })
       .eq('id', businessId);
     if (error) setDigestStatus('Could not save: ' + error.message, 'r-err');
     else setDigestStatus(digestEnabled.checked ? 'Saved. The next one goes out Monday morning.' : 'Saved. The weekly email is off.', 'r-ok');
