@@ -5053,3 +5053,11 @@ counselor's page (blocked), own headline (blocked); owner saves homepage
 words and older word fields (yes), Google snippet (blocked); TMC Assistant
 saves words (blocked). Checked afterward: tier `full`, `can_edit_page_blocks`
 exists, the three write rules use it.
+
+## Growth agents read page words (synced 2026-12-08, migration 0100)
+
+Same as the template's section of that name. Copied here, **not yet
+applied** to Freedom's database (apply in Manual mode with Luke's OK;
+read-only check 2026-12-08: 50 pages, 479 text blocks, about 270 kB).
+Freedom is on Self-Guided, so its wording fixes reach the practice as
+proposed marketing steps that TMC approves first.
