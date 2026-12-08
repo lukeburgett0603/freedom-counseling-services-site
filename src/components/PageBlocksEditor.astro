@@ -1,0 +1,94 @@
+---
+// The block-by-block editor for a page with a designed layout (site
+// system v2, content_blocks, migration 0078). Shown inside "Your website"
+// (admin/content/page-copy.astro) since phase 5 step 3 (2026-12-08); it
+// used to be its own screen, Page text. The design decides the layout;
+// this only changes words, so a practice can't break the page.
+//
+// Each design's form is built at build time from its block list
+// (src/designs/*.blocks.ts). Wiring: lib/pageBlocksEditor.ts.
+import RichTextEditor from './RichTextEditor.astro';
+import { DESIGN_BLOCKS } from '../designs/site';
+import type { BlockDef } from '../lib/blocks';
+
+const fieldId = (design: string, key: string) => `bk-${design}-${key.replace(/[^a-z0-9]/gi, '-')}`;
+const sections = (defs: BlockDef[]) => {
+  const out: { name: string; defs: BlockDef[] }[] = [];
+  for (const d of defs) {
+    const last = out[out.length - 1];
+    if (last && last.name === d.section) last.defs.push(d);
+    else out.push({ name: d.section, defs: [d] });
+  }
+  return out;
+};
+---
+
+<div class="pt-editor">
+  {Object.entries(DESIGN_BLOCKS).map(([design, defs]) => (
+    <form class="pt-form" data-design={design} hidden>
+      {sections(defs).map((sec) => (
+        <section class="t-card pt-sec">
+          <h3>{sec.name}</h3>
+          {sec.defs.map((d) => (
+            <div class="pt-field" data-key={d.key} data-kind={d.kind} data-max={d.maxLength ?? ''}>
+              <label for={fieldId(design, d.key)}>{d.label}</label>
+              {d.kind === 'text' && (d.maxLength ?? 999) > 140 ? (
+                <textarea id={fieldId(design, d.key)} rows="3" class="pt-input"></textarea>
+              ) : d.kind === 'text' ? (
+                <input id={fieldId(design, d.key)} class="pt-input" />
+              ) : d.kind === 'rich' ? (
+                <RichTextEditor id={fieldId(design, d.key)} />
+              ) : d.kind === 'image' ? (
+                <div class="pt-image" id={fieldId(design, d.key)}>
+                  <input class="pt-input" data-part="url" placeholder="Image URL" aria-label="Image URL" />
+                  <input class="pt-input" data-part="alt" placeholder="Describe the photo (alt text)" aria-label="Alt text" />
+                  <input class="pt-input" data-part="focus" placeholder="Crop focus, e.g. 50% 25% (optional)" aria-label="Crop focus" />
+                </div>
+              ) : (
+                <div class="pt-list" id={fieldId(design, d.key)} data-fields={JSON.stringify(d.fields ?? [])}>
+                  <div class="pt-rows"></div>
+                  <button type="button" class="a-btn i-btn pt-add">+ Add</button>
+                </div>
+              )}
+              {d.help && <p class="pt-help">{d.help}</p>}
+              <p class="pt-warn" hidden></p>
+            </div>
+          ))}
+        </section>
+      ))}
+    </form>
+  ))}
+
+  <div class="t-card pt-actions" id="pt-actions" hidden>
+    <button type="button" id="pt-save" class="a-btn a-btn-primary i-btn">Save and publish</button>
+    <span id="pt-dirty" class="pt-dirty" hidden>You have unsaved changes</span>
+    <span id="pt-status" role="status"></span>
+  </div>
+</div>
+
+<style>
+  /* Fields use the admin's own field tokens (styles/admin.css), so they
+     match every other screen in dark and light mode. :global because list
+     rows are added by script and don't carry this component's scope. */
+  .pt-sec { margin-top: 14px; display: grid; gap: 20px; }
+  .pt-sec h3 { font-size: 1rem; font-weight: 700; }
+  .pt-field { display: grid; gap: 6px; }
+  .pt-field > label { font-weight: 600; font-size: 0.9rem; color: var(--a-fg); }
+  :global(.a-view .pt-input) { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--a-line2); border-radius: 8px; padding: 9px 11px; background: var(--a-field); color: var(--a-fg); font: 14px/1.5 var(--a-font); }
+  :global(.a-view textarea.pt-input) { min-height: 76px; resize: vertical; }
+  :global(.a-view .pt-input:hover) { border-color: var(--a-edge); }
+  :global(.a-view .pt-input:focus) { outline: none; border-color: var(--a-accent); box-shadow: 0 0 0 3px var(--a-accent-soft); }
+  .pt-help { font-size: 0.8rem; color: var(--a-muted); }
+  .pt-warn { font-size: 0.8rem; color: var(--a-warn); }
+  .pt-image { display: grid; gap: 8px; }
+  .pt-rows { display: grid; gap: 10px; }
+  :global(.pt-row) { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--a-line2); border-radius: 10px; background: var(--a-raise); }
+  :global(.pt-row-field) { display: grid; gap: 6px; }
+  :global(.pt-row-field > span) { font-size: 0.8rem; font-weight: 600; color: var(--a-muted); }
+  :global(.pt-row-tools) { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .pt-add { margin-top: 8px; justify-self: start; }
+  .pt-actions { margin-top: 14px; display: flex; gap: 14px; align-items: center; position: sticky; bottom: 12px; z-index: 5; }
+  .pt-actions.is-dirty { border-color: var(--a-accent); box-shadow: 0 0 0 1px var(--a-accent), var(--a-lift); }
+  .pt-dirty { color: var(--a-accent); font-weight: 600; font-size: 0.9rem; }
+  .pt-empty { margin-top: 0; }
+</style>

@@ -18,6 +18,10 @@ const FILES = [
   join(ROOT, 'src/components/LockedField.astro'),
   join(ROOT, 'src/components/SuggestEdit.astro'),
   join(ROOT, 'src/lib/dataExport.ts'),
+  join(ROOT, 'src/lib/pageBlocksEditor.ts'),
+  join(ROOT, 'src/components/PageBlocksEditor.astro'),
+  // Labels and hints on the "Words on the page" boxes (Your website).
+  ...readdirSync(join(ROOT, 'src/designs')).filter((n) => n.endsWith('.blocks.ts')).map((n) => join(ROOT, 'src/designs', n)),
 ];
 
 // [pattern, plain words to use instead]
@@ -27,7 +31,9 @@ const BANNED = [
   [/(?<!\()\b[Ff]ocus keyword\b/, '"main search this page is for"'],
   [/(?<!\()\b[Mm]eta description\b/, '"Google snippet (meta description)"'],
   [/SEO strategist/, '"Therapy Marketing Co."'],
-  [/\(H1\)/, '"page headline"'],
+  [/\(H1\)|\bpage H1\b|\bthe H1\b/, '"page headline"'],
+  [/\bhero text\b|\bpage copy\b|\bhero subhead/i, '"the words on your pages" / "line under the headline"'],
+  [/\bagency-managed\b/, '"Therapy Marketing Co. looks after this"'],
   [/\bschema markup\b/i, '"the information this page gives Google"'],
   [/\b(?:[Aa]dd|[Nn]ew|this|a) leads?\b/, '"inquiry"'],
   [/\b[Ll]ead notification/, '"inquiry notification"'],

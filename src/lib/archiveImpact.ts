@@ -146,7 +146,7 @@ export function archiveImpact(pages: ImpactPage[], blocks: ImpactBlock[], counse
       const value = b.block_key === 'team.items' && Array.isArray(b.value)
         ? (b.value as { slug?: string }[]).filter((i) => i.slug !== counselor.slug)
         : b.value;
-      for (const s of strings(value)) scan(page, `Page text: ${b.block_key}${s.path ? ` ${s.path}` : ''}`, 'page-text', s.text);
+      for (const s of strings(value)) scan(page, `Words on the page: ${b.block_key}${s.path ? ` ${s.path}` : ''}`, 'page-text', s.text);
     }
     scan(page, 'Search title', 'page-copy', page.meta_title);
     scan(page, 'Search description', 'page-copy', page.meta_description);

@@ -63,9 +63,9 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
           <li>Use the search's main topic words in the post title. The title is one of the first things Google and AI assistants match against. Leave "near me" style wording out of the title itself; keep the topic words.</li>
           <li>Use the exact phrase once in a heading, only if it fits naturally there.</li>
           <li>State the core fact plainly within the first ~100 words.</li>
-          <li>Repeat it naturally 2-7 times total — never force it, and use natural variations the rest of the time instead of the exact phrase everywhere.</li>
+          <li>Repeat it naturally 2-7 times in all. Never force it, and use natural variations the rest of the time instead of the exact phrase everywhere.</li>
           <li>Bold the keyword the first time it appears in the body.</li>
-          <li>Never chase a density number — a clear, natural, thorough post beats mechanical keyword placement every time.</li>
+          <li>Never aim for a set number of repeats. A clear, natural, thorough post beats mechanical keyword placement every time.</li>
         </ul>
       </details>
     </div>
@@ -297,6 +297,43 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
     renderList();
   }
 
+  // Views per post, last 30 days, on each published row (phase 5 step 3),
+  // so most people never need the Results tab. Same source as Results
+  // (get-blog-analytics, owner/agency only); anyone else, or a site with
+  // no traffic stats set up, just doesn't see a views count.
+  let viewsBySlug: Map<string, number> | null = null;
+  const normalizeSlug = (value: string) => value.replace(/^\/+|\/+$/g, '').toLowerCase();
+  function viewsLabel(post: BlogPost): string {
+    if (!viewsBySlug || !isPublished(post)) return '';
+    const n = viewsBySlug.get(normalizeSlug(post.slug)) ?? 0;
+    return `${n.toLocaleString()} view${n === 1 ? '' : 's'} in 30 days`;
+  }
+  async function loadViews(role: string) {
+    if (role !== 'owner' && role !== 'agency') return;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const response = await fetch(`${import.meta.env.PUBLIC_SUPABASE_URL}/functions/v1/get-blog-analytics`, {
+        method: 'POST',
+        headers: {
+          apikey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${sessionData.session?.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!response.ok) return;
+      const result = await response.json();
+      const map = new Map<string, number>();
+      for (const row of result.byPath ?? []) {
+        const key = normalizeSlug(row.path);
+        map.set(key, (map.get(key) ?? 0) + row.pageviews);
+      }
+      viewsBySlug = map;
+      renderList();
+    } catch {
+      // No views count; the list works the same without it.
+    }
+  }
+
   // --- List (admin redesign): filter + search over the loaded posts ---
   let listFilter: 'all' | 'published' | 'draft' = 'all';
   const isPublished = (p: BlogPost) => p.status === 'content-complete';
@@ -363,7 +400,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
         const state = !isPublished(post) ? '<span class="bp-pill">Draft</span>' : scheduled ? '<span class="bp-pill bp-pill-s">Scheduled</span>' : '<span class="bp-pill bp-pill-p">Published</span>';
         return `<li class="bp-row" data-edit-id="${post.id}" tabindex="0">
           <span class="bp-thumb">${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" />` : `<span>${escapeHtml((post.title.trim()[0] ?? '?').toUpperCase())}</span>`}</span>
-          <div class="bp-row-main"><b>${escapeHtml(post.title)}</b><small>${escapeHtml([post.category, post.author_name].filter(Boolean).join(' · '))}</small></div>
+          <div class="bp-row-main"><b>${escapeHtml(post.title)}</b><small>${escapeHtml([post.category, post.author_name, viewsLabel(post)].filter(Boolean).join(' · '))}</small></div>
           ${state}
           <span class="bp-date i-hide-sm">${postDate(post)}</span>
         </li>`;
@@ -480,7 +517,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
     if (uploadedImageUrl) {
       imagePreview.src = uploadedImageUrl;
       imagePreview.classList.remove('hidden');
-      imageStatus.textContent = 'Current image — choose a new one to replace it.';
+      imageStatus.textContent = 'Current image. Choose a new one to replace it.';
     } else {
       imageStatus.textContent = '';
     }
@@ -595,7 +632,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
       if (!imageAltField.value.trim()) imageAltField.value = photo.alt;
       imagePreview.src = photo.fullUrl;
       imagePreview.classList.remove('hidden');
-      imageStatus.textContent = photo.creditName ? `Selected — photo by ${photo.creditName} on Unsplash.` : 'Selected.';
+      imageStatus.textContent = photo.creditName ? `Selected: photo by ${photo.creditName} on Unsplash.` : 'Selected.';
     },
   });
 
@@ -717,7 +754,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
         formStatus.textContent = 'Published! Your blog post will be live on your site shortly.';
         formStatus.className = 'i-hint r-ok';
       } else {
-        formStatus.textContent = "Saved, but we couldn't start an update automatically — your post will go live the next time the site updates.";
+        formStatus.textContent = "Saved, but we couldn't start an update automatically. Your post will go live the next time the site updates.";
         formStatus.className = 'i-hint r-warn';
       }
     } else {
@@ -750,6 +787,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
   async function onAuthed(adminUser: AdminUser) {
     currentAdminUser = adminUser;
     await Promise.all([loadCategories(), loadPosts()]);
+    loadViews(adminUser.role);
     resetForm();
     applyDraftHandoffIfPresent();
   }

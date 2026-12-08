@@ -5023,3 +5023,20 @@ is off the menu (the TMC login sees pending ones on Today), admin screens use
 plain words, and `scripts/check-admin-words.mjs` runs before every build. Full
 notes: the template's `CLAUDE.md`, "Phase 5, steps 1 and 2". No migration. All
 16 files matched the template's previous version before the copy.
+
+## "Your website" and simpler heavy screens (synced from the template 2026-12-08, phase 5 step 3)
+
+Same files as the template's "Phase 5, step 3" section (see the template
+`CLAUDE.md` for details): Website pages and Page text are one screen,
+**Your website** (`/admin/content/page-copy/`; `/admin/content/page-text/`
+redirects there with `?page=`), with each page's words first and "How
+this page shows on Google" at the bottom. Every Freedom page uses a
+designed layout, so "Words on the page" is the block editor on every page
+except the legal ones. Counselors see their own profile's words and send
+changes as suggestions. Inquiries: one line of status chips, rare tools
+under More. Counselor settings: Availability, Credentials and training,
+Caseload, each saved on its own. Posts show views per article.
+Freedom's own `src/designs/home.blocks.ts` hint was reworded the same way
+as the template's ("the Page headline, at the top of this screen").
+`_shared/marketingSteps.ts` changed (link text "Open Your website"):
+redeploy the functions that import it so the weekly email matches.

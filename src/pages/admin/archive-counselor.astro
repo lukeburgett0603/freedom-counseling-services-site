@@ -35,7 +35,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     <section class="t-card" id="ac-sole-card" hidden>
       <h2>Services only <span class="ac-first"></span> provides</h2>
-      <p class="v-help">No one else on your team is listed for these. Checked pages come down too (their addresses send visitors to your services page). Uncheck one to keep it up and add a counselor to it in Page text.</p>
+      <p class="v-help">No one else on your team is listed for these. Checked pages come down too (their addresses send visitors to your services page). Uncheck one to keep it up and add a counselor to it in Your website.</p>
       <div id="ac-sole"></div>
     </section>
 
@@ -133,7 +133,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   }
 
   const editorHref = (m: ArchiveImpact['mentions'][number]) =>
-    m.editor === 'page-text' ? withBase(`/admin/content/page-text?page=${m.page.id}`)
+    m.editor === 'page-text' ? withBase(`/admin/content/page-copy?page=${m.page.id}`)
       : m.editor === 'blog' ? withBase('/admin/blog')
       : withBase(`/admin/content/page-copy?page=${m.page.id}`);
 

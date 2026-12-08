@@ -26,18 +26,25 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       </div>
       <div class="i-actions" data-practice-only>
         <button id="add-lead-button" type="button" class="a-btn a-btn-primary i-btn">+ Add inquiry</button>
-        <button id="export-csv-button" type="button" class="a-btn i-btn">Export CSV</button>
-        <button id="ads-export-button" type="button" class="a-btn i-btn">Google Ads upload</button>
+        <!-- Rarely used tools sit under "More" (phase 5 step 3): the list
+             is what people come for. -->
+        <details class="i-more-menu" id="i-more-menu">
+          <summary class="a-btn i-btn">More</summary>
+          <div class="i-menu" role="menu">
+            <button id="export-csv-button" type="button" role="menuitem">Download as a spreadsheet (CSV)</button>
+            <button id="ads-export-button" type="button" role="menuitem">Google Ads upload</button>
+          </div>
+        </details>
       </div>
     </div>
-
-    <!-- Status counts double as the status filter. -->
-    <div class="i-pipeline" id="i-pipeline" role="group" aria-label="Filter by status"></div>
 
     <div id="due-section" class="t-card i-due hidden">
       <h2>Follow-ups due<span class="t-aside" id="i-due-count"></span></h2>
       <div id="due-list" class="i-due-list"></div>
     </div>
+
+    <!-- Status counts, one line; they double as the status filter. -->
+    <div class="i-pipeline" id="i-pipeline" role="group" aria-label="Filter by status"></div>
 
     <div class="i-filters">
       <label class="i-search">
@@ -630,6 +637,12 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     document.getElementById('i-pipeline')!.innerHTML =
       chip('all', 'All', pool.length) + LEAD_STATUSES.map((s) => chip(s, STATUS_LABELS[s], pool.filter((l) => (l.status ?? 'new') === s).length)).join('');
   }
+  // Close "More" after a choice or a click elsewhere.
+  const moreMenu = document.getElementById('i-more-menu') as HTMLDetailsElement;
+  moreMenu.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => (moreMenu.open = false)));
+  document.addEventListener('click', (event) => {
+    if (moreMenu.open && !moreMenu.contains(event.target as Node)) moreMenu.open = false;
+  });
   document.getElementById('i-pipeline')!.addEventListener('click', (event) => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-status]');
     if (!chip) return;
@@ -1174,7 +1187,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     // Suppress the "— <page>" suffix when source_page IS the label itself
     // (the MANUAL_SOURCE sentinel) — otherwise a manually-added lead would
     // read "Manually added — Manually added".
-    const pageSuffix = lead.source_page && lead.source_page !== MANUAL_SOURCE ? ` — ${lead.source_page}` : '';
+    const pageSuffix = lead.source_page && lead.source_page !== MANUAL_SOURCE ? ` (${lead.source_page})` : '';
     detailSource.textContent = `${sourceLabel(lead)}${pageSuffix}`;
     // Came through a referral partner's link or QR code (0084).
     if (lead.referral_ref_code && lead.referral_partner_id) {

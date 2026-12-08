@@ -1401,39 +1401,58 @@ html.cmc-admin [hidden] {
   box-shadow: inset 0 0 0 1px var(--a-line);
 }
 
+/* Status counts: one line of small chips (phase 5 step 3, was six tiles). */
 .i-pipeline {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
 }
 .i-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px 12px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 11px;
   border: 1px solid var(--a-line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--a-card-top), var(--a-card-bot)), var(--a-panel);
+  border-radius: 999px;
+  background: var(--a-panel);
   color: var(--a-muted);
-  font: 12.5px var(--a-font);
-  text-align: left;
+  font: 13px var(--a-font);
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s, box-shadow 0.2s;
+  transition: border-color 0.15s, background 0.15s;
 }
 .i-chip:hover {
-  transform: translateY(-1px);
   border-color: var(--a-line2);
 }
 .i-chip b {
   color: var(--a-fg);
-  font-size: 20px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
 }
 .i-chip[aria-pressed='true'] {
-  border-color: var(--a-accent);
-  box-shadow: 0 0 0 1px var(--a-accent), 0 0 22px -10px var(--a-accent);
+  border-color: var(--a-fg2);
+  background: var(--a-sel);
+  color: var(--a-fg);
+}
+.i-more-menu {
+  position: relative;
+}
+.i-more-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.i-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.i-more-menu > summary::after {
+  content: ' \25BE';
+  font-size: 11px;
+}
+.i-more-menu > .i-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 250px;
 }
 .i-chip-new b {
   color: var(--a-warn);
@@ -1841,9 +1860,6 @@ html.cmc-admin [hidden] {
 }
 
 @media (max-width: 1000px) {
-  .i-pipeline {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .i-detail {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4848,6 +4864,11 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   align-items: start;
   gap: 14px;
+}
+.cs-col {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
 }
 .cs-avail .tm-role {
   align-items: center;

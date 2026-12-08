@@ -7,7 +7,7 @@ import { defineBlocks } from '../lib/blocks';
 
 export const HOME_BLOCKS = defineBlocks([
   { section: 'Top of page', key: 'hero.eyebrow', label: 'Small label above the headline', kind: 'text', maxLength: 60 },
-  { section: 'Top of page', key: 'hero.subhead', label: 'Line under the headline', kind: 'text', maxLength: 140, help: 'About 20 words. The headline itself is the page H1 (search setting).' },
+  { section: 'Top of page', key: 'hero.subhead', label: 'Line under the headline', kind: 'text', maxLength: 140, help: 'About 20 words. The headline itself is the Page headline, at the top of this screen.' },
   {
     section: 'Facts under the top', key: 'facts', label: 'Facts strip (2 to 4)', kind: 'list',
     help: 'Facts only: no ratings, review counts, or client quotes.',

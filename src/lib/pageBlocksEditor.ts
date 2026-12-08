@@ -1,0 +1,194 @@
+// Wiring for components/PageBlocksEditor.astro: load, edit and save a
+// designed page's text blocks (content_blocks, migration 0078). Moved here
+// from the old Page text screen (phase 5 step 3, 2026-12-08) so "Your
+// website" (admin/content/page-copy.astro) can show a page's words and
+// its other settings on one screen.
+//
+// Who can save: the agency always; the practice owner on the 'full' plan
+// tier (can_edit_content_blocks()); everyone else's changes go to
+// content_suggestions as 'block:<key>' for Therapy Marketing Co. to review.
+import { supabase } from './adminAuth';
+import { initRichTextEditor, type RichTextEditorHandle } from './richTextEditor';
+import { triggerRebuild } from './publishFunction';
+import { designIdFor, DESIGN_BLOCKS } from '../designs/site';
+import type { BlockDef, ListFieldDef } from './blocks';
+
+export interface BlocksPage {
+  id: string;
+  page_type: string;
+  slug: string;
+}
+
+export interface PageBlocksEditor {
+  /** Show this page's blocks; false if the page has no designed layout. */
+  open(page: BlocksPage): Promise<boolean>;
+  /** Hide the editor (a page without a designed layout). */
+  close(): void;
+  isDirty(): boolean;
+}
+
+/** True when the page's words live in content blocks (a designed layout). */
+export function hasDesignedBlocks(page: BlocksPage): boolean {
+  const design = designIdFor(page as never);
+  return !!design && (DESIGN_BLOCKS[design]?.length ?? 0) > 0;
+}
+
+export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEditor {
+  const { canEdit } = opts;
+  const actions = document.getElementById('pt-actions')!;
+  const status = document.getElementById('pt-status')!;
+  const saveButton = document.getElementById('pt-save') as HTMLButtonElement;
+  const fieldId = (design: string, key: string) => `bk-${design}-${key.replace(/[^a-z0-9]/gi, '-')}`;
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  saveButton.textContent = canEdit ? 'Save and publish' : 'Suggest these changes';
+
+  const editors = new Map<string, RichTextEditorHandle>();
+  let current: BlocksPage | null = null;
+  let stored = new Map<string, unknown>();
+
+  function editorFor(design: string, key: string) {
+    const id = fieldId(design, key);
+    if (!editors.has(id)) editors.set(id, initRichTextEditor(id));
+    return editors.get(id)!;
+  }
+
+  // --- list blocks: one row per item, fields from the definition
+  function addRow(container: HTMLElement, item: Record<string, string> = {}) {
+    const fields = JSON.parse(container.dataset.fields || '[]') as ListFieldDef[];
+    const row = document.createElement('div');
+    row.className = 'pt-row';
+    row.innerHTML =
+      fields.map((f) => `<label class="pt-row-field"><span>${esc(f.label)}:</span>${f.kind === 'rich' ? `<textarea class="pt-input" rows="3" data-f="${f.key}"></textarea>` : `<input class="pt-input" type="text" data-f="${f.key}" />`}</label>`).join('') +
+      `<div class="pt-row-tools"><button type="button" class="a-btn i-btn" data-act="up">Move up</button><button type="button" class="a-btn i-btn" data-act="down">Move down</button><button type="button" class="a-btn i-btn i-danger" data-act="remove">Remove</button></div>`;
+    fields.forEach((f) => { (row.querySelector(`[data-f="${f.key}"]`) as HTMLInputElement).value = item[f.key] ?? ''; });
+    row.querySelector('.pt-row-tools')!.addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).dataset.act;
+      if (act === 'remove') row.remove();
+      if (act === 'up' && row.previousElementSibling) row.parentElement!.insertBefore(row, row.previousElementSibling);
+      if (act === 'down' && row.nextElementSibling) row.parentElement!.insertBefore(row.nextElementSibling, row);
+    });
+    container.querySelector('.pt-rows')!.appendChild(row);
+  }
+  document.querySelectorAll<HTMLElement>('.pt-list').forEach((c) => c.querySelector('.pt-add')!.addEventListener('click', () => addRow(c)));
+
+  function readValue(design: string, d: BlockDef): unknown {
+    const el = document.getElementById(fieldId(design, d.key))!;
+    if (d.kind === 'text') return (el as HTMLInputElement).value.trim();
+    if (d.kind === 'rich') return editorFor(design, d.key).getMarkdown().trim();
+    if (d.kind === 'image') {
+      const part = (p: string) => (el.querySelector(`[data-part="${p}"]`) as HTMLInputElement).value.trim();
+      return part('url') ? { url: part('url'), alt: part('alt'), ...(part('focus') ? { focus: part('focus') } : {}) } : null;
+    }
+    return [...el.querySelectorAll('.pt-row')].map((row) => {
+      const item: Record<string, string> = {};
+      row.querySelectorAll<HTMLInputElement>('[data-f]').forEach((i) => { item[i.dataset.f!] = i.value.trim(); });
+      return item;
+    }).filter((item) => Object.values(item).some(Boolean));
+  }
+
+  function writeValue(design: string, d: BlockDef, v: unknown) {
+    const el = document.getElementById(fieldId(design, d.key))!;
+    if (d.kind === 'text') (el as HTMLInputElement).value = typeof v === 'string' ? v : '';
+    else if (d.kind === 'rich') editorFor(design, d.key).setMarkdown(typeof v === 'string' ? v : '');
+    else if (d.kind === 'image') {
+      const img = (v ?? {}) as Record<string, string>;
+      (['url', 'alt', 'focus'] as const).forEach((p) => { (el.querySelector(`[data-part="${p}"]`) as HTMLInputElement).value = img[p] ?? ''; });
+    } else {
+      el.querySelector('.pt-rows')!.innerHTML = '';
+      (Array.isArray(v) ? v : []).forEach((item) => addRow(el, item as Record<string, string>));
+    }
+  }
+
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+  // Unsaved changes: highlight the save bar the moment anything changes,
+  // and warn before leaving the page with edits that weren't saved.
+  let dirty = false;
+  function setDirty(on: boolean) {
+    dirty = on;
+    document.getElementById('pt-dirty')!.hidden = !on;
+    actions.classList.toggle('is-dirty', on);
+    if (on) status.textContent = '';
+  }
+  document.addEventListener('input', (e) => { if ((e.target as HTMLElement).closest('.pt-form')) setDirty(true); });
+  document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.pt-add, .pt-row-tools')) setDirty(true); });
+  window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // Soft length warnings, so a long edit doesn't quietly break a layout.
+  document.addEventListener('input', (e) => {
+    const field = (e.target as HTMLElement).closest<HTMLElement>('.pt-field');
+    const max = Number(field?.dataset.max);
+    if (!field || !max) return;
+    const len = ((e.target as HTMLInputElement).value ?? '').length;
+    const warn = field.querySelector<HTMLElement>('.pt-warn')!;
+    warn.hidden = len <= max;
+    warn.textContent = `${len} characters. The design is tuned for about ${max}; longer text may not fit well.`;
+  });
+
+  saveButton.addEventListener('click', async () => {
+    if (!current) return;
+    const design = designIdFor(current as never)!;
+    const changed = DESIGN_BLOCKS[design]
+      .map((d) => ({ d, v: readValue(design, d) }))
+      .filter(({ d, v }) => !same(v, stored.get(d.key) ?? d.fallback));
+    if (!changed.length) { status.textContent = 'No changes to save.'; return; }
+    saveButton.disabled = true;
+    status.textContent = 'Saving...';
+
+    if (!canEdit) {
+      const { data: userData } = await supabase.auth.getUser();
+      const rows = changed.map(({ d, v }) => ({
+        page_id: current!.id,
+        field_name: `block:${d.key}`,
+        current_value: JSON.stringify(stored.get(d.key) ?? null),
+        suggested_value: JSON.stringify(v),
+        submitted_by: userData.user?.id ?? null,
+      }));
+      const { error } = await supabase.from('content_suggestions').insert(rows);
+      saveButton.disabled = false;
+      if (!error) setDirty(false);
+      status.textContent = error ? `Could not send: ${error.message}` : `Sent ${rows.length} suggested change${rows.length > 1 ? 's' : ''} to Therapy Marketing Co. for review.`;
+      return;
+    }
+
+    const upserts = changed.filter(({ v }) => v !== null && v !== '').map(({ d, v }) => ({ page_id: current!.id, block_key: d.key, value: v }));
+    const removals = changed.filter(({ v }) => v === null || v === '').map(({ d }) => d.key);
+    if (upserts.length) {
+      const { error } = await supabase.from('content_blocks').upsert(upserts, { onConflict: 'page_id,block_key' });
+      if (error) { saveButton.disabled = false; status.textContent = `Could not save: ${error.message}`; return; }
+    }
+    if (removals.length) {
+      const { error } = await supabase.from('content_blocks').delete().eq('page_id', current.id).in('block_key', removals);
+      if (error) { saveButton.disabled = false; status.textContent = `Could not save: ${error.message}`; return; }
+    }
+    changed.forEach(({ d, v }) => stored.set(d.key, v));
+    status.textContent = 'Saved. Publishing your site...';
+    const result = await triggerRebuild();
+    saveButton.disabled = false;
+    setDirty(false);
+    status.textContent = result.ok ? 'Saved. Your site will update in a few minutes.' : 'Saved. Your website will show it after its next update.';
+  });
+
+  function close() {
+    current = null;
+    document.querySelectorAll<HTMLFormElement>('.pt-form').forEach((f) => { f.hidden = true; });
+    actions.hidden = true;
+    setDirty(false);
+  }
+
+  async function open(page: BlocksPage): Promise<boolean> {
+    if (!hasDesignedBlocks(page)) { close(); return false; }
+    current = page;
+    const design = designIdFor(page as never)!;
+    document.querySelectorAll<HTMLFormElement>('.pt-form').forEach((f) => { f.hidden = f.dataset.design !== design; });
+    actions.hidden = false;
+    status.textContent = '';
+    const { data } = await supabase.from('content_blocks').select('block_key, value').eq('page_id', page.id);
+    stored = new Map((data ?? []).map((r) => [r.block_key, r.value]));
+    for (const d of DESIGN_BLOCKS[design]) writeValue(design, d, stored.get(d.key) ?? d.fallback);
+    setDirty(false);
+    return true;
+  }
+
+  return { open, close, isDirty: () => dirty };
+}

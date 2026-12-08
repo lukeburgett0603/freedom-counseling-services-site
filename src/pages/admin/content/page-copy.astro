@@ -4,10 +4,17 @@ import RichTextEditor from '../../../components/RichTextEditor.astro';
 import LockedField from '../../../components/LockedField.astro';
 import SuggestEdit from '../../../components/SuggestEdit.astro';
 import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
+import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
 ---
 
-<AdminLayout title="Website pages | Admin" current="content-page-copy">
+<AdminLayout title="Your website | Admin" current="content-page-copy">
   <!--
+    "Your website" (phase 5 step 3, 2026-12-08): Website pages and Page
+    text became one screen. Pick a page; its words come first, in the
+    order they appear (the block editor for a designed page, the older
+    fields otherwise), then FAQs and other details, then "How this page
+    shows on Google" at the bottom.
+
     Admin redesign phase 3 (2026-10-08): a searchable page list (#p-nav)
     replaces the long dropdown for owner/agency; it drives the hidden
     #content-page-select, which still owns the value, so the editor logic
@@ -35,20 +42,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
       </div>
 
       <div id="content-not-linked-notice" class="hidden mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Your login isn't linked to a counselor page yet — ask the site owner to link one from the Team page.
+        Your login isn't linked to a counselor page yet. Ask the site owner to link one from the Team page.
       </div>
 
       <div class="space-y-4">
         <div id="content-page-select-wrap" class="p-select-wrap">
           <label class="mb-1 block text-sm font-semibold text-slate-700">Page</label>
           <select id="content-page-select" class="w-full rounded-md border border-slate-300 px-4 py-2"></select>
-        </div>
-
-        <!-- Site system v2: shown for pages with a new design, whose words
-             live in Page text (content_blocks), not in this screen's old
-             template fields. -->
-        <div id="content-v2-notice" class="t-card pt-v2-notice" hidden>
-          <p><b>This page uses the new design.</b> Its words (headline area, sections, counselor lines) are edited in <a id="content-v2-link" class="a-link" href="#">Page text</a>. This screen keeps the page's search settings, FAQs, and menu details.</p>
         </div>
 
         <div id="content-fields" class="hidden space-y-6 t-card p-fields">
@@ -68,15 +68,16 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             are the research/metadata that should inform the H1 you
             write, not an afterthought below it.
           -->
-          <LockedField fieldKey="focus_keyword" label="Main search this page is for" inputId="content-focus-keyword" />
-          <LockedField
-            fieldKey="meta_description"
-            label="Google snippet (meta description)"
-            inputId="content-meta-description"
-            inputType="textarea"
-          />
           <div id="content-h1-wrap">
-            <LockedField fieldKey="h1" label="Page headline" inputId="content-h1" />
+            <LockedField fieldKey="h1" label="Page headline (the big heading at the top)" inputId="content-h1" />
+          </div>
+
+          <!-- A designed page's words, block by block, in page order
+               (content_blocks; was the Page text screen). -->
+          <div id="content-blocks-wrap" class="pt-inline" hidden>
+            <h3 class="pt-inline-title">Words on the page</h3>
+            <p class="pt-inline-help" id="content-blocks-help">Top to bottom, in the order they appear on the page.</p>
+            <PageBlocksEditor />
           </div>
 
           <div id="content-hero-headline-wrap" class="hidden" data-field="hero_headline">
@@ -89,32 +90,32 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               to show your name as the heading instead.
             </p>
             <p class="tier-note mt-1 text-xs text-slate-500">
-              Included as an agency-managed field on your plan — suggest a change below.
+              Therapy Marketing Co. looks after this on your plan. Suggest a change below.
             </p>
             <SuggestEdit fieldLabel="Page headline" />
           </div>
 
           <div id="content-hero-subhead-wrap" data-field="hero_subhead">
-            <label class="mb-1 block text-sm font-semibold text-slate-700">Hero subheading</label>
+            <label class="mb-1 block text-sm font-semibold text-slate-700">Line under the headline</label>
             <input id="content-hero-subhead" type="text" class="editable-view w-full rounded-md border border-slate-300 px-4 py-2" />
             <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
             <p class="tier-note mt-1 text-xs text-slate-500">
-              Included as an agency-managed field on your plan — suggest a change below.
+              Therapy Marketing Co. looks after this on your plan. Suggest a change below.
             </p>
-            <SuggestEdit fieldLabel="Hero subheading" />
+            <SuggestEdit fieldLabel="Line under the headline" />
           </div>
 
           <div id="content-plain-copy-wrap" data-field="copy">
-            <label class="mb-1 block text-sm font-semibold text-slate-700">Page copy</label>
+            <label class="mb-1 block text-sm font-semibold text-slate-700">Words on the page</label>
             <div class="editable-view">
               <RichTextEditor id="content-copy-editor" />
             </div>
             <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
             </div>
             <p class="tier-note mt-1 text-xs text-slate-500">
-              Included as an agency-managed field on your plan — suggest a change below.
+              Therapy Marketing Co. looks after this on your plan. Suggest a change below.
             </p>
-            <SuggestEdit fieldLabel="Page copy" />
+            <SuggestEdit fieldLabel="Words on the page" />
           </div>
 
           <!--
@@ -182,7 +183,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               </button>
               <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="Value Add strip" />
             </div>
@@ -200,7 +201,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             <div id="content-testimonial-wrap" class="hidden space-y-2">
               <label class="mb-1 block text-sm font-semibold text-slate-700">Your quote</label>
               <p class="mb-2 text-xs text-slate-500">
-                A short, personal line shown near the top of your page — your own words about how you work, not a
+                A short, personal line shown near the top of your page: your own words about how you work, not a
                 client testimonial. This component adds its own decorative quote mark, so don't type literal quote
                 characters around it.
               </p>
@@ -223,13 +224,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-problem-editor"
-                  helpText={`The "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`}
+                  helpText={`The "Problem" section. Describe the problem your visitor is facing when they land on this page. Go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
               </div>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="The Problem" />
             </div>
@@ -239,22 +240,22 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-guide-empathy-editor"
-                  helpText={`The "Guide — Empathy" section. Show that you truly understand what your visitor is going through, before you ever mention what you offer. This is where trust starts to build — proving you "get it," not listing credentials yet (that comes through your testimonials and results elsewhere on the page).`}
+                  helpText={`The "We understand" section. Show that you truly understand what your visitor is going through, before you ever mention what you offer. This is where trust starts to build: proving you "get it," not listing credentials yet (that comes through your testimonials and results elsewhere on the page).`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
               </div>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="We Understand" />
             </div>
 
             <div id="content-authority-stats-wrap" data-field="guide_authority_stats" class="hidden space-y-2">
-              <label class="mb-1 block text-sm font-semibold text-slate-700">Guide — Authority</label>
+              <label class="mb-1 block text-sm font-semibold text-slate-700">Proof you can help</label>
               <p class="mb-2 text-xs text-slate-500">
                 Short, scannable credibility facts shown next to your empathy statement (e.g. "Experience" / "15+
-                years", "Credentials" / "LPCA, LCSW"). Optional — leave empty to skip this.
+                years", "Credentials" / "LPCA, LCSW"). Optional. Leave it empty to skip this.
               </p>
               <div id="content-authority-stats-list" class="editable-view space-y-2"></div>
               <button
@@ -266,9 +267,9 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               </button>
               <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
-              <SuggestEdit fieldLabel="Guide — Authority" />
+              <SuggestEdit fieldLabel="Proof you can help" />
             </div>
 
             <div id="content-storybrand-pitch-wrap" data-field="storybrand_pitch">
@@ -276,13 +277,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-pitch-editor"
-                  helpText={`The fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`}
+                  helpText={`The fuller explanation. For visitors who want more detail before deciding. Explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
               </div>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="The Full Picture" />
             </div>
@@ -301,7 +302,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                 "Learn more about our approach."
               </p>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="&quot;The Full Picture&quot; link text" />
             </div>
@@ -311,13 +312,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-success-editor"
-                  helpText={`The "Success" section. Paint a specific, hopeful picture of what life looks like once this problem is solved. Be concrete — a real, specific picture lands better than vague optimism.`}
+                  helpText={`The "Success" section. Paint a specific, hopeful picture of what life looks like once this problem is solved. Be concrete. A real, specific picture lands better than vague optimism.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
               </div>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="What's Possible" />
             </div>
@@ -327,13 +328,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-failure-editor"
-                  helpText={`The "Failure" section. A brief, honest reminder of what it costs to keep putting this off. Keep it factual and caring, not fear-mongering — and keep it short, since your call-to-action follows right after this.`}
+                  helpText={`The "Failure" section. A brief, honest reminder of what it costs to keep putting this off. Keep it factual and caring, not frightening, and keep it short, since your button to get in touch comes right after it.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
               </div>
               <p class="tier-note mt-1 text-xs text-slate-500">
-                Included as an agency-managed field on your plan — suggest a change below.
+                Therapy Marketing Co. looks after this on your plan. Suggest a change below.
               </p>
               <SuggestEdit fieldLabel="Why It's Worth Acting Now" />
             </div>
@@ -353,7 +354,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                 <input id="content-brandscript-one-liner" type="text" class="editable-view w-full rounded-md border border-slate-300 px-4 py-2" />
                 <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
                 <p class="tier-note mt-1 text-xs text-slate-500">
-                  Included as an agency-managed field on your plan — suggest a change below.
+                  Therapy Marketing Co. looks after this on your plan. Suggest a change below.
                 </p>
                 <SuggestEdit fieldLabel="Explanatory Paragraph one-liner" />
               </div>
@@ -363,7 +364,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                 <textarea id="content-brandscript-teaser" rows="2" class="editable-view w-full rounded-md border border-slate-300 px-4 py-2"></textarea>
                 <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
                 <p class="tier-note mt-1 text-xs text-slate-500">
-                  Included as an agency-managed field on your plan — suggest a change below.
+                  Therapy Marketing Co. looks after this on your plan. Suggest a change below.
                 </p>
                 <SuggestEdit fieldLabel="Explanatory Paragraph teaser" />
               </div>
@@ -379,7 +380,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                 <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
                 </div>
                 <p class="tier-note mt-1 text-xs text-slate-500">
-                  Included as an agency-managed field on your plan — suggest a change below.
+                  Therapy Marketing Co. looks after this on your plan. Suggest a change below.
                 </p>
                 <SuggestEdit fieldLabel="Full story" />
               </div>
@@ -400,7 +401,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                   itself: YouTube and Vimeo stream them for free.)
                 </p>
                 <p class="tier-note mt-1 text-xs text-slate-500">
-                  Included as an agency-managed field on your plan — suggest a change below.
+                  Therapy Marketing Co. looks after this on your plan. Suggest a change below.
                 </p>
                 <SuggestEdit fieldLabel="Explanatory Paragraph video" />
               </div>
@@ -438,7 +439,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             </div>
             <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
             <p class="tier-note mt-1 text-xs text-slate-500">
-              Included as an agency-managed field on your plan — suggest a change below.
+              Therapy Marketing Co. looks after this on your plan. Suggest a change below.
             </p>
             <SuggestEdit fieldLabel="Hero image" />
 
@@ -710,6 +711,31 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             </button>
             <p id="content-byline-status" class="text-sm" role="status"></p>
           </div>
+
+          <!-- How this page shows on Google (phase 5 step 3): at the bottom,
+               since most people come here to change words. Saved with the
+               page's main Save (content-save-button); the button here
+               does the same thing. -->
+          <div id="content-google-wrap" class="space-y-6 border-t border-slate-200 pt-6">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-700">How this page shows on Google</h3>
+              <p class="text-xs text-slate-500">The page's line in Google's results, and the search it's built to show up for.</p>
+            </div>
+            <LockedField
+              fieldKey="meta_description"
+              label="Google snippet (meta description)"
+              inputId="content-meta-description"
+              inputType="textarea"
+            />
+            <LockedField fieldKey="focus_keyword" label="Main search this page is for" inputId="content-focus-keyword" />
+            <button
+              id="content-google-save-button"
+              type="button"
+              class="hidden rounded-md bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Save
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -739,6 +765,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
   import { VALUE_ADD_ICON_NAMES } from '../../../lib/icons';
   import { withBase } from '../../../lib/url';
   import { designIdFor } from '../../../designs/site';
+  import { initPageBlocksEditor, hasDesignedBlocks, type PageBlocksEditor } from '../../../lib/pageBlocksEditor';
 
   type ContentPage = {
     id: string;
@@ -935,6 +962,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
   pageList.addEventListener('click', (event) => {
     const item = (event.target as HTMLElement).closest<HTMLElement>('.p-item');
     if (!item) return;
+    if (item.dataset.pageId !== contentPageSelect.value && blocksEditor?.isDirty() && !confirm('You have unsaved changes on this page. Leave without saving?')) return;
     contentPageSelect.value = item.dataset.pageId!;
     contentPageSelect.dispatchEvent(new Event('change'));
     document.querySelector('.p-editor')!.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1063,6 +1091,11 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
   const contentHeroOverlayOpacityReadout = document.getElementById('content-hero-overlay-opacity-readout')!;
   const contentSaveButton = document.getElementById('content-save-button')!;
   const contentSaveStatus = document.getElementById('content-save-status')!;
+  const contentGoogleSaveButton = document.getElementById('content-google-save-button')!;
+  contentGoogleSaveButton.addEventListener('click', () => {
+    contentSaveButton.click();
+    contentSaveStatus.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
   const contentPageSelectWrap = document.getElementById('content-page-select-wrap')!;
   const contentNotLinkedNotice = document.getElementById('content-not-linked-notice')!;
   const contentCounselorGuidance = document.getElementById('content-counselor-guidance')!;
@@ -1114,7 +1147,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     return {
       setItems(items: { a: string; b: string }[]) {
         container.innerHTML = '';
-        items.forEach((item) => addRow(item.a, item.b));
+        (items ?? []).forEach((item) => addRow(item.a, item.b));
       },
       getItems(): { a: string; b: string }[] {
         return Array.from(container.querySelectorAll<HTMLElement>('.item-row'))
@@ -1156,7 +1189,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     return {
       setItems(items: { icon: string; label: string }[]) {
         container.innerHTML = '';
-        items.forEach((item) => addRow(item.icon, item.label));
+        (items ?? []).forEach((item) => addRow(item.icon, item.label));
       },
       getItems(): { icon: string; label: string }[] {
         return Array.from(container.querySelectorAll<HTMLElement>('.item-row'))
@@ -1398,9 +1431,11 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
       contentTierNote.textContent = 'You have full editing access to every field as the agency admin.';
     } else if (isLinkedCounselorSession()) {
       contentTierNote.textContent =
-        'You can edit your bio’s tagline and story sections below. Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co.; suggest a change if one needs updating.';
+        selectedContentPage && hasDesignedBlocks(selectedContentPage as never)
+          ? 'Change any words on your page below and choose "Suggest these changes". Therapy Marketing Co. reviews them and publishes them for you.'
+          : 'You can edit your bio’s tagline and story sections below. Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co.; suggest a change if one needs updating.';
     } else if (isFullTier()) {
-      contentTierNote.textContent = 'Your plan includes full editing access to hero text, page copy, and images.';
+      contentTierNote.textContent = 'Your plan lets you change the words and photos on your pages.';
     } else {
       contentTierNote.textContent =
         "Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co. On your current plan, the top of the page, the page's words, and images are too. Suggest a change and we'll take care of it.";
@@ -1413,6 +1448,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
       fieldEl.querySelectorAll<HTMLElement>('.tier-note, .suggest-edit-wrap').forEach((el) => el.classList.toggle('hidden', editable));
     });
     contentSaveButton.classList.toggle('hidden', !canEditAnyField());
+    contentGoogleSaveButton.classList.toggle('hidden', !canEditAnyField());
   }
 
   // storybrand_problem/storybrand_pitch/storybrand_pitch_label are the
@@ -1433,12 +1469,12 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     contentStorybrandProblemFieldLabel.textContent = isValuePropStyle ? 'Stakes' : 'The Problem';
     contentStorybrandProblemHelp.textContent = isValuePropStyle
       ? `The "Stakes" section. What does it cost your visitor to keep living with this problem? Use honest, loss-aversion language — they were made to flourish, not to keep struggling with this. Positioned right after the Hero so it isn't buried.`
-      : `The "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`;
+      : `The "Problem" section. Describe the problem your visitor is facing when they land on this page. Go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`;
 
     contentStorybrandPitchFieldLabel.textContent = isValuePropStyle ? 'Value Proposition' : 'The Full Picture';
     contentStorybrandPitchHelp.textContent = isValuePropStyle
       ? `The positive flip from Stakes. Benefit-focused language — what your visitor gains once they start counseling. This is a real, visible section (not collapsed) with its own heading and call-to-action.`
-      : `The fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`;
+      : `The fuller explanation. For visitors who want more detail before deciding. Explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`;
 
     contentStorybrandPitchLabelFieldLabel.textContent = isValuePropStyle
       ? 'Value Proposition heading'
@@ -1556,12 +1592,25 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     'content-testimonial-wrap', 'content-images-wrap', 'content-hero-style-wrap', 'content-plan-steps-wrap',
     'content-concerns-wrap', 'content-cta-wrap', 'content-featured-wrap',
   ];
+  // The block editor (was Page text) is created once the login's tier is
+  // known, in onAuthed: the agency and a 'full' owner save directly,
+  // anyone else suggests.
+  let blocksEditor: PageBlocksEditor | null = null;
+  const contentBlocksWrap = document.getElementById('content-blocks-wrap')!;
   function applyDesignedPageView(page: ContentPage) {
     const design = designIdFor(page as never);
-    const notice = document.getElementById('content-v2-notice')!;
-    notice.hidden = !design || design === 'legal';
+    const hasBlocks = hasDesignedBlocks(page as never);
+    contentBlocksWrap.hidden = !hasBlocks;
+    if (blocksEditor) {
+      if (hasBlocks) blocksEditor.open(page as never);
+      else blocksEditor.close();
+    }
+    // On a designed page the only fields this Save covers are the page
+    // headline and the Google settings, so it lives at the bottom
+    // (content-google-save-button) instead of under the block editor.
+    contentSaveButton.style.display = design ? 'none' : '';
+    contentGoogleSaveButton.textContent = design ? 'Save headline and Google settings' : 'Save';
     if (!design) return;
-    (document.getElementById('content-v2-link') as HTMLAnchorElement).href = withBase(`/admin/content/page-text?page=${page.id}`);
     for (const id of V2_HIDDEN) document.getElementById(id)?.classList.add('hidden');
     document.getElementById('content-plain-copy-wrap')!.classList.toggle('hidden', design !== 'legal');
     contentH1Wrap.classList.remove('hidden');
@@ -1879,7 +1928,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
       contentImagePreview.src = photo.fullUrl;
       contentImagePreview.classList.remove('hidden');
       contentImageStatus.textContent = photo.creditName
-        ? `Selected — photo by ${photo.creditName} on Unsplash.`
+        ? `Selected: photo by ${photo.creditName} on Unsplash.`
         : 'Selected.';
     },
   });
@@ -1974,7 +2023,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     const result = await triggerRebuild();
     contentSaveStatus.textContent = result.ok
       ? 'Saved! Your site will update shortly.'
-      : 'Saved, but the update trigger failed — it will go live on the next rebuild.';
+      : 'Saved. Your website will show it after its next update.';
     contentSaveStatus.className = result.ok ? 'text-sm text-emerald-700' : 'text-sm text-amber-700';
   });
 
@@ -2002,7 +2051,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     const result = await triggerRebuild();
     contentBylineStatus.textContent = result.ok
       ? 'Saved! Your site will update shortly.'
-      : 'Saved, but the update trigger failed — it will go live on the next rebuild.';
+      : 'Saved. Your website will show it after its next update.';
     contentBylineStatus.className = result.ok ? 'text-sm text-emerald-700' : 'text-sm text-amber-700';
   });
 
@@ -2062,7 +2111,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     const detailsResult = await triggerRebuild();
     contentDetailsSaveStatus.textContent = detailsResult.ok
       ? 'Saved! Your site will update shortly.'
-      : 'Saved, but the update trigger failed — it will go live on the next rebuild.';
+      : 'Saved. Your website will show it after its next update.';
     contentDetailsSaveStatus.className = detailsResult.ok ? 'text-sm text-emerald-700' : 'text-sm text-amber-700';
   });
 
@@ -2076,7 +2125,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     h1: 'Page headline',
     meta_description: 'Google snippet (meta description)',
     focus_keyword: 'Main search this page is for',
-    hero_subhead: 'Hero subheading',
+    hero_subhead: 'Line under the headline',
     hero_headline: 'Page headline',
     copy: 'Page copy',
     storybrand_problem: 'The Problem',
@@ -2086,7 +2135,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     storybrand_success: "What's Possible",
     storybrand_failure: "Why It's Worth Acting Now",
     value_add_items: 'Value Add strip',
-    guide_authority_stats: 'Guide — Authority',
+    guide_authority_stats: 'Proof you can help',
     brandscript_one_liner: 'Full story heading',
     brandscript_teaser: 'Full story teaser',
     brandscript_full: 'Full story',
@@ -2134,7 +2183,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
         return `
       <div class="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm">
         <div class="flex items-center justify-between">
-          <span class="font-semibold text-slate-700">${escapeHtml(page?.title ?? 'Page')} — ${escapeHtml(fieldLabel)}</span>
+          <span class="font-semibold text-slate-700">${escapeHtml(page?.title ?? 'Page')}: ${escapeHtml(fieldLabel)}</span>
           ${STATUS_BADGE[s.status]}
         </div>
         <p class="mt-1 text-slate-600">"${escapeHtml(s.suggested_value)}"</p>
@@ -2158,6 +2207,9 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     ]);
     currentUserId = userData.user?.id ?? null;
     business = businessData as Business;
+    blocksEditor = initPageBlocksEditor({
+      canEdit: adminUser.role === 'agency' || (adminUser.role === 'owner' && business?.content_permission_level === 'full'),
+    });
 
     // A linked-counselor staff session only ever sees their own page —
     // no picker, and the page itself is fetched scoped to just that one
@@ -2218,6 +2270,10 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
 </script>
 
 <style>
-  .pt-v2-notice { margin-bottom: 14px; border-left: 3px solid var(--a-accent, #7fb19a); }
-  .pt-v2-notice p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
+  /* The block editor sits inside the page's card here, so its sections
+     read as parts of one form, not cards inside a card. */
+  .pt-inline { display: grid; gap: 4px; }
+  .pt-inline-title { font-size: 1rem; font-weight: 700; color: var(--a-fg); }
+  .pt-inline-help { font-size: 0.85rem; color: var(--a-muted); }
+  .pt-inline :global(.pt-sec) { border: 0; border-top: 1px solid var(--a-line); border-radius: 0; background: none; box-shadow: none; padding: 18px 0 0; }
 </style>

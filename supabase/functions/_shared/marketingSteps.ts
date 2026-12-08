@@ -352,10 +352,10 @@ export const STEP_LIBRARY: LibraryStep[] = [
     why: 'People choose a counselor by face and fit, and a clear price removes a big reason not to reach out.',
     howTo: [
       'Use a recent, friendly headshot in good light, from the shoulders up.',
-      'Upload it on your page in Website pages, or send it to your Therapy Marketing Co. contact.',
+      'Upload it on your page in Your website, or send it to your Therapy Marketing Co. contact.',
       'Send your full session rate (and any sliding scale) to your Therapy Marketing Co. contact so it shows on your page and the fees page.',
     ],
-    link: { href: '/admin/content/page-copy', text: 'Open Website pages' },
+    link: { href: '/admin/content/page-copy', text: 'Open Your website' },
     clearHint: 'Add the headshot and session rate to the page.',
     open: (f, c) => {
       if (!c || (c.hasHeadshot && c.hasRate)) return null;

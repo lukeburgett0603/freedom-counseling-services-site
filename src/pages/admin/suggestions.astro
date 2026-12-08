@@ -4,7 +4,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 <AdminLayout title="Suggestions | Admin" current="suggestions">
   <!-- Admin redesign phase 3 (2026-10-08): restyled; same review logic. -->
-  <p class="i-intro">Edits the practice suggested for agency-managed fields. Approve to apply, or reject with a note they'll see.</p>
+  <p class="i-intro">Edits the practice suggested for words and settings Therapy Marketing Co. looks after. Approve to apply, or reject with a note they'll see.</p>
   <section class="sg-sec">
     <h2 class="sg-h">Waiting for review<span class="cp-n a-num" id="sg-n"></span></h2>
     <p id="pending-empty" class="t-card t-empty">Nothing waiting. New suggestions show up here.</p>
@@ -49,9 +49,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     meta_title: 'Search title',
     meta_description: 'Google snippet (meta description)',
     focus_keyword: 'Main search this page is for',
-    hero_subhead: 'Hero subheading',
+    hero_subhead: 'Line under the headline',
     hero_headline: 'Page headline',
-    copy: 'Page copy',
+    copy: 'Words on the page',
     storybrand_problem: 'The Problem',
     storybrand_guide_empathy: 'We Understand',
     storybrand_pitch: 'The Full Picture',
@@ -109,9 +109,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const key = fieldName.slice(6);
     for (const defs of Object.values(DESIGN_BLOCKS)) {
       const d = defs.find((b) => b.key === key);
-      if (d) return `Page text: ${d.section}, ${d.label}`;
+      if (d) return `Words on the page: ${d.section}, ${d.label}`;
     }
-    return `Page text: ${key}`;
+    return `Words on the page: ${key}`;
   }
 
   function pageTitle(pageId: string): string {
@@ -139,7 +139,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
               : `<p class="sg-new">${escapeHtml(s.suggested_value)}</p>`
           }</div>
         </div>
-        ${!canAutoApply ? '<p class="i-hint">Image suggestions aren\'t applied automatically. Update the photo in Website pages, then approve this to close it out.</p>' : ''}
+        ${!canAutoApply ? '<p class="i-hint">Image suggestions aren\'t applied automatically. Update the photo in Your website, then approve this to close it out.</p>' : ''}
         <label class="sg-note">Note for the practice (required to reject)<textarea class="review-note-input" rows="2"></textarea></label>
         <div class="i-inline">
           <button type="button" class="approve-button a-btn a-btn-primary i-btn">Approve${canAutoApply ? ' and apply' : ''}</button>
@@ -265,10 +265,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       }
 
       if (column || suggestion.field_name.startsWith('block:')) {
-        statusEl.textContent = 'Applied — updating your site...';
+        statusEl.textContent = 'Applied. Updating your site...';
         const result = await triggerRebuild();
         if (!result.ok) {
-          statusEl.textContent = 'Applied, but the update trigger failed — it will go live on the next rebuild.';
+          statusEl.textContent = 'Applied. Your website will show it after its next update.';
         }
       }
       await loadSuggestions();
