@@ -98,7 +98,11 @@ const ICONS: Record<string, string> = {
 // quiet step labels. Every item keeps the `navKey` adminAuth.ts uses to
 // show or hide it per role; a group label hides itself when a role can
 // see none of its items (adminAuth.ts applyNavAccess).
-type NavItem = { key: string; label: string; href: string; icon: string; badge?: string };
+// A menu item can be a set of tabs (phase 5, 2026-12-08): one menu entry,
+// with a tab bar on each of its pages. Each tab keeps its own page, address
+// and navKey, so links, bookmarks and role access work exactly as before.
+type Tab = { key: string; label: string; href: string; searchLabel?: string };
+type NavItem = { key: string; label: string; href: string; icon: string; badge?: string; tabs?: Tab[] };
 const groups: { label?: string; items: NavItem[] }[] = [
   {
     items: [
@@ -110,14 +114,30 @@ const groups: { label?: string; items: NavItem[] }[] = [
     label: 'Get found',
     items: [
       { key: 'analytics-seo', label: 'Search rankings', href: '/admin/analytics/seo', icon: 'rank' },
-      { key: 'analytics-gbp', label: 'Google profile', href: '/admin/analytics/gbp', icon: 'gbp' },
-      { key: 'links', label: 'Links', href: '/admin/links', icon: 'link' },
-      { key: 'psychology-today', label: 'Psychology Today', href: '/admin/psychology-today', icon: 'counselor' },
       { key: 'analytics-traffic', label: 'Website traffic', href: '/admin/analytics/traffic', icon: 'traffic' },
-      { key: 'content-plan', label: 'Content plan', href: '/admin/content-plan', icon: 'plan' },
-      { key: 'blog', label: 'Blog posts', href: '/admin/blog', icon: 'blog' },
-      { key: 'analytics-blog', label: 'Blog analytics', href: '/admin/analytics/blog', icon: 'blogstats' },
-      { key: 'lead-magnets', label: 'Lead magnets', href: '/admin/lead-magnets', icon: 'magnet' },
+      { key: 'analytics-gbp', label: 'Google profile', href: '/admin/analytics/gbp', icon: 'gbp' },
+      {
+        key: 'links-listings',
+        label: 'Links and listings',
+        href: '/admin/links',
+        icon: 'link',
+        tabs: [
+          { key: 'links', label: 'Links', href: '/admin/links' },
+          { key: 'psychology-today', label: 'Psychology Today', href: '/admin/psychology-today' },
+        ],
+      },
+      {
+        key: 'articles',
+        label: 'Articles',
+        href: '/admin/content-plan',
+        icon: 'blog',
+        tabs: [
+          { key: 'content-plan', label: 'Plan', href: '/admin/content-plan', searchLabel: 'Content plan' },
+          { key: 'blog', label: 'Posts', href: '/admin/blog', searchLabel: 'Blog posts' },
+          { key: 'analytics-blog', label: 'Results', href: '/admin/analytics/blog', searchLabel: 'Article results' },
+          { key: 'lead-magnets', label: 'Free guides', href: '/admin/lead-magnets' },
+        ],
+      },
     ],
   },
   {
@@ -151,15 +171,30 @@ const settingsItems: NavItem[] = [
   { key: 'content-business-info', label: 'Business info', href: '/admin/content/business-info', icon: 'business' },
   { key: 'counselor-settings', label: 'Counselor settings', href: '/admin/counselor-settings', icon: 'counselor' },
   { key: 'your-data', label: 'Your data', href: '/admin/your-data', icon: 'data' },
-  { key: 'suggestions', label: 'Suggestions', href: '/admin/suggestions', icon: 'suggest', badge: 'suggestions' },
+];
+// Not in the menu, but found by search (⌘K) and highlighted as their own
+// page. Suggestions (agency only) is announced on Today instead.
+const hiddenItems: NavItem[] = [
+  { key: 'suggestions', label: 'Suggestions', href: '/admin/suggestions', icon: 'suggest' },
 ];
 
 // One source of truth for "which page is this": the sidebar highlight,
 // the breadcrumb, and the page heading all read the same label.
-const all = [...groups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.label }))), ...settingsItems.map((item) => ({ ...item, group: 'Settings' }))];
-const here = all.find((item) => item.key === current);
+const all = [
+  ...groups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.label }))),
+  ...settingsItems.map((item) => ({ ...item, group: 'Settings' })),
+  ...hiddenItems.map((item) => ({ ...item, group: 'Settings' })),
+];
+const isHere = (item: NavItem) => item.key === current || !!item.tabs?.some((t) => t.key === current);
+const here = all.find(isHere);
 const pageHeading = here?.label ?? title;
 const crumbGroup = here?.group;
+const tabs = here?.tabs ?? null;
+// Search (⌘K) lists each tab by name too ("Psychology Today", "Free guides").
+const searchOnly = [
+  ...all.flatMap((item) => (item.tabs ?? []).map((t) => ({ ...t, label: t.searchLabel ?? t.label, icon: item.icon, group: item.label }))),
+  ...hiddenItems.map((item) => ({ key: item.key, label: item.label, href: item.href, icon: item.icon, group: 'Settings' })),
+];
 const svg = (name: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 ---
@@ -239,8 +274,12 @@ const svg = (name: string) =>
             {g.label && <div class="a-navlabel">{g.label}</div>}
             <ul>
               {g.items.map((item) => (
-                <li data-nav-key={item.key}>
-                  <a class="a-navitem" href={withBase(item.href)} data-label={item.label} data-group={g.label ?? ''} aria-current={current === item.key ? 'page' : undefined}>
+                <li
+                  data-nav-key={item.tabs ? undefined : item.key}
+                  data-nav-keys={item.tabs ? item.tabs.map((t) => t.key).join(' ') : undefined}
+                  data-nav-hrefs={item.tabs ? JSON.stringify(Object.fromEntries(item.tabs.map((t) => [t.key, withBase(t.href)]))) : undefined}
+                >
+                  <a class="a-navitem" href={withBase(item.href)} data-label={item.label} data-group={g.label ?? ''} aria-current={isHere(item) ? 'page' : undefined}>
                     <Fragment set:html={svg(item.icon)} />
                     <span>{item.label}</span>
                     {item.badge === 'inquiries' && <span class="a-badge" data-inquiries-badge></span>}
@@ -259,12 +298,21 @@ const svg = (name: string) =>
                 <a class="a-navitem" href={withBase(item.href)} data-label={item.label} data-group="Settings" aria-current={current === item.key ? 'page' : undefined}>
                   <Fragment set:html={svg(item.icon)} />
                   <span>{item.label}</span>
-                  {item.badge === 'suggestions' && <span class="a-badge hidden" data-suggestions-badge></span>}
                 </a>
               </li>
             ))}
           </ul>
         </div>
+        <ul hidden data-search-only>
+          {searchOnly.map((item) => (
+            <li data-nav-key={item.key}>
+              <a class="a-navitem" href={withBase(item.href)} data-label={item.label} data-group={item.group} tabindex="-1">
+                <Fragment set:html={svg(item.icon)} />
+                <span>{item.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
         <div class="a-powered">Powered by Therapy Marketing Co.</div>
       </aside>
 
@@ -291,6 +339,13 @@ const svg = (name: string) =>
         </header>
         <main class="a-view" id="a-view">
           {!hideTitle && <h1 class="a-title">{pageHeading}</h1>}
+          {tabs && (
+            <nav class="a-tabs" data-tabbar aria-label={pageHeading}>
+              {tabs.map((t) => (
+                <a class="a-tab" href={withBase(t.href)} data-nav-key={t.key} aria-current={t.key === current ? 'page' : undefined}>{t.label}</a>
+              ))}
+            </nav>
+          )}
           <slot />
         </main>
       </div>

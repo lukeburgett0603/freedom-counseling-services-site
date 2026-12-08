@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node scripts/check-admin-words.mjs && astro build",
+    "check:words": "node scripts/check-admin-words.mjs",
     "preview": "astro preview",
     "export:site": "node scripts/export-static-site.mjs",
     "blocks:seed": "node scripts/seed-blocks.mjs",

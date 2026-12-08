@@ -8,8 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // Everything that is the practice's own data. admin_users is deliberately
 // excluded: logins belong to each person, and passwords are never readable.
 export const EXPORT_TABLES: { table: string; label: string }[] = [
-  { table: 'leads', label: 'Leads and guide downloads' },
-  { table: 'lead_notes', label: 'Lead notes' },
+  { table: 'leads', label: 'Inquiries and guide downloads' },
+  { table: 'lead_notes', label: 'Inquiry notes' },
   { table: 'lead_events', label: 'Inquiry timeline (calls, status changes)' },
   { table: 'reply_scripts', label: 'Reply scripts' },
   { table: 'referral_partners', label: 'Referral partners' },
@@ -23,13 +23,13 @@ export const EXPORT_TABLES: { table: string; label: string }[] = [
   { table: 'business', label: 'Business info and settings' },
   { table: 'pages', label: 'Website pages and blog posts' },
   { table: 'content_blocks', label: 'Page text (designed pages)' },
-  { table: 'lead_magnets', label: 'Guides (lead magnets)' },
+  { table: 'lead_magnets', label: 'Free guides' },
   { table: 'lead_magnet_sequence_steps', label: 'Guide follow-up emails' },
   { table: 'content_plan_items', label: 'Content plan' },
   { table: 'content_suggestions', label: 'Content suggestions' },
   { table: 'target_keywords', label: 'Target searches' },
   { table: 'keyword_rank_snapshots', label: 'Search ranking history' },
-  { table: 'keyword_gap_snapshots', label: 'Competitor keyword gaps' },
+  { table: 'keyword_gap_snapshots', label: 'Searches other practices show up for' },
   { table: 'page_cta_clicks', label: 'Button click history' },
 ];
 

@@ -42,6 +42,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       <small id="t-date"></small>
       <h1 id="t-greeting">Welcome back.</h1>
       <p id="t-headline">Getting your practice's numbers ready.</p>
+      <a class="t-notice" id="t-suggestions" hidden></a>
     </section>
     <div class="t-grid" id="t-loading" aria-hidden="true">
       <div class="t-skel t-s4" style="height:290px"></div>
@@ -795,7 +796,20 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     body.hidden = false;
   }
 
+  // Suggested changes waiting for review (agency only). Suggestions isn't in
+  // the menu (phase 5), so this is where the agency finds them.
+  async function showPendingSuggestions(user: AdminUser) {
+    if (user.role !== 'agency') return;
+    const { count } = await supabase.from('content_suggestions').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+    if (!count) return;
+    const a = $('t-suggestions') as HTMLAnchorElement;
+    a.href = withBase('/admin/suggestions');
+    a.textContent = `${count} suggested ${count === 1 ? 'change is' : 'changes are'} waiting for your review →`;
+    a.hidden = false;
+  }
+
   initAdminAuth(async (user) => {
+    void showPendingSuggestions(user);
     try {
       await load(user);
     } catch (err) {

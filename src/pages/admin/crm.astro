@@ -137,7 +137,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   <div id="add-lead-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="w-full max-w-md rounded-lg bg-white p-6">
       <div class="mb-4 flex items-center justify-between">
-        <h3 class="font-[family-name:var(--font-heading)] text-lg font-bold text-brand-ink">Add a lead</h3>
+        <h3 class="font-[family-name:var(--font-heading)] text-lg font-bold text-brand-ink">Add an inquiry</h3>
         <button id="add-lead-close-button" type="button" class="text-sm text-slate-500 hover:text-slate-800">Close</button>
       </div>
       <form id="add-lead-form" class="space-y-3">
@@ -177,7 +177,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
           <textarea
             name="message"
             rows="3"
-            placeholder="How you got this lead, what they need..."
+            placeholder="How they reached you, what they need..."
             class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></textarea>
         </div>
         <p id="add-lead-status" class="text-sm text-red-600"></p>
@@ -185,7 +185,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
           type="submit"
           class="w-full rounded-md bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
-          Add lead
+          Add inquiry
         </button>
       </form>
     </div>
@@ -510,7 +510,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   }
 
   function sourceLabel(lead: Lead): string {
-    if (lead.lead_magnet_id) return leadMagnets.find((m) => m.id === lead.lead_magnet_id)?.title ?? 'Lead magnet';
+    if (lead.lead_magnet_id) return leadMagnets.find((m) => m.id === lead.lead_magnet_id)?.title ?? 'Free guide';
     if (lead.source_page === MANUAL_SOURCE) return MANUAL_SOURCE;
     return 'Contact form';
   }
@@ -961,7 +961,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   async function deleteLead(leadId: string): Promise<boolean> {
     if (
       !window.confirm(
-        'Delete this lead? This removes it (and its notes) permanently, including from the Leads and analytics dashboard. This cannot be undone.'
+        'Delete this inquiry? This removes it and its notes for good, including from Inquiry trends and your reports. This cannot be undone.'
       )
     ) {
       return false;
@@ -1598,7 +1598,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     submitButton.disabled = false;
 
     if (error) {
-      addLeadStatusField.textContent = 'Could not add lead: ' + error.message;
+      addLeadStatusField.textContent = 'Could not add the inquiry: ' + error.message;
       return;
     }
 

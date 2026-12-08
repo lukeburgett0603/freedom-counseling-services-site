@@ -178,10 +178,24 @@ export function initAdminAuth(
     document.querySelectorAll<HTMLElement>('[data-nav-key]').forEach((el) => {
       el.classList.toggle('hidden', !allowed.has(el.dataset.navKey!));
     });
+    // A menu item made of tabs (phase 5: "Articles", "Links and listings")
+    // shows when this role can use any of its tabs, and opens the first one
+    // they can use (a counselor's "Links and listings" opens Psychology Today).
+    document.querySelectorAll<HTMLElement>('[data-nav-keys]').forEach((el) => {
+      const hrefs = JSON.parse(el.dataset.navHrefs ?? '{}') as Record<string, string>;
+      const first = el.dataset.navKeys!.split(' ').find((k) => allowed.has(k));
+      el.classList.toggle('hidden', !first);
+      const link = el.querySelector('a');
+      if (first && link && hrefs[first]) link.href = hrefs[first];
+    });
+    // A page's tab bar hides when this role can see only one of its tabs.
+    document.querySelectorAll<HTMLElement>('[data-tabbar]').forEach((bar) => {
+      bar.classList.toggle('hidden', bar.querySelectorAll('[data-nav-key]:not(.hidden)').length < 2);
+    });
     // A menu section (e.g. "Get referred") hides its label too when this
     // role can see none of its items.
     document.querySelectorAll<HTMLElement>('[data-nav-group]').forEach((group) => {
-      group.classList.toggle('hidden', !group.querySelector('[data-nav-key]:not(.hidden)'));
+      group.classList.toggle('hidden', !group.querySelector('[data-nav-key]:not(.hidden), [data-nav-keys]:not(.hidden)'));
     });
   }
 

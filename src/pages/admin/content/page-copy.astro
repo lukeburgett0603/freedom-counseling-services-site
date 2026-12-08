@@ -68,19 +68,19 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             are the research/metadata that should inform the H1 you
             write, not an afterthought below it.
           -->
-          <LockedField fieldKey="focus_keyword" label="Focus keyword" inputId="content-focus-keyword" />
+          <LockedField fieldKey="focus_keyword" label="Main search this page is for" inputId="content-focus-keyword" />
           <LockedField
             fieldKey="meta_description"
-            label="Meta description"
+            label="Google snippet (meta description)"
             inputId="content-meta-description"
             inputType="textarea"
           />
           <div id="content-h1-wrap">
-            <LockedField fieldKey="h1" label="Page heading (H1)" inputId="content-h1" />
+            <LockedField fieldKey="h1" label="Page headline" inputId="content-h1" />
           </div>
 
           <div id="content-hero-headline-wrap" class="hidden" data-field="hero_headline">
-            <label class="mb-1 block text-sm font-semibold text-slate-700">Headline (H1)</label>
+            <label class="mb-1 block text-sm font-semibold text-slate-700">Page headline</label>
             <input id="content-hero-headline" type="text" class="editable-view w-full rounded-md border border-slate-300 px-4 py-2" />
             <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
             <p class="mt-1 text-xs text-slate-500">
@@ -91,7 +91,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
             <p class="tier-note mt-1 text-xs text-slate-500">
               Included as an agency-managed field on your plan — suggest a change below.
             </p>
-            <SuggestEdit fieldLabel="Headline (H1)" />
+            <SuggestEdit fieldLabel="Page headline" />
           </div>
 
           <div id="content-hero-subhead-wrap" data-field="hero_subhead">
@@ -133,7 +133,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
           -->
           <div id="content-storybrand-fields" class="hidden space-y-6">
             <p class="text-xs text-slate-500">
-              This page is broken into StoryBrand sections instead of one big text box, so it's easy to update just
+              This page is broken into story sections instead of one big text box, so it's easy to update just
               the part that needs changing. Most pages read best when every section below has at least a short
               paragraph, but it's fine to leave one blank if it genuinely doesn't apply.
             </p>
@@ -223,7 +223,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-problem-editor"
-                  helpText={`StoryBrand's "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`}
+                  helpText={`The "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -239,7 +239,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-guide-empathy-editor"
-                  helpText={`StoryBrand's "Guide — Empathy" section. Show that you truly understand what your visitor is going through, before you ever mention what you offer. This is where trust starts to build — proving you "get it," not listing credentials yet (that comes through your testimonials and results elsewhere on the page).`}
+                  helpText={`The "Guide — Empathy" section. Show that you truly understand what your visitor is going through, before you ever mention what you offer. This is where trust starts to build — proving you "get it," not listing credentials yet (that comes through your testimonials and results elsewhere on the page).`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -276,7 +276,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-pitch-editor"
-                  helpText={`StoryBrand's fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`}
+                  helpText={`The fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -311,7 +311,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-success-editor"
-                  helpText={`StoryBrand's "Success" section. Paint a specific, hopeful picture of what life looks like once this problem is solved. Be concrete — a real, specific picture lands better than vague optimism.`}
+                  helpText={`The "Success" section. Paint a specific, hopeful picture of what life looks like once this problem is solved. Be concrete — a real, specific picture lands better than vague optimism.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -327,7 +327,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               <div class="editable-view">
                 <RichTextEditor
                   id="content-storybrand-failure-editor"
-                  helpText={`StoryBrand's "Failure" section. A brief, honest reminder of what it costs to keep putting this off. Keep it factual and caring, not fear-mongering — and keep it short, since your call-to-action follows right after this.`}
+                  helpText={`The "Failure" section. A brief, honest reminder of what it costs to keep putting this off. Keep it factual and caring, not fear-mongering — and keep it short, since your call-to-action follows right after this.`}
                 />
               </div>
               <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -340,11 +340,11 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
 
             <div id="content-explanatory-wrap" class="hidden space-y-6 border-t border-slate-200 pt-6">
               <div>
-                <h3 class="text-sm font-semibold text-slate-700">Explanatory Paragraph</h3>
+                <h3 class="text-sm font-semibold text-slate-700">Your full story</h3>
                 <p class="mt-1 text-xs text-slate-500">
-                  A genuinely separate, freestanding full BrandScript — not one of the short sections above. Visitors
-                  see a one-line heading and a short teaser; "Continue reading" expands the full text. This is where
-                  most of your SEO content lives.
+                  A longer, stand-alone version of your story, separate from the short sections above. Visitors
+                  see a one-line heading and a short teaser; "Continue reading" opens the full text. This is where
+                  most of the words Google reads on this page live.
                 </p>
               </div>
 
@@ -369,11 +369,11 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
               </div>
 
               <div data-field="brandscript_full">
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Full BrandScript</label>
+                <label class="mb-1 block text-sm font-semibold text-slate-700">Full story</label>
                 <div class="editable-view">
                   <RichTextEditor
                     id="content-brandscript-full-editor"
-                    helpText="The complete, long-form BrandScript — paste the whole thing in. This is only revealed when a visitor clicks 'Continue reading,' so it's the right place for the fuller SEO-oriented version of your story."
+                    helpText="The complete, long version of your story. Visitors see it when they click 'Continue reading,' so it's the right place for the fuller version Google can read."
                   />
                 </div>
                 <div class="locked-view prose prose-sm max-w-none rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-locked-value-html>
@@ -381,7 +381,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
                 <p class="tier-note mt-1 text-xs text-slate-500">
                   Included as an agency-managed field on your plan — suggest a change below.
                 </p>
-                <SuggestEdit fieldLabel="Full BrandScript" />
+                <SuggestEdit fieldLabel="Full story" />
               </div>
 
               <div data-field="brandscript_video_url">
@@ -686,8 +686,8 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
           <div id="content-byline-section" class="hidden space-y-3 border-t border-slate-200 pt-6">
             <h3 class="text-sm font-semibold text-slate-700">Reviewed-by byline</h3>
             <p class="text-xs text-slate-500">
-              Shown on the page as "Reviewed by [name], [credential] — Updated [date]" and included in this page's
-              schema markup. Leave the name blank to hide the byline entirely.
+              Shown on the page as "Reviewed by [name], [credential], updated [date]" and included in the information
+              this page gives Google. Leave the name blank to hide the byline.
             </p>
             <div>
               <label class="mb-1 block text-sm font-semibold text-slate-700">Reviewer name</label>
@@ -1046,8 +1046,8 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     const count = combinedText.split(keyword).length - 1;
     contentCounselorKeywordCount.textContent =
       count === 0
-        ? `Your focus keyword doesn't appear yet across these sections.`
-        : `Your focus keyword appears ${count} time${count === 1 ? '' : 's'} across these sections.`;
+        ? `The main search this page is for doesn't appear in these sections yet.`
+        : `The main search this page is for appears ${count} time${count === 1 ? '' : 's'} in these sections.`;
   }
   STORYBRAND_EDITORS_FOR_COUNT.forEach((e) => e.editor.addEventListener('input', updateKeywordCount));
   const contentImageFile = document.getElementById('content-image-file') as HTMLInputElement;
@@ -1398,12 +1398,12 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
       contentTierNote.textContent = 'You have full editing access to every field as the agency admin.';
     } else if (isLinkedCounselorSession()) {
       contentTierNote.textContent =
-        'You can edit your bio’s tagline and StoryBrand sections directly below. Your page heading, meta description, and focus keyword stay managed by your SEO strategist — suggest a change if one of those needs updating.';
+        'You can edit your bio’s tagline and story sections below. Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co.; suggest a change if one needs updating.';
     } else if (isFullTier()) {
       contentTierNote.textContent = 'Your plan includes full editing access to hero text, page copy, and images.';
     } else {
       contentTierNote.textContent =
-        "Page heading, meta description, and focus keyword are always managed by your SEO strategist. On your current plan, hero text, page copy, and images are too — suggest a change and we'll take care of it.";
+        "Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co. On your current plan, the top of the page, the page's words, and images are too. Suggest a change and we'll take care of it.";
     }
     document.querySelectorAll<HTMLElement>('[data-field]').forEach((fieldEl) => {
       const fieldKey = fieldEl.dataset.field!;
@@ -1432,13 +1432,13 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     const isValuePropStyle = pageType === 'Homepage' || pageType === 'Counselor Profile';
     contentStorybrandProblemFieldLabel.textContent = isValuePropStyle ? 'Stakes' : 'The Problem';
     contentStorybrandProblemHelp.textContent = isValuePropStyle
-      ? `StoryBrand's "Stakes" section. What does it cost your visitor to keep living with this problem? Use honest, loss-aversion language — they were made to flourish, not to keep struggling with this. Positioned right after the Hero so it isn't buried.`
-      : `StoryBrand's "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`;
+      ? `The "Stakes" section. What does it cost your visitor to keep living with this problem? Use honest, loss-aversion language — they were made to flourish, not to keep struggling with this. Positioned right after the Hero so it isn't buried.`
+      : `The "Problem" section. Describe the problem your visitor is facing when they land on this page — go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`;
 
     contentStorybrandPitchFieldLabel.textContent = isValuePropStyle ? 'Value Proposition' : 'The Full Picture';
     contentStorybrandPitchHelp.textContent = isValuePropStyle
       ? `The positive flip from Stakes. Benefit-focused language — what your visitor gains once they start counseling. This is a real, visible section (not collapsed) with its own heading and call-to-action.`
-      : `StoryBrand's fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`;
+      : `The fuller explanation. For visitors who want more detail before deciding — explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`;
 
     contentStorybrandPitchLabelFieldLabel.textContent = isValuePropStyle
       ? 'Value Proposition heading'
@@ -1721,7 +1721,7 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     if (isLinkedCounselorSession()) {
       const keyword = selectedContentPage.focus_keyword;
       contentCounselorKeywordTip.textContent = keyword
-        ? `Your focus keyword: "${keyword}" — try to work this in naturally, ideally once within your first paragraph or two. It's fine if it shows up once more later if it genuinely fits — more than that starts to feel forced. Write for the person reading this, not for a search engine.`
+        ? `The main search for this page: "${keyword}". Try to work this in naturally, ideally once within your first paragraph or two. It's fine if it shows up once more later if it genuinely fits — more than that starts to feel forced. Write for the person reading this, not for a search engine.`
         : '';
       // getPersonEntityTerms() returns one atomic entry per fact (e.g. one
       // per specialty, one per modality) so buildPersonSchema() can build
@@ -2073,11 +2073,11 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
   // a rejection so the client knows why.
   // ---------------------------------------------------------------------
   const FIELD_LABELS: Record<string, string> = {
-    h1: 'Page heading (H1)',
-    meta_description: 'Meta description',
-    focus_keyword: 'Focus keyword',
+    h1: 'Page headline',
+    meta_description: 'Google snippet (meta description)',
+    focus_keyword: 'Main search this page is for',
     hero_subhead: 'Hero subheading',
-    hero_headline: 'Headline (H1)',
+    hero_headline: 'Page headline',
     copy: 'Page copy',
     storybrand_problem: 'The Problem',
     storybrand_guide_empathy: 'We Understand',
@@ -2087,10 +2087,10 @@ import UnsplashSearchModal from '../../../components/UnsplashSearchModal.astro';
     storybrand_failure: "Why It's Worth Acting Now",
     value_add_items: 'Value Add strip',
     guide_authority_stats: 'Guide — Authority',
-    brandscript_one_liner: 'Explanatory Paragraph one-liner',
-    brandscript_teaser: 'Explanatory Paragraph teaser',
-    brandscript_full: 'Full BrandScript',
-    brandscript_video_url: 'Explanatory Paragraph video',
+    brandscript_one_liner: 'Full story heading',
+    brandscript_teaser: 'Full story teaser',
+    brandscript_full: 'Full story',
+    brandscript_video_url: 'Full story video',
     images: 'Hero image',
   };
 

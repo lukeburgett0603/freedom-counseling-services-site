@@ -5014,3 +5014,12 @@ they wrote stay, under their name; nothing links to their profile.
   the analytics keep every name so past inquiries still read right.
 
 **Freedom (2026-11-25):** Sophie Bowman archived (login off; email kept), migration 0092 applied. Her 7 service pages kept their other counselors; no service was hers alone. 14 text blocks and 13 pages rewritten (her mentions removed; "$50 to $165" and "six counselors" now `{rate_range}` / `{counselor_count}`; child-teen and grief descriptions now "From $100" / "$100 to $115"), `business.price_range` $100-$165. Range is now $100 to $165, five counselors. Her two articles stay up under her name. Commits `7ae0e1f`, `2ffe8c7`.
+
+## Shorter admin menu and plain words (synced from the template 2026-12-08, template `b4fd215`)
+
+Phase 5 steps 1 and 2: Links and listings (Links, Psychology Today) and
+Articles (Plan, Posts, Results, Free guides) are tabbed menu items, Suggestions
+is off the menu (the TMC login sees pending ones on Today), admin screens use
+plain words, and `scripts/check-admin-words.mjs` runs before every build. Full
+notes: the template's `CLAUDE.md`, "Phase 5, steps 1 and 2". No migration. All
+16 files matched the template's previous version before the copy.

@@ -1,0 +1,69 @@
+// Fails the build if marketing jargon comes back into the admin's on-screen
+// text (phase 5 plain-words pass, 2026-12-08; plan: Counselor Marking Co./
+// next-marketing-step/phase-5-usability-plan.md, step 2). Run: npm run check:words
+//
+// Reads the admin's source with comments removed and looks for the phrases
+// below. Code names (lead_magnet_id, focus_keyword, storybrandProblem) never
+// match: every pattern needs the words as a person would read them.
+// A trade term is fine in parentheses after the plain words, once:
+// "Google snippet (meta description)".
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const FILES = [
+  ...walk(join(ROOT, 'src/pages/admin')),
+  join(ROOT, 'src/layouts/AdminLayout.astro'),
+  join(ROOT, 'src/components/LockedField.astro'),
+  join(ROOT, 'src/components/SuggestEdit.astro'),
+  join(ROOT, 'src/lib/dataExport.ts'),
+];
+
+// [pattern, plain words to use instead]
+const BANNED = [
+  [/\bStoryBrand\b|\bBrandScript\b/, 'never name StoryBrand; say "story sections"'],
+  [/\b[Ll]ead magnets?\b/, '"free guide"'],
+  [/(?<!\()\b[Ff]ocus keyword\b/, '"main search this page is for"'],
+  [/(?<!\()\b[Mm]eta description\b/, '"Google snippet (meta description)"'],
+  [/SEO strategist/, '"Therapy Marketing Co."'],
+  [/\(H1\)/, '"page headline"'],
+  [/\bschema markup\b/i, '"the information this page gives Google"'],
+  [/\b(?:[Aa]dd|[Nn]ew|this|a) leads?\b/, '"inquiry"'],
+  [/\b[Ll]ead notification/, '"inquiry notification"'],
+  [/\bon-page SEO\b/, 'say what it does for Google'],
+  [/[Cc]ompetitor (?:opportunities|data|keyword)/, '"other practices nearby"'],
+];
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : /\.(astro|ts)$/.test(name) ? [p] : [];
+  });
+}
+
+function stripComments(src) {
+  return src
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[\s;{}(),])\/\/.*$/gm, '$1');
+}
+
+let problems = 0;
+for (const file of FILES) {
+  const lines = stripComments(readFileSync(file, 'utf8')).split('\n');
+  lines.forEach((line, i) => {
+    for (const [re, instead] of BANNED) {
+      const m = line.match(re);
+      if (m) {
+        problems++;
+        console.error(`${file.replace(ROOT, '')}:${i + 1}  "${m[0]}"  use ${instead}`);
+      }
+    }
+  });
+}
+if (problems) {
+  console.error(`\n${problems} jargon phrase(s) on admin screens. Use plain words (see the plan, step 2).`);
+  process.exit(1);
+}
+console.log(`Admin words check: ${FILES.length} files, no jargon found.`);

@@ -47,10 +47,10 @@ import { withBase } from '../../../lib/url';
       <p id="content-gap-empty" class="i-hint" hidden>Every tracked search has a page.</p>
     </section>
     <section class="t-card t-s7">
-      <h2>Competitor opportunities<span class="t-aside">From the latest weekly check</span></h2>
-      <p class="i-hint s-sub">Searches a nearby competitor ranks for and you don't yet. "Plan it" adds an article idea to your <a href={withBase('/admin/content-plan')}>Content plan</a>.</p>
+      <h2>Searches other practices show up for<span class="t-aside">From the latest weekly check</span></h2>
+      <p class="i-hint s-sub">Searches a nearby practice shows up for and you don't yet. "Plan it" adds an article idea to your <a href={withBase('/admin/content-plan')}>article plan</a>.</p>
       <ul id="gap-table-body" class="s-rows"></ul>
-      <p id="gap-empty" class="i-hint" hidden>No competitor data yet. It fills in after the first weekly check.</p>
+      <p id="gap-empty" class="i-hint" hidden>Nothing here yet. It fills in after the first weekly check.</p>
     </section>
   </div>
 
@@ -218,7 +218,7 @@ import { withBase } from '../../../lib/url';
   // Each list shows 50 at a time (Luke, 2026-11-22).
   const keywordsPager = createListPager(keywordsList, 'Tracked search pages', () => renderKeywords());
   const contentGapPager = createListPager(contentGapList, 'No-page search pages', () => renderContentGap());
-  const gapPager = createListPager(gapList, 'Competitor search pages', () => renderGapTable());
+  const gapPager = createListPager(gapList, 'Other practices\' searches pages', () => renderGapTable());
 
   function renderKeywords() {
     const history = historyByKeyword();

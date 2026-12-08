@@ -5,7 +5,7 @@ import RichTextEditor from '../../components/RichTextEditor.astro';
 import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
 ---
 
-<AdminLayout title="Lead magnets | Admin" current="lead-magnets">
+<AdminLayout title="Free guides | Admin" current="lead-magnets">
   <!--
     Admin redesign phase 3 (2026-10-08): guides as cards with downloads and
     how many follow-up emails are set, and a two-column editor with the
@@ -29,7 +29,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
   <div id="magnets-edit-view" class="hidden">
     <div class="i-detail-top">
       <button id="back-to-list-button" type="button" class="a-link">&larr; All guides</button>
-      <h2 id="edit-heading" class="lm-edit-h">New lead magnet</h2>
+      <h2 id="edit-heading" class="lm-edit-h">New guide</h2>
     </div>
     <form id="magnet-form" class="bp-form">
       <div class="bp-main">
@@ -226,7 +226,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
   async function loadMagnets() {
     const { data, error } = await supabase.from('lead_magnets').select('*').order('title');
     if (error) {
-      magnetsCount.textContent = 'Could not load lead magnets: ' + error.message;
+      magnetsCount.textContent = 'Could not load your guides: ' + error.message;
       return;
     }
     magnets = data as LeadMagnet[];
@@ -439,7 +439,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
       );
       if (stepsError) {
         saveButton.removeAttribute('disabled');
-        formStatus.textContent = 'Lead magnet saved, but the email sequence failed to save: ' + stepsError.message;
+        formStatus.textContent = 'Guide saved, but its follow-up emails failed to save: ' + stepsError.message;
         formStatus.className = 'i-hint r-err';
         return;
       }
@@ -469,7 +469,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
 
   deleteButton.addEventListener('click', async () => {
     if (!editingId) return;
-    if (!window.confirm('Delete this lead magnet? This cannot be undone.')) return;
+    if (!window.confirm('Delete this guide? This cannot be undone.')) return;
     const { error } = await supabase.from('lead_magnets').delete().eq('id', editingId);
     if (error) {
       window.alert('Could not delete: ' + error.message);

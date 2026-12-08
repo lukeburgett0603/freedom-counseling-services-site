@@ -58,9 +58,9 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
       <p id="plan-context-keyword-row" class="bp-plan-kw"></p>
       <p id="plan-context-question" class="hidden bp-plan-q"></p>
       <details class="r-rules">
-        <summary>How to work the keyword in naturally</summary>
+        <summary>How to use the search words naturally</summary>
         <ul>
-          <li>Work the keyword's core topic words into the post title — title tags are one of the strongest on-page SEO signals, and the first thing both search engines and AI answer engines match against. Skip the literal "near me"/long-tail wording in the headline itself; keep the substantive topic words instead.</li>
+          <li>Use the search's main topic words in the post title. The title is one of the first things Google and AI assistants match against. Leave "near me" style wording out of the title itself; keep the topic words.</li>
           <li>Use the exact phrase once in a heading, only if it fits naturally there.</li>
           <li>State the core fact plainly within the first ~100 words.</li>
           <li>Repeat it naturally 2-7 times total — never force it, and use natural variations the rest of the time instead of the exact phrase everywhere.</li>
@@ -603,7 +603,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
     if (!titleField.value.trim()) return 'Title is required.';
     if (!slugField.value.trim()) return 'Slug is required.';
     if (!categoryField.value) return 'Choose a category.';
-    if (!metaField.value.trim()) return 'Meta description is required.';
+    if (!metaField.value.trim()) return 'Search description is required.';
     if (!copyEditor.editor.textContent?.trim()) return 'Post content is required.';
     if (!authorField.value.trim()) return 'Author name is required.';
     if (uploadedImageUrl && !imageAltField.value.trim()) return 'Alt text is required for the hero image.';

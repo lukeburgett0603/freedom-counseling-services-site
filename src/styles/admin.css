@@ -542,6 +542,39 @@ html.cmc-admin :focus-visible {
   display: none;
 }
 
+/* Tabs under a page title (phase 5): one menu item, several screens. */
+.a-tabs {
+  display: flex;
+  gap: 4px;
+  margin: -8px 0 22px;
+  border-bottom: 1px solid var(--a-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.a-tabs.hidden {
+  display: none;
+}
+.a-tab {
+  flex: none;
+  padding: 8px 12px 10px;
+  font-size: 14px;
+  color: var(--a-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.a-tab:hover {
+  color: var(--a-fg);
+}
+.a-tab[aria-current='page'] {
+  color: var(--a-fg);
+  border-bottom-color: var(--a-fg);
+}
+.a-tab.hidden {
+  display: none;
+}
+
 /* ⌘K command bar */
 .a-scrim {
   position: fixed;
@@ -635,6 +668,17 @@ html.cmc-admin [hidden] {
  * From the approved prototype (admin-redesign/prototype.html). Phase 3
  * screens reuse these classes instead of the compat layer. */
 
+.t-notice {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--a-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.t-notice[hidden] {
+  display: none;
+}
 .t-hello small {
   color: var(--a-faint);
   font-size: 12.5px;
