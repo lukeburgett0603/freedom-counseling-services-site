@@ -738,6 +738,16 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           </div>
         </div>
       </div>
+
+      <!-- Earlier versions of this page's words (migration 0101): every
+           save is kept, with "Put these words back". Wired in
+           lib/pageWordHistory.ts. -->
+      <details id="words-history" class="t-card wh" hidden>
+        <summary class="wh-title">Earlier versions of this page's words</summary>
+        <p class="wh-help">Every time someone saves, the earlier words are kept here, with the date and who saved them. You can put any earlier version back.</p>
+        <p id="words-history-status" class="wh-status" role="status"></p>
+        <div id="words-history-list" class="wh-list"></div>
+      </details>
     </section>
 
     <section id="your-suggestions-section" class="hidden">
@@ -766,6 +776,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   import { withBase } from '../../../lib/url';
   import { designIdFor } from '../../../designs/site';
   import { initPageBlocksEditor, hasDesignedBlocks, type PageBlocksEditor } from '../../../lib/pageBlocksEditor';
+  import { initPageWordHistory } from '../../../lib/pageWordHistory';
 
   type ContentPage = {
     id: string;
@@ -1597,6 +1608,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   // known, in onAuthed: the agency and a 'full' owner save directly,
   // anyone else suggests.
   let blocksEditor: PageBlocksEditor | null = null;
+  let wordHistory: ReturnType<typeof initPageWordHistory> | null = null;
   const contentBlocksWrap = document.getElementById('content-blocks-wrap')!;
   function applyDesignedPageView(page: ContentPage) {
     const design = designIdFor(page as never);
@@ -1624,6 +1636,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
       return;
     }
     contentFields.classList.remove('hidden');
+    wordHistory?.show(selectedContentPage as never);
 
     // CounselorProfile.astro never reads page.h1 — its real <h1> comes
     // from hero_headline ?? title instead (see that field below). A
@@ -2014,6 +2027,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     }
 
     const { error } = await supabase.from('pages').update(payload).eq('id', selectedContentPage.id);
+    if (!error) document.dispatchEvent(new Event('page-words-saved'));
     if (error) {
       contentSaveStatus.textContent = 'Could not save: ' + error.message;
       contentSaveStatus.className = 'text-sm text-red-600';
@@ -2042,6 +2056,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
       date_modified: contentBylineDate.value || null,
     };
     const { error } = await supabase.from('pages').update(payload).eq('id', selectedContentPage.id);
+    if (!error) document.dispatchEvent(new Event('page-words-saved'));
     if (error) {
       contentBylineStatus.textContent = 'Could not save: ' + error.message;
       contentBylineStatus.className = 'text-sm text-red-600';
@@ -2102,6 +2117,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     }
 
     const { error } = await supabase.from('pages').update(payload).eq('id', selectedContentPage.id);
+    if (!error) document.dispatchEvent(new Event('page-words-saved'));
     if (error) {
       contentDetailsSaveStatus.textContent = 'Could not save: ' + error.message;
       contentDetailsSaveStatus.className = 'text-sm text-red-600';
@@ -2218,6 +2234,21 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
         (adminUser.role === 'staff' && !!adminUser.linked_counselor_page_id),
     });
 
+    // Earlier versions with "Put these words back": whoever saves directly
+    // can restore (restore_page_words() checks the same rules again).
+    wordHistory = initPageWordHistory({
+      canRestore:
+        adminUser.role === 'agency' ||
+        (adminUser.role === 'owner' && business?.content_permission_level === 'full') ||
+        (adminUser.role === 'staff' && !!adminUser.linked_counselor_page_id),
+      isDirty: () => !!blocksEditor?.isDirty(),
+      onRestored: async (pageId) => {
+        const { data } = await supabase.from('pages').select('*').eq('id', pageId).maybeSingle();
+        if (data) pages = pages.map((p) => (p.id === pageId ? (data as ContentPage) : p));
+        loadContentForm();
+      },
+    });
+
     // A linked-counselor staff session only ever sees their own page —
     // no picker, and the page itself is fetched scoped to just that one
     // row rather than the full site-wide list owner/agency get. This is
@@ -2282,5 +2313,17 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   .pt-inline { display: grid; gap: 4px; }
   .pt-inline-title { font-size: 1rem; font-weight: 700; color: var(--a-fg); }
   .pt-inline-help { font-size: 0.85rem; color: var(--a-muted); }
+  /* Earlier versions (lib/pageWordHistory.ts) */
+  .wh { margin-top: 16px; display: grid; gap: 8px; }
+  .wh-title { cursor: pointer; font-size: 1rem; font-weight: 700; color: var(--a-fg); }
+  .wh-help, .wh-status { font-size: 0.85rem; color: var(--a-muted); }
+  .wh-list { display: grid; gap: 0; }
+  .wh-list :global(.wh-item) { border-top: 1px solid var(--a-line); padding: 12px 0; display: grid; gap: 4px; }
+  .wh-list :global(.wh-top) { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .wh-list :global(.wh-sec) { font-weight: 600; color: var(--a-fg); font-size: 0.9rem; }
+  .wh-list :global(.wh-now) { font-size: 0.8rem; color: var(--a-muted); }
+  .wh-list :global(.wh-meta), .wh-list :global(.wh-empty) { font-size: 0.8rem; color: var(--a-muted); }
+  .wh-list :global(.wh-words summary) { cursor: pointer; font-size: 0.85rem; color: var(--a-fg); }
+  .wh-list :global(.wh-words pre) { white-space: pre-wrap; font: inherit; font-size: 0.85rem; margin-top: 6px; color: var(--a-fg); }
   .pt-inline :global(.pt-sec) { border: 0; border-top: 1px solid var(--a-line); border-radius: 0; background: none; box-shadow: none; padding: 18px 0 0; }
 </style>

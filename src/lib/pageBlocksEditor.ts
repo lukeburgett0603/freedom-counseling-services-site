@@ -162,6 +162,7 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
       if (error) { saveButton.disabled = false; status.textContent = `Could not save: ${error.message}`; return; }
     }
     changed.forEach(({ d, v }) => stored.set(d.key, v));
+    document.dispatchEvent(new Event('page-words-saved'));
     status.textContent = 'Saved. Publishing your site...';
     const result = await triggerRebuild();
     saveButton.disabled = false;

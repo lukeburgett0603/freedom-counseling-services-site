@@ -23,6 +23,7 @@ export const EXPORT_TABLES: { table: string; label: string }[] = [
   { table: 'business', label: 'Business info and settings' },
   { table: 'pages', label: 'Website pages and articles' },
   { table: 'content_blocks', label: 'Words on designed pages' },
+  { table: 'page_word_versions', label: 'Earlier versions of page words' },
   { table: 'lead_magnets', label: 'Free guides' },
   { table: 'lead_magnet_sequence_steps', label: 'Guide follow-up emails' },
   { table: 'content_plan_items', label: 'Content plan' },
