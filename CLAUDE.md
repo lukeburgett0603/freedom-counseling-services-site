@@ -5040,3 +5040,10 @@ Freedom's own `src/designs/home.blocks.ts` hint was reworded the same way
 as the template's ("the Page headline, at the top of this screen").
 `_shared/marketingSteps.ts` changed (link text "Open Your website"):
 redeploy the functions that import it so the weekly email matches.
+
+## Practices change their own words (synced 2026-12-08, migration 0099)
+
+Same as the template's section of that name. Freedom moves from
+`restricted` to `full`: the owner logins save words and photos directly,
+and each counselor saves the words on their own profile page. Page
+headline, Google snippet and main search stay with Therapy Marketing Co.

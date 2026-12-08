@@ -1432,10 +1432,11 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     } else if (isLinkedCounselorSession()) {
       contentTierNote.textContent =
         selectedContentPage && hasDesignedBlocks(selectedContentPage as never)
-          ? 'Change any words on your page below and choose "Suggest these changes". Therapy Marketing Co. reviews them and publishes them for you.'
+          ? 'Change any words on your page below and choose "Save and publish". Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co.; suggest a change if one needs updating.'
           : 'You can edit your bio’s tagline and story sections below. Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co.; suggest a change if one needs updating.';
     } else if (isFullTier()) {
-      contentTierNote.textContent = 'Your plan lets you change the words and photos on your pages.';
+      contentTierNote.textContent =
+        'Change the words and photos on your pages whenever you like. Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co., and we\u2019ll suggest wording changes if a page needs help showing up on Google.';
     } else {
       contentTierNote.textContent =
         "Your page headline, Google snippet, and main search are looked after by Therapy Marketing Co. On your current plan, the top of the page, the page's words, and images are too. Suggest a change and we'll take care of it.";
@@ -2207,8 +2208,14 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     ]);
     currentUserId = userData.user?.id ?? null;
     business = businessData as Business;
+    // Who saves the words directly (0099, Luke 2026-12-08): the agency, the
+    // owner on 'full' (every practice by default), and a counselor on their
+    // own page (the only page they can open here). Anyone else suggests.
     blocksEditor = initPageBlocksEditor({
-      canEdit: adminUser.role === 'agency' || (adminUser.role === 'owner' && business?.content_permission_level === 'full'),
+      canEdit:
+        adminUser.role === 'agency' ||
+        (adminUser.role === 'owner' && business?.content_permission_level === 'full') ||
+        (adminUser.role === 'staff' && !!adminUser.linked_counselor_page_id),
     });
 
     // A linked-counselor staff session only ever sees their own page —
