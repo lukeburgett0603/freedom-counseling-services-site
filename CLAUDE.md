@@ -5047,3 +5047,9 @@ Same as the template's section of that name. Freedom moves from
 `restricted` to `full`: the owner logins save words and photos directly,
 and each counselor saves the words on their own profile page. Page
 headline, Google snippet and main search stay with Therapy Marketing Co.
+**Applied to Freedom's database 2026-12-08** (Manual mode), after a
+rolled-back test of 7 cases passed: counselor saves own page (yes), another
+counselor's page (blocked), own headline (blocked); owner saves homepage
+words and older word fields (yes), Google snippet (blocked); TMC Assistant
+saves words (blocked). Checked afterward: tier `full`, `can_edit_page_blocks`
+exists, the three write rules use it.
