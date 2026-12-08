@@ -5061,3 +5061,21 @@ applied** to Freedom's database (apply in Manual mode with Luke's OK;
 read-only check 2026-12-08: 50 pages, 479 text blocks, about 270 kB).
 Freedom is on Self-Guided, so its wording fixes reach the practice as
 proposed marketing steps that TMC approves first.
+
+## Page words version history (synced 2026-12-08, migration 0101; not applied yet)
+
+Practices save their own words (0099), so every saved version of each
+section is kept in `page_word_versions` (by trigger on `content_blocks` and
+on the older word fields of `pages`: hero_subhead, storybrand_*, copy,
+plan_steps, faqs, concerns; never the headline, snippet or main search).
+Each row is the section's value after a save (null = cleared), with the
+role that saved it (never a name). The words at migration time are copied
+in once (`is_starting_copy`), and the newest 30 versions per section are
+kept. Read access: agency, owner, and a counselor for their own page. No
+insert/update/delete policies: only the triggers write. Your website shows
+"Earlier versions of this page's words" (`src/lib/pageWordHistory.ts`)
+with "Put these words back", which calls `restore_page_words(id)`: it runs
+as the caller (security invoker), so the same edit rules as a normal save
+apply, and the restore itself becomes a new version. The table is in the
+Your data export, so apply the migration before deploying this code.
+
