@@ -5054,7 +5054,7 @@ words and older word fields (yes), Google snippet (blocked); TMC Assistant
 saves words (blocked). Checked afterward: tier `full`, `can_edit_page_blocks`
 exists, the three write rules use it.
 
-## Growth agents read page words (synced 2026-12-08, migration 0100)
+## Growth agents read page words (synced 2026-12-08, migration 0100; applied 2026-12-08)
 
 Same as the template's section of that name. Copied here, **not yet
 applied** to Freedom's database (apply in Manual mode with Luke's OK;
@@ -5062,7 +5062,7 @@ read-only check 2026-12-08: 50 pages, 479 text blocks, about 270 kB).
 Freedom is on Self-Guided, so its wording fixes reach the practice as
 proposed marketing steps that TMC approves first.
 
-## Page words version history (synced 2026-12-08, migration 0101; not applied yet)
+## Page words version history (synced 2026-12-08, migration 0101; applied and LIVE 2026-12-08, 518 starting versions)
 
 Practices save their own words (0099), so every saved version of each
 section is kept in `page_word_versions` (by trigger on `content_blocks` and
