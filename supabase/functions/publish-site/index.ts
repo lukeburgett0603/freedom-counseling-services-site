@@ -52,6 +52,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { buildLeadAutoReply } from '../_shared/leadAutoReply.ts';
+import { checkConnectedSite } from '../_shared/connectedSite.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -144,7 +145,7 @@ Deno.serve(async (req: Request) => {
     return publish();
   }
 
-  if (!['invite', 'resend', 'preview-auto-reply', 'test-auto-reply'].includes(action)) {
+  if (!['invite', 'resend', 'preview-auto-reply', 'test-auto-reply', 'check-connected-site'].includes(action)) {
     return jsonResponse({ error: `Unknown action "${action}"` }, 400);
   }
 
@@ -162,6 +163,38 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
   if (!callerRow || (callerRow.role !== 'owner' && callerRow.role !== 'agency') || callerRow.status !== 'active') {
     return jsonResponse({ error: 'Only an active owner or agency admin can do this' }, 403);
+  }
+
+  // "Check it" for a connected site (0102): reads the practice's own
+  // website and saves what it finds on business.connected_site_check, which
+  // the setup steps on Today read. The site address comes from the business
+  // row (set by TMC only), never from the request, so this can't be pointed
+  // at other sites. portalHost is the dashboard's own address (where the
+  // embed script is served), sent by the admin page.
+  if (action === 'check-connected-site') {
+    const { data: biz } = await adminClient
+      .from('business')
+      .select('id, display_name, site_mode, connected_site_url, cloudflare_beacon_token, connected_site_check')
+      .maybeSingle();
+    if (!biz || biz.site_mode !== 'connected' || !biz.connected_site_url) {
+      return jsonResponse({ error: 'This practice has no connected website to check' }, 400);
+    }
+    const portalHost = typeof body.portalHost === 'string' && /^[a-z0-9.-]+(:\d+)?$/i.test(body.portalHost) ? body.portalHost : '';
+    if (!portalHost) return jsonResponse({ error: 'Missing the dashboard address' }, 400);
+    // Only an agency login can confirm an embed by hand (the check can't see
+    // inside some builders' embed boxes); everyone else keeps what was saved.
+    const previous = (biz.connected_site_check ?? {}) as { form_confirmed_by_hand?: boolean };
+    const confirm = callerRow.role === 'agency' && typeof body.confirmFormByHand === 'boolean' ? body.confirmFormByHand : Boolean(previous.form_confirmed_by_hand);
+    const result = await checkConnectedSite({
+      siteUrl: biz.connected_site_url,
+      portalHost,
+      practiceName: biz.display_name,
+      beaconToken: biz.cloudflare_beacon_token,
+      formConfirmedByHand: confirm,
+    });
+    const { error: saveError } = await adminClient.from('business').update({ connected_site_check: result }).eq('id', biz.id);
+    if (saveError) return jsonResponse({ error: saveError.message }, 500);
+    return jsonResponse({ ok: true, check: result });
   }
 
   // Lead auto-reply preview / test send (0070_lead_auto_reply.sql). Both
