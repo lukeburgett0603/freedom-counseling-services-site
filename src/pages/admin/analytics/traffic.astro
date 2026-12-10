@@ -181,7 +181,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 
       const topEl = document.getElementById('traffic-top-pages')!;
       if (stats.topPages.length === 0) {
-        topEl.innerHTML = '<p class="i-hint">No page views yet.</p>';
+        topEl.innerHTML = '<p class="i-hint">No page views yet. Your busiest pages show here once people start visiting your website.</p>';
       } else {
         const maxPv = stats.topPages[0].pageviews;
         topEl.innerHTML = `<div class="t-bars w-bars">${stats.topPages

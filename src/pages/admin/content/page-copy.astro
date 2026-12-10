@@ -170,7 +170,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
             <div id="content-value-add-wrap" data-field="value_add_items" class="hidden space-y-2">
               <label class="mb-1 block text-sm font-semibold text-slate-700">Value Add strip</label>
               <p class="mb-2 text-xs text-slate-500">
-                2–4 short icon+label items shown right under the Hero (e.g. "Faith-Integrated Care," "Licensed
+                2–4 short icon+label items shown right under the top of the page (e.g. "Faith-Integrated Care," "Licensed
                 Experts"). Pick an icon and a short label for each.
               </p>
               <div id="content-value-add-list" class="editable-view space-y-2"></div>
@@ -409,7 +409,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           </div>
 
           <div id="content-images-wrap" data-field="images">
-            <label class="mb-1 block text-sm font-semibold text-slate-700">Hero image</label>
+            <label class="mb-1 block text-sm font-semibold text-slate-700">Top photo</label>
             <div class="editable-view space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <button
@@ -441,7 +441,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
             <p class="tier-note mt-1 text-xs text-slate-500">
               Therapy Marketing Co. looks after this on your plan. Suggest a change below.
             </p>
-            <SuggestEdit fieldLabel="Hero image" />
+            <SuggestEdit fieldLabel="Top photo" />
 
             <!--
               Hero layout + focal point — never shown for a 'Counselor
@@ -455,7 +455,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
             <div id="content-hero-style-wrap" class="mt-4 space-y-3 border-t border-slate-100 pt-4">
               <div class="editable-view space-y-3">
                 <div>
-                  <label class="mb-1 block text-sm font-semibold text-slate-700">Image focal point</label>
+                  <label class="mb-1 block text-sm font-semibold text-slate-700">Which part of the photo to keep in view</label>
                   <select id="content-hero-focal-y" class="w-full rounded-md border border-slate-300 px-4 py-2 text-sm">
                     <option value="top">Keep the top of the photo visible</option>
                     <option value="center">Center (default)</option>
@@ -463,14 +463,14 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
                   </select>
                   <p class="mt-1 text-xs text-slate-500">
                     If the subject in your photo is getting cropped out, use this to tell it which part of the
-                    photo matters most — e.g. choose "bottom" if the subject sits low in the frame with empty
+                    photo matters most. For example, choose "bottom" if the subject sits low in the frame with empty
                     space above it.
                   </p>
                 </div>
                 <div>
-                  <label class="mb-1 block text-sm font-semibold text-slate-700">Hero layout</label>
+                  <label class="mb-1 block text-sm font-semibold text-slate-700">Top of the page layout</label>
                   <select id="content-hero-style" class="w-full rounded-md border border-slate-300 px-4 py-2 text-sm">
-                    <option value="default">Default — image beside text</option>
+                    <option value="default">Default: image beside text</option>
                     <option value="overlay">Full-width image with color overlay</option>
                   </select>
                 </div>
@@ -492,7 +492,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
                   </div>
                   <div>
                     <label class="mb-1 block text-xs font-semibold text-slate-700">
-                      Overlay opacity — <span id="content-hero-overlay-opacity-readout">50</span>%
+                      How dark the photo shading is: <span id="content-hero-overlay-opacity-readout">50</span>%
                     </label>
                     <input
                       id="content-hero-overlay-opacity"
@@ -536,15 +536,15 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           <div id="content-page-details-section" class="hidden space-y-6 border-t border-slate-200 pt-6">
             <h3 class="text-sm font-semibold text-slate-700">Additional page elements</h3>
             <p class="text-xs text-slate-500">
-              These are separate from the plan tiers above — always editable, on every plan.
+              You can change these on every plan.
             </p>
 
             <div id="content-plan-steps-wrap" class="hidden space-y-2">
               <label class="mb-1 block text-sm font-semibold text-slate-700">Plan steps</label>
               <p class="mb-2 text-xs text-slate-500">
                 The 3–4 simple steps a visitor takes to work with you (e.g. "Book a free call," "Meet your
-                counselor," "Start your first session"). Rendered as a numbered list on the page — leave this empty
-                and it just won't show.
+                counselor," "Start your first session"). Shown as a numbered list on the page. Leave it empty
+                and it won't show.
               </p>
               <div id="content-plan-steps-list" class="space-y-2"></div>
               <button
@@ -560,8 +560,8 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
               <label class="mb-1 block text-sm font-semibold text-slate-700">FAQs</label>
               <p class="mb-2 text-xs text-slate-500">
                 Real questions a visitor would actually ask about this page's topic, with honest answers. Never add a
-                question just to have one — this also feeds this page's FAQ markup for Google, so it needs to match
-                what's genuinely on the page.
+                question just to have one. Google reads these too, so they need to match
+                what's really on the page.
               </p>
               <div id="content-faqs-list" class="space-y-2"></div>
               <button
@@ -577,7 +577,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
               <label class="mb-1 block text-sm font-semibold text-slate-700">Benefits list</label>
               <p class="mb-2 text-xs text-slate-500">
                 A short, unordered set of benefits or things you help with (e.g. "Flexible scheduling," "Telehealth
-                available"). Rendered as a simple grid — not a numbered sequence like Plan steps, since these aren't
+                available"). Shown as a simple grid, not numbered like Plan steps, since they aren't
                 meant to be followed in order.
               </p>
               <div id="content-concerns-list" class="space-y-2"></div>
@@ -592,7 +592,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
 
             <div id="content-cta-wrap" class="hidden space-y-3">
               <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Call-to-action heading</label>
+                <label class="mb-1 block text-sm font-semibold text-slate-700">Closing heading</label>
                 <input
                   id="content-cta-heading"
                   type="text"
@@ -610,7 +610,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
                 0055_lock_cta_subheading_for_counselors.sql.
               -->
               <div data-field="cta_subheading">
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Call-to-action subheading (optional)</label>
+                <label class="mb-1 block text-sm font-semibold text-slate-700">Closing line (optional)</label>
                 <textarea
                   id="content-cta-subheading"
                   rows="2"
@@ -619,14 +619,14 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
                 ></textarea>
                 <p class="locked-view rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-locked-value></p>
                 <p class="mt-1 text-xs text-slate-500">
-                  Shown between the heading and the button — a good place to briefly reiterate why it's worth
+                  Shown between the heading and the button. A good place to say briefly why it's worth
                   reaching out now.
                 </p>
-                <p class="tier-note mt-1 text-xs text-slate-500">Managed by your agency — suggest a change below.</p>
-                <SuggestEdit fieldLabel="Call-to-action subheading" />
+                <p class="tier-note mt-1 text-xs text-slate-500">Therapy Marketing Co. looks after this on your plan. Suggest a change below.</p>
+                <SuggestEdit fieldLabel="Closing line" />
               </div>
               <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Call-to-action button text</label>
+                <label class="mb-1 block text-sm font-semibold text-slate-700">Closing button text</label>
                 <input
                   id="content-cta-button-text"
                   type="text"
@@ -1429,7 +1429,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           status.className = 'suggest-status text-xs text-red-600';
           return;
         }
-        status.textContent = "Sent — your strategist will follow up.";
+        status.textContent = "Sent. Therapy Marketing Co. will follow up.";
         status.className = 'suggest-status text-xs text-emerald-700';
         textarea.value = '';
         form.classList.add('hidden');
@@ -1439,7 +1439,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
 
   function renderTierUI() {
     if (currentAdminUser?.role === 'agency') {
-      contentTierNote.textContent = 'You have full editing access to every field as the agency admin.';
+      contentTierNote.textContent = 'As Therapy Marketing Co., you can change every field.';
     } else if (isLinkedCounselorSession()) {
       contentTierNote.textContent =
         selectedContentPage && hasDesignedBlocks(selectedContentPage as never)
@@ -1478,22 +1478,22 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   // below.
   function applyStorybrandLabelsFor(pageType: string) {
     const isValuePropStyle = pageType === 'Homepage' || pageType === 'Counselor Profile';
-    contentStorybrandProblemFieldLabel.textContent = isValuePropStyle ? 'Stakes' : 'The Problem';
+    contentStorybrandProblemFieldLabel.textContent = isValuePropStyle ? 'What it costs to wait' : 'The Problem';
     contentStorybrandProblemHelp.textContent = isValuePropStyle
-      ? `The "Stakes" section. What does it cost your visitor to keep living with this problem? Use honest, loss-aversion language — they were made to flourish, not to keep struggling with this. Positioned right after the Hero so it isn't buried.`
+      ? `What does it cost your visitor to keep living with this problem? Be honest about what staying stuck costs them. It sits right after the top of the page so it isn't buried.`
       : `The "Problem" section. Describe the problem your visitor is facing when they land on this page. Go beyond the surface issue to how it makes them feel and why it feels unfair. The goal: a visitor reads this and thinks, "they understand exactly what I'm going through."`;
 
-    contentStorybrandPitchFieldLabel.textContent = isValuePropStyle ? 'Value Proposition' : 'The Full Picture';
+    contentStorybrandPitchFieldLabel.textContent = isValuePropStyle ? 'What they gain' : 'The Full Picture';
     contentStorybrandPitchHelp.textContent = isValuePropStyle
-      ? `The positive flip from Stakes. Benefit-focused language — what your visitor gains once they start counseling. This is a real, visible section (not collapsed) with its own heading and call-to-action.`
+      ? `The other side of what it costs to wait. What your visitor gains once they start counseling. It shows as its own section, with a heading and a button.`
       : `The fuller explanation. For visitors who want more detail before deciding. Explain your approach and why it's the right next step. Write like you're personally reassuring someone who still has questions.`;
 
     contentStorybrandPitchLabelFieldLabel.textContent = isValuePropStyle
-      ? 'Value Proposition heading'
+      ? '"What they gain" heading'
       : '"The Full Picture" link text';
     contentStorybrandPitchLabel.placeholder = isValuePropStyle ? 'What You Can Expect' : 'Learn more about our approach';
     contentStorybrandPitchLabelHelp.textContent = isValuePropStyle
-      ? 'Shown as the visible heading above the Value Proposition section.'
+      ? 'Shown as the heading above the "What they gain" section.'
       : 'Shown as a heading visitors click to expand "The Full Picture" above. Leave blank to use the default, "Learn more about our approach."';
   }
 
@@ -1659,7 +1659,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     contentHeroHeadlineWrap.classList.toggle('hidden', !HERO_HEADLINE_PAGE_TYPES.includes(selectedContentPage.page_type));
     contentHeroHeadline.value = selectedContentPage.hero_headline ?? '';
     document.querySelector('[data-field="hero_headline"] [data-locked-value]')!.textContent =
-      selectedContentPage.hero_headline ?? '(not set — showing your name instead)';
+      selectedContentPage.hero_headline ?? '(not set, so your name shows instead)';
 
     copyEditor.setMarkdown(selectedContentPage.copy);
     document.querySelector('[data-field="copy"] [data-locked-value-html]')!.innerHTML = renderCopy(selectedContentPage.copy);
@@ -1784,7 +1784,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     if (isLinkedCounselorSession()) {
       const keyword = selectedContentPage.focus_keyword;
       contentCounselorKeywordTip.textContent = keyword
-        ? `The main search for this page: "${keyword}". Try to work this in naturally, ideally once within your first paragraph or two. It's fine if it shows up once more later if it genuinely fits — more than that starts to feel forced. Write for the person reading this, not for a search engine.`
+        ? `The main search for this page: "${keyword}". Try to work this in naturally, ideally once within your first paragraph or two. It's fine if it shows up once more later if it really fits. More than that starts to feel forced. Write for the person reading this, not for a search engine.`
         : '';
       // getPersonEntityTerms() returns one atomic entry per fact (e.g. one
       // per specialty, one per modality) so buildPersonSchema() can build
@@ -1801,7 +1801,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
         .map(([label, values]) => `${label.toLowerCase()}: ${values.join(', ')}`)
         .join('; ');
       contentCounselorEntityTip.textContent = groupedText
-        ? `Already on file: ${groupedText} — feel free to reference this naturally in your bio.`
+        ? `Already on file: ${groupedText}. Feel free to mention these naturally in your bio.`
         : '';
       updateKeywordCount();
     }
@@ -1811,7 +1811,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     uploadedImageCreditName = currentImage?.creditName ?? null;
     uploadedImageCreditUrl = currentImage?.creditUrl ?? null;
     contentImageAlt.value = currentImage?.alt ?? '';
-    contentImageStatus.textContent = uploadedImageUrl ? 'Current image on file — choose a new one to replace it.' : '';
+    contentImageStatus.textContent = uploadedImageUrl ? 'Current image on file. Choose a new one to replace it.' : '';
     if (uploadedImageUrl) {
       contentImagePreview.src = uploadedImageUrl;
       contentImagePreview.classList.remove('hidden');
@@ -2144,7 +2144,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     focus_keyword: 'Main search this page is for',
     hero_subhead: 'Line under the headline',
     hero_headline: 'Page headline',
-    copy: 'Page copy',
+    copy: 'Words on the page',
     storybrand_problem: 'The Problem',
     storybrand_guide_empathy: 'We Understand',
     storybrand_pitch: 'The Full Picture',
@@ -2157,7 +2157,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     brandscript_teaser: 'Full story teaser',
     brandscript_full: 'Full story',
     brandscript_video_url: 'Full story video',
-    images: 'Hero image',
+    images: 'Top photo',
   };
 
   type ContentSuggestion = {

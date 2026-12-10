@@ -27,7 +27,7 @@ export interface HistoryPage {
 
 const FIELD_LABELS: Record<string, string> = {
   hero_subhead: 'Line under the headline',
-  copy: 'Page copy',
+  copy: 'Words on the page',
   storybrand_problem: 'The Problem',
   storybrand_guide_empathy: 'We Understand',
   storybrand_pitch: 'The Full Picture',

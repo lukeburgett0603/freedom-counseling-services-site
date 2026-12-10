@@ -297,7 +297,7 @@ import { ETHICS_CHECKLIST, EVENT_CARD_COPY, EVENT_RULES, REVIEW_REPLY, NEGATIVE_
     // link after a rebuild. Same best-effort rebuild as other business-info saves.
     const result = await triggerRebuild();
     if (result.ok) setStatus(status, 'Saved. Your website will update shortly.', 'ok');
-    else setStatus(status, 'Saved, but the site update trigger failed. It will go live on the next rebuild.', 'warn');
+    else setStatus(status, 'Saved, but your site did not start updating. It will go live the next time your site updates.', 'warn');
   });
 
   // Only the admin uses this link (the event QR kit), so no rebuild.

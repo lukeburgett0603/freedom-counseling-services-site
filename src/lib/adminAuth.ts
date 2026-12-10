@@ -61,6 +61,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
     'lead-magnets',
     'team',
     'your-data',
+    'emails',
     'counselor-settings',
   ],
   staff: ['today', 'blog', 'content-plan'],
@@ -91,6 +92,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
     'suggestions',
     'team',
     'your-data',
+    'emails',
     'counselor-settings',
   ],
 };

@@ -176,13 +176,13 @@ export const STEP_LIBRARY: LibraryStep[] = [
     weTitle: 'Setting up your automatic reply to new inquiries',
     why: 'People often reach out to more than one counselor. An instant, warm reply tells them a real person will be in touch soon.',
     howTo: [
-      'Open Business info and find "Automatic reply".',
+      'Open Emails and find "Automatic reply".',
       'Turn it on and read the message. Keep it short: thank them, say when you will reply, and give the 988 line for a crisis.',
       'Never promise a time you can\'t keep. "Within one business day" is a good default.',
       'Save. Every new inquiry gets it right away.',
     ],
-    link: { href: '/admin/content/business-info', text: 'Open Business info' },
-    clearHint: 'Turn on the automatic reply in Business info.',
+    link: { href: '/admin/emails', text: 'Open Emails' },
+    clearHint: 'Turn on the automatic reply in Emails.',
     open: (f) => (f.autoReplyOn ? null : {}),
   },
   {

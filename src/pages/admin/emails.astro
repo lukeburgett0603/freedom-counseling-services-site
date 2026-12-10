@@ -1,0 +1,238 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+
+<!--
+  Emails (phase 5 step 4, 2026-12-09): every email setting a practice
+  controls, on one screen. Before, they were split across Business info
+  (inquiry notifications, automatic reply) and Referral partners (the
+  Monday email). Same columns, same save logic; only the screen moved:
+  - lead_notification_email: who is told about a new inquiry (submit-lead)
+  - lead_auto_reply_enabled / _message: the reply the person gets (0070,
+    _shared/leadAutoReply.ts, preview and test via publish-site)
+  - partner_digest_enabled / _email, digest_include_step: the Monday email
+    (0086, 0098, send-partner-digest)
+  None of these change the public website, so nothing here rebuilds it.
+  Referral partners links here; old #weekly-email links land on the card.
+-->
+<AdminLayout title="Emails | Admin" current="emails">
+  <p class="i-intro">The emails your practice sends and gets. None of them change your website.</p>
+  <div class="bi-wrap">
+    <section class="t-card bi-sec" id="inquiry-notice">
+      <h2 class="bi-h">When someone sends an inquiry</h2>
+      <p class="bi-sub">Who gets an email the moment someone fills in your contact form. Replying to it goes straight back to that person.</p>
+      <div class="space-y-4">
+        <div>
+          <label for="notify-email" class="mb-1 block text-sm font-semibold text-slate-700">Send it to</label>
+          <input id="notify-email" type="text" placeholder="you@example.com, teammate@example.com" class="w-full rounded-md border border-slate-300 px-4 py-2" />
+          <p class="mt-1 text-xs text-slate-500">Separate more than one address with commas. Leave it blank to turn these emails off.</p>
+        </div>
+        <button id="notify-save" type="button" class="a-btn a-btn-primary">Save</button>
+        <p id="notify-status" class="text-sm" role="status"></p>
+      </div>
+    </section>
+
+    <section class="t-card bi-sec" id="auto-reply">
+      <h2 class="bi-h">Automatic reply</h2>
+      <p class="bi-sub">
+        The person who reached out gets a short email right away, so they know their message landed while they wait
+        for you to follow up.
+      </p>
+      <div class="space-y-4">
+        <label class="flex items-center gap-2 rounded-md border border-slate-200 px-4 py-2.5">
+          <input id="auto-reply-enabled" type="checkbox" />
+          <span class="text-sm font-medium">Send an automatic reply to every new inquiry</span>
+        </label>
+        <div>
+          <label for="auto-reply-message" class="mb-1 block text-sm font-semibold text-slate-700">Your personal message (optional)</label>
+          <textarea
+            id="auto-reply-message"
+            rows="4"
+            maxlength="800"
+            placeholder="e.g. Reaching out takes courage, and we're glad you did."
+            class="w-full rounded-md border border-slate-300 px-4 py-2"></textarea>
+          <p class="mt-1 text-xs text-slate-500">
+            Appears after the opening line. Keep it general: this email never repeats what the person wrote to you,
+            to protect their privacy.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="auto-reply-save" type="button" class="a-btn a-btn-primary">Save</button>
+          <button id="auto-reply-preview" type="button" class="a-btn">Preview</button>
+          <button id="auto-reply-test" type="button" class="a-btn">Send me a test</button>
+        </div>
+        <p id="auto-reply-status" class="text-sm" role="status"></p>
+        <div id="auto-reply-preview-wrap" class="hidden rounded-md border border-slate-200 bg-white">
+          <p id="auto-reply-preview-subject" class="border-b border-slate-200 px-4 py-2 text-sm"></p>
+          <iframe id="auto-reply-preview-frame" title="Automatic reply preview" class="h-[28rem] w-full" sandbox="allow-same-origin"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="t-card bi-sec bi-wide" id="weekly-email">
+      <h2 class="bi-h">Monday email</h2>
+      <p class="bi-sub">A short note every Monday morning with your marketing step for the week and your referral partner news.</p>
+      <div class="space-y-4">
+        <label class="flex items-center gap-2 rounded-md border border-slate-200 px-4 py-2.5">
+          <input id="digest-enabled" type="checkbox" />
+          <span class="text-sm font-medium">Email me every Monday</span>
+        </label>
+        <label class="flex items-center gap-2 rounded-md border border-slate-200 px-4 py-2.5">
+          <input id="digest-step" type="checkbox" />
+          <span class="text-sm font-medium">Start it with my marketing step for the week (the same one Today shows)</span>
+        </label>
+        <p class="mt-1 text-xs text-slate-500">It also lists referral partners to get in touch with, follow-ups that are due, and new referrals.</p>
+        <div class="r-digest-to">
+          <label for="digest-email" class="mb-1 block text-sm font-semibold text-slate-700">Send it to</label>
+          <input id="digest-email" type="text" placeholder="Leave blank to use the inquiry address above" class="w-full rounded-md border border-slate-300 px-4 py-2" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="digest-save" type="button" class="a-btn a-btn-primary">Save</button>
+          <button id="digest-test" type="button" class="a-btn">Send me a test</button>
+        </div>
+        <p id="digest-status" class="text-sm" role="status"></p>
+        <p class="mt-1 text-xs text-slate-500">Nothing is sent on a week with nothing to report. Client names are never included.</p>
+      </div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { supabase, initAdminAuth } from '../../lib/adminAuth';
+  import { callPublishFunction } from '../../lib/publishFunction';
+
+  type Business = {
+    id: string;
+    lead_notification_email: string | null;
+    lead_auto_reply_enabled: boolean;
+    lead_auto_reply_message: string | null;
+    partner_digest_enabled: boolean | null;
+    partner_digest_email: string | null;
+    digest_include_step: boolean | null;
+  };
+
+  let business: Business | null = null;
+  const $ = (id: string) => document.getElementById(id)!;
+
+  function setStatus(id: string, text: string, tone: 'info' | 'ok' | 'warn' | 'error' = 'info') {
+    const el = $(id);
+    el.textContent = text;
+    el.className = 'i-hint' + (tone === 'ok' ? ' r-ok' : tone === 'warn' ? ' r-warn' : tone === 'error' ? ' r-err' : '');
+  }
+
+  // "a@x.com, , b@x.com," -> ["a@x.com", "b@x.com"]
+  function emailList(value: string): string[] {
+    return value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  const looksLikeEmail = (e: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e);
+
+  // ---------------------------------------------------------------- inquiry notice
+  const notifyEmail = $('notify-email') as HTMLInputElement;
+
+  $('notify-save').addEventListener('click', async () => {
+    if (!business) return;
+    const emails = emailList(notifyEmail.value);
+    if (emails.some((e) => !looksLikeEmail(e))) {
+      setStatus('notify-status', 'Check the email address (separate more than one with commas).', 'warn');
+      return;
+    }
+    setStatus('notify-status', 'Saving...');
+    const value = emails.join(', ') || null;
+    const { error } = await supabase.from('business').update({ lead_notification_email: value }).eq('id', business.id);
+    if (error) return setStatus('notify-status', 'Could not save: ' + error.message, 'error');
+    business.lead_notification_email = value;
+    setStatus('notify-status', value ? 'Saved. New inquiries will be emailed there.' : 'Saved. Inquiry emails are off; new inquiries still show in Inquiries.', 'ok');
+  });
+
+  // ---------------------------------------------------------------- automatic reply
+  const autoReplyEnabled = $('auto-reply-enabled') as HTMLInputElement;
+  const autoReplyMessage = $('auto-reply-message') as HTMLTextAreaElement;
+
+  $('auto-reply-save').addEventListener('click', async () => {
+    if (!business) return;
+    setStatus('auto-reply-status', 'Saving...');
+    const update = { lead_auto_reply_enabled: autoReplyEnabled.checked, lead_auto_reply_message: autoReplyMessage.value.trim() || null };
+    const { error } = await supabase.from('business').update(update).eq('id', business.id);
+    if (error) return setStatus('auto-reply-status', 'Could not save: ' + error.message, 'error');
+    Object.assign(business, update);
+    setStatus('auto-reply-status', update.lead_auto_reply_enabled ? 'Saved. New inquiries will get this reply.' : 'Saved. Automatic replies are off.', 'ok');
+  });
+
+  $('auto-reply-preview').addEventListener('click', async () => {
+    setStatus('auto-reply-status', 'Building preview...');
+    const result = await callPublishFunction({ action: 'preview-auto-reply', customMessage: autoReplyMessage.value });
+    if (!result.ok || !result.data) return setStatus('auto-reply-status', 'Could not build preview: ' + (result.error ?? 'unknown error'), 'error');
+    $('auto-reply-preview-subject').textContent = `Subject: ${result.data.subject as string}`;
+    ($('auto-reply-preview-frame') as HTMLIFrameElement).srcdoc = result.data.html as string;
+    $('auto-reply-preview-wrap').classList.remove('hidden');
+    setStatus('auto-reply-status', 'Preview shown with a sample name. This is exactly what someone who sends an inquiry receives.');
+  });
+
+  $('auto-reply-test').addEventListener('click', async () => {
+    setStatus('auto-reply-status', 'Sending...');
+    const result = await callPublishFunction({ action: 'test-auto-reply', customMessage: autoReplyMessage.value });
+    if (!result.ok) return setStatus('auto-reply-status', 'Could not send: ' + (result.error ?? 'unknown error'), 'error');
+    setStatus('auto-reply-status', `Test sent to ${(result.data?.sentTo as string) ?? 'your email'}.`, 'ok');
+  });
+
+  // ---------------------------------------------------------------- Monday email
+  const digestEnabled = $('digest-enabled') as HTMLInputElement;
+  const digestStep = $('digest-step') as HTMLInputElement;
+  const digestEmail = $('digest-email') as HTMLInputElement;
+
+  $('digest-save').addEventListener('click', async () => {
+    if (!business) return;
+    const emails = emailList(digestEmail.value);
+    if (emails.some((e) => !looksLikeEmail(e))) {
+      setStatus('digest-status', 'Check the email address (separate more than one with commas).', 'warn');
+      return;
+    }
+    setStatus('digest-status', 'Saving...');
+    const { error } = await supabase
+      .from('business')
+      .update({ partner_digest_enabled: digestEnabled.checked, partner_digest_email: emails.join(', ') || null, digest_include_step: digestStep.checked })
+      .eq('id', business.id);
+    if (error) return setStatus('digest-status', 'Could not save: ' + error.message, 'error');
+    setStatus('digest-status', digestEnabled.checked ? 'Saved. The next one goes out Monday morning.' : 'Saved. The Monday email is off.', 'ok');
+  });
+
+  $('digest-test').addEventListener('click', async () => {
+    setStatus('digest-status', 'Sending...');
+    const { data, error } = await supabase.functions.invoke('send-partner-digest', { body: { test: true } });
+    if (error || !data?.ok) {
+      let message = data?.error as string | undefined;
+      if (!message && error && 'context' in error) {
+        try {
+          message = (await (error as { context: Response }).context.json()).error;
+        } catch {
+          /* no body */
+        }
+      }
+      return setStatus('digest-status', message ?? 'The test was not sent.', 'error');
+    }
+    setStatus('digest-status', `Test sent to ${(data.sent_to as string[]).join(', ')}.`, 'ok');
+  });
+
+  // ----------------------------------------------------------------
+  async function onAuthed() {
+    const { data } = await supabase
+      .from('business')
+      .select('id, lead_notification_email, lead_auto_reply_enabled, lead_auto_reply_message, partner_digest_enabled, partner_digest_email, digest_include_step')
+      .single();
+    business = data as Business;
+    if (!business) return;
+    notifyEmail.value = business.lead_notification_email ?? '';
+    autoReplyEnabled.checked = business.lead_auto_reply_enabled;
+    autoReplyMessage.value = business.lead_auto_reply_message ?? '';
+    digestEnabled.checked = Boolean(business.partner_digest_enabled);
+    digestEmail.value = business.partner_digest_email ?? '';
+    digestStep.checked = business.digest_include_step !== false;
+    // Old links (Marketing plan, bookmarks) pointed at #weekly-email.
+    if (location.hash) document.querySelector(location.hash)?.scrollIntoView({ block: 'start' });
+  }
+
+  initAdminAuth(onAuthed, { allowedRoles: ['owner', 'agency'] });
+</script>

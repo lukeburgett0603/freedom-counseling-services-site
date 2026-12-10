@@ -137,7 +137,7 @@ ${list([
     : step
       ? 'Here is your one marketing step for the week, and where your referral relationships stand.'
       : 'Here is where your referral relationships stand this week.';
-  const footer = `You get this email every Monday because it's turned on in your admin (Referral partners, Weekly email).${planLink ? ` See every step on your <a href="${planLink}">marketing plan</a>.` : ''} Client names are never included.`;
+  const footer = `You get this email every Monday because it's turned on in your admin (Settings, Emails).${planLink ? ` See every step on your <a href="${planLink}">marketing plan</a>.` : ''} Client names are never included.`;
   const html = `<div style="${FONT}font-size:15px;line-height:1.55;color:#1f2328;max-width:600px;">
 <p style="margin:0 0 6px;">${esc(intro)}</p>
 ${stepHtml}

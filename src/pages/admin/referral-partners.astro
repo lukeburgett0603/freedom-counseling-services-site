@@ -130,32 +130,12 @@ import { withBase } from '../../lib/url';
       </details>
     </section>
 
-    <!-- Weekly email (step 5, 0086): a Monday note to the owner about
-         partners to reach out to, follow-ups due and new referrals. Off by
-         default; nothing is sent on a week with nothing to report. -->
-    <!-- Phase 4 of the next marketing step (0098): the same email opens with
-         "Your step this week" unless digest_include_step is off. -->
-    <section class="t-card r-digest" id="weekly-email" data-practice-only>
-      <h2>Weekly email</h2>
-      <label class="i-check">
-        <input id="digest-enabled" type="checkbox" />
-        <span>Email me every Monday: partners to reach out to, follow-ups due, and new referrals</span>
-      </label>
-      <label class="i-check">
-        <input id="digest-step" type="checkbox" />
-        <span>Start it with my marketing step for the week (the same one Today shows)</span>
-      </label>
-      <div class="i-field r-digest-to">
-        <label for="digest-email">Send it to</label>
-        <input id="digest-email" type="text" placeholder="Leave blank to use your inquiry notification address" />
-      </div>
-      <div class="i-inline">
-        <button id="digest-save" type="button" class="a-btn i-btn">Save</button>
-        <button id="digest-test" type="button" class="a-btn i-btn">Send me a test</button>
-        <span id="digest-status" class="i-hint" role="status"></span>
-      </div>
-      <p class="i-hint">Nothing is sent on a week with nothing to report. Client names are never included.</p>
-    </section>
+    <!-- The Monday email (0086/0098) moved to Emails in phase 5 step 4
+         (2026-12-09); this line points there. -->
+    <p class="i-hint r-digest-link" data-practice-only>
+      <span id="digest-line">Partner news can come to you every Monday by email.</span>
+      <a id="digest-link" class="a-link" href={withBase('/admin/emails') + '#weekly-email'}>Set up the Monday email</a>
+    </p>
 
     <!-- Availability update (step 6, 0087): who has openings, sent one
          partner at a time from each partner's page. Never a mass email. -->
@@ -1563,26 +1543,18 @@ import { withBase } from '../../lib/url';
   });
 
   // ---------------------------------------------------------------------
-  // Weekly email (step 5, migration 0086)
+  // Monday email line (settings live on Emails since phase 5 step 4)
   // ---------------------------------------------------------------------
-  const digestEnabled = document.getElementById('digest-enabled') as HTMLInputElement;
-  const digestEmail = document.getElementById('digest-email') as HTMLInputElement;
-  const digestStep = document.getElementById('digest-step') as HTMLInputElement;
-  const digestStatus = document.getElementById('digest-status')!;
   let businessId: string | null = null;
 
-  function setDigestStatus(text: string, cls = '') {
-    digestStatus.textContent = text;
-    digestStatus.className = `i-hint ${cls}`;
-  }
-
   async function loadDigest() {
-    const { data } = await supabase.from('business').select('id, partner_digest_enabled, partner_digest_email, digest_include_step, availability_update_cadence').maybeSingle();
+    const { data } = await supabase.from('business').select('id, partner_digest_enabled, availability_update_cadence').maybeSingle();
     if (!data) return;
     businessId = data.id as string;
-    digestEnabled.checked = Boolean(data.partner_digest_enabled);
-    digestEmail.value = (data.partner_digest_email as string | null) ?? '';
-    digestStep.checked = data.digest_include_step !== false;
+    if (data.partner_digest_enabled) {
+      document.getElementById('digest-line')!.textContent = 'Partner news comes to you every Monday by email.';
+      document.getElementById('digest-link')!.textContent = 'Change the Monday email';
+    }
     availCadence.value = (data.availability_update_cadence as string) ?? 'monthly';
     renderAvailability();
   }
@@ -1658,40 +1630,6 @@ import { withBase } from '../../lib/url';
       availStatus.textContent = 'Could not save: ' + error.message;
       availStatus.className = 'i-hint r-err';
     }
-  });
-
-  document.getElementById('digest-save')!.addEventListener('click', async () => {
-    if (!businessId) return;
-    const emails = digestEmail.value.split(',').map((s) => s.trim()).filter(Boolean);
-    if (emails.some((e) => !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e))) {
-      setDigestStatus('Check the email address (separate more than one with commas).', 'r-warn');
-      return;
-    }
-    setDigestStatus('Saving...');
-    const { error } = await supabase
-      .from('business')
-      .update({ partner_digest_enabled: digestEnabled.checked, partner_digest_email: emails.join(', ') || null, digest_include_step: digestStep.checked })
-      .eq('id', businessId);
-    if (error) setDigestStatus('Could not save: ' + error.message, 'r-err');
-    else setDigestStatus(digestEnabled.checked ? 'Saved. The next one goes out Monday morning.' : 'Saved. The weekly email is off.', 'r-ok');
-  });
-
-  document.getElementById('digest-test')!.addEventListener('click', async () => {
-    setDigestStatus('Sending...');
-    const { data, error } = await supabase.functions.invoke('send-partner-digest', { body: { test: true } });
-    if (error || !data?.ok) {
-      let message = data?.error as string | undefined;
-      if (!message && error && 'context' in error) {
-        try {
-          message = (await (error as { context: Response }).context.json()).error;
-        } catch {
-          /* no body */
-        }
-      }
-      setDigestStatus(message ?? 'The test was not sent.', 'r-err');
-      return;
-    }
-    setDigestStatus(`Test sent to ${(data.sent_to as string[]).join(', ')}.`, 'r-ok');
   });
 
   // ---------------------------------------------------------------------

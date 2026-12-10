@@ -23,7 +23,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
       <button id="new-magnet-button" type="button" class="a-btn a-btn-primary i-btn">+ New guide</button>
     </div>
     <div id="magnets-table-body" class="lm-grid"></div>
-    <div id="lm-empty" class="t-card t-empty" hidden><b>No guides yet.</b>A short, useful PDF (for example "5 signs it's time to see a counselor") on a matching page turns readers into people you can follow up with.</div>
+    <div id="lm-empty" class="t-card t-empty" hidden><b>No guides yet.</b>A short, useful PDF (for example "5 signs it's time to see a counselor") on a matching page turns readers into people you can follow up with. Choose "+ New guide" to add your first one.</div>
   </div>
 
   <div id="magnets-edit-view" class="hidden">
@@ -287,7 +287,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
     descriptionField.value = magnet.description;
     uploadedFileUrl = magnet.file_url;
     uploadedFileName = magnet.file_name;
-    fileStatus.textContent = `Current file: ${magnet.file_name} — choose a new one to replace it.`;
+    fileStatus.textContent = `Current file: ${magnet.file_name}. Choose a new one to replace it.`;
     if (magnet.image_url) {
       selectedImage = {
         url: magnet.image_url,
@@ -297,7 +297,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
       };
       imagePreview.src = magnet.image_url;
       imagePreview.classList.remove('hidden');
-      imageStatus.textContent = 'Current image — choose a new one to replace it.';
+      imageStatus.textContent = 'Current image. Choose a new one to replace it.';
     }
     editHeading.textContent = magnet.title;
     deleteButton.classList.remove('hidden');
@@ -374,7 +374,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
       selectedImage = { url: photo.fullUrl, alt: photo.alt, creditName: photo.creditName, creditUrl: photo.creditUrl };
       imagePreview.src = photo.fullUrl;
       imagePreview.classList.remove('hidden');
-      imageStatus.textContent = photo.creditName ? `Selected — photo by ${photo.creditName} on Unsplash.` : 'Selected.';
+      imageStatus.textContent = photo.creditName ? `Selected: photo by ${photo.creditName} on Unsplash.` : 'Selected.';
     },
   });
 
@@ -458,7 +458,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
     const result = await callPublishFunction({ action: 'publish' });
     formStatus.textContent = result.ok
       ? 'Saved! Your site will update shortly.'
-      : "Saved, but the update trigger failed — it will go live on the next rebuild.";
+      : "Saved, but your site did not start updating. It will go live the next time your site updates.";
     formStatus.className = result.ok ? 'i-hint r-ok' : 'i-hint r-warn';
 
     // Counts first: the cards read them.

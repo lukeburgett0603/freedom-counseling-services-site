@@ -356,7 +356,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     const sorted = [...byPage.entries()].sort((a, b) => b[1] - a[1]);
     const byPageEl = document.getElementById('by-page-list')!;
     if (sorted.length === 0) {
-      byPageEl.innerHTML = '<p class="i-hint">No inquiries yet.</p>';
+      byPageEl.innerHTML = '<p class="i-hint">No inquiries yet. The pages people send them from show up here.</p>';
     } else {
       const maxPageCount = sorted[0][1];
       byPageEl.innerHTML = `<div class="t-bars">${sorted

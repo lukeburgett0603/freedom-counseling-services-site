@@ -5079,3 +5079,11 @@ as the caller (security invoker), so the same edit rules as a normal save
 apply, and the restore itself becomes a new version. The table is in the
 Your data export, so apply the migration before deploying this code.
 
+
+## Phase 5, steps 4 and 5 (2026-12-09, synced from template `3c26034`, no migration)
+
+New Settings → Emails screen (inquiry notifications, automatic reply, Monday
+email; Business info keeps only what the website shows), phone fixes at
+375px, em-dashes refused by the admin words check, and empty screens that say
+what to do first. `send-partner-digest` redeployed (its shared step links and
+footer changed). Full detail: template `CLAUDE.md` "Phase 5, steps 4 and 5".

@@ -389,7 +389,7 @@ const link = (path: string) => withBase(path);
       add(lastSnap ? `Google review count hasn't been logged in over ${STALE_DAYS} days.` : 'Google review count has never been logged.', '/admin/review-program', 'Reviews');
     }
     if (data.business && !data.business.lead_auto_reply_enabled) {
-      add('Automatic reply to new inquiries is off.', '/admin/content/business-info', 'Turn it on');
+      add('Automatic reply to new inquiries is off.', '/admin/emails', 'Turn it on');
     }
     if (data.business && !data.business.collect_lead_source) {
       add(`Your form doesn't ask "How did you hear about us?", so sources can't be measured.`, null, 'Ask your agency to turn it on');

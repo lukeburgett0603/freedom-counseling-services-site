@@ -19,6 +19,10 @@ const FILES = [
   join(ROOT, 'src/components/SuggestEdit.astro'),
   join(ROOT, 'src/lib/dataExport.ts'),
   join(ROOT, 'src/lib/pageBlocksEditor.ts'),
+  join(ROOT, 'src/lib/pageWordHistory.ts'),
+  // Step titles and how-tos shown on Today, the Marketing plan and the
+  // Monday email.
+  join(ROOT, 'supabase/functions/_shared/marketingSteps.ts'),
   join(ROOT, 'src/components/PageBlocksEditor.astro'),
   // Labels and hints on the "Words on the page" boxes (Your website).
   ...readdirSync(join(ROOT, 'src/designs')).filter((n) => n.endsWith('.blocks.ts')).map((n) => join(ROOT, 'src/designs', n)),
@@ -39,6 +43,10 @@ const BANNED = [
   [/\b[Ll]ead notification/, '"inquiry notification"'],
   [/\bon-page SEO\b/, 'say what it does for Google'],
   [/[Cc]ompetitor (?:opportunities|data|keyword)/, '"other practices nearby"'],
+  // Em-dashes in writing (phase 5 step 5, 2026-12-09). A dash standing
+  // alone as an empty value ('—', >—<) is allowed: it's a blank number box,
+  // not a sentence.
+  [/—|&mdash;|\\u2014/, 'a period, comma, colon or parentheses (no em-dashes)', (line) => line.replace(/(['"`>])—(['"`<])/g, '$1$2')],
 ];
 
 function walk(dir) {
@@ -51,7 +59,10 @@ function walk(dir) {
 function stripComments(src) {
   return src
     .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    // A block comment starts at a line start or after a space or bracket,
+    // so accept="image/*" isn't read as one (it hid most of Your website
+    // from this check until 2026-12-09).
+    .replace(/(^|[\s;{}(),])\/\*[\s\S]*?\*\//gm, (m, lead) => lead + m.slice(lead.length).replace(/[^\n]/g, ' '))
     .replace(/(^|[\s;{}(),])\/\/.*$/gm, '$1');
 }
 
@@ -59,8 +70,8 @@ let problems = 0;
 for (const file of FILES) {
   const lines = stripComments(readFileSync(file, 'utf8')).split('\n');
   lines.forEach((line, i) => {
-    for (const [re, instead] of BANNED) {
-      const m = line.match(re);
+    for (const [re, instead, clean] of BANNED) {
+      const m = (clean ? clean(line) : line).match(re);
       if (m) {
         problems++;
         console.error(`${file.replace(ROOT, '')}:${i + 1}  "${m[0]}"  use ${instead}`);

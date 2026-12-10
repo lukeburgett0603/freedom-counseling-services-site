@@ -215,7 +215,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
               `<div class="q-group"><span>${esc(categoryLabel(cat))} <small class="i-faint">${plural(t.partners, 'partner')}, ${t.active} active</small></span><span>${plural(t.n, 'referral')} · <b>${plural(t.c, 'client')}</b></span></div>`
           )
           .join('')
-      : '<p class="i-hint">No referral partners yet.</p>';
+      : `<p class="i-hint">No referral partners yet. <a class="a-link" href="${withBase('/admin/referral-partners')}">Add your first ones</a> in Referral partners.</p>`;
 
     // Outreach to first referral (all time, median across partners).
     const lags = live.map(lagDays).filter((d): d is number => d !== null);

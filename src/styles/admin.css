@@ -1871,6 +1871,25 @@ html.cmc-admin [hidden] {
   .i-hide-sm {
     display: none;
   }
+  /* Lists fit a phone without scrolling sideways (phase 5 step 5):
+     no avatar, no minimum name width, tighter cells. */
+  .i-table th,
+  .i-table td {
+    padding: 10px 8px;
+  }
+  .i-table th:first-child,
+  .i-table td:first-child {
+    padding-left: 14px;
+  }
+  .i-who {
+    min-width: 0;
+  }
+  .i-who .i-avatar {
+    display: none;
+  }
+  .i-who small {
+    overflow-wrap: anywhere;
+  }
   .i-contact {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -6017,5 +6036,31 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   .t-we-row {
     flex-wrap: wrap;
     gap: 6px 10px;
+  }
+}
+
+/* Referral partners: one line pointing to the Monday email on Emails
+   (phase 5 step 4, 2026-12-09) */
+.r-digest-link {
+  margin: 14px 0 0;
+}
+.r-digest-link a {
+  margin-left: 4px;
+}
+
+/* Phones (phase 5 step 5, 2026-12-09) */
+@media (max-width: 640px) {
+  /* Today's "Also today" rows: drop the step label so the task has room,
+     and let a long task grow instead of being cut off. */
+  .t-move .t-tag {
+    display: none;
+  }
+  .t-move {
+    max-height: 180px;
+  }
+  /* Your website: "View page" goes under the page name. */
+  .p-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
