@@ -4459,7 +4459,7 @@ The paid half of "Get Found." Migration `0072_ad_attribution.sql`; logic in
   line "Clicked a Google ad: campaign, keyword (landed on ...)"; CSV
   columns. `isGoogleAdsLead()`: any Google click ID, or UTM source google
   with a paid medium.
-- **Google Ads upload** (CRM → "Google Ads upload"): builds Google's
+- **Google Ads upload (REMOVED 2026-12-11, see below)** (CRM → "Google Ads upload"): builds Google's
   click-conversion import file (`Parameters:TimeZone=<IANA>` row, then
   Google Click ID / Conversion Name / Conversion Time in that zone). Two
   events: appointment requests (default, `created_at`) and booked
@@ -4469,7 +4469,7 @@ The paid half of "Get Found." Migration `0072_ad_attribution.sql`; logic in
   stored on `business` (`ads_request_conversion_name` /
   `ads_booked_conversion_name`, neutral defaults) so they match exactly
   next time. Unit-tested with tsx (time-zone conversion, window, filters)
-  and live in the browser.
+  and live in the browser. **Removed 2026-12-11 (Luke):** telling Google which ad clicks became inquiries or clients shares PHI with a company that won't sign a BAA (`Counselor Marking Co./hipaa/aws-inquiry-plan.md`). Ad click ids are still saved and shown on each inquiry.
 - **Follow-ups for the practice**: the privacy policy should mention that
   the site remembers ad-click information in the visitor's browser to
   measure advertising (legal text, not edited here). Automatic upload via
