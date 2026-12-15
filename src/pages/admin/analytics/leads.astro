@@ -12,7 +12,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   already does — no second query, no new table. This exists so a client
   can see their marketing is working without waiting on a monthly
   report. Redesigned in phase 3 of the admin redesign (2026-10-07) as
-  "Inquiry trends": weekly chart shows how many became clients, the
+  "Inquiry trends": the week/month/year chart shows how many became clients, the
   month compares with the same point last month, and the full table is a
   compact list that opens each inquiry in Inquiries.
 -->
@@ -28,8 +28,22 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   </div>
 
   <section class="t-card q-weekly">
-    <h2>Inquiries per week<span class="t-aside q-legend"><i class="q-key"></i>Inquiries <i class="q-key q-key-c"></i>Became clients</span></h2>
-    <div id="weekly-chart" class="q-chart"></div>
+    <h2><span id="trend-heading">Inquiries per month</span><span class="t-aside q-legend"><i class="q-key"></i>Inquiries <i class="q-key q-key-c"></i>Became clients <span id="trend-key-last" hidden><i class="q-key q-key-last"></i>Year before</span></span></h2>
+    <div class="q-trendbar">
+      <div class="i-seg" role="group" aria-label="Show by" id="trend-view">
+        <button type="button" data-view="week" aria-pressed="false">Week</button>
+        <button type="button" data-view="month" aria-pressed="true">Month</button>
+        <button type="button" data-view="year" aria-pressed="false">Year</button>
+      </div>
+      <div class="q-trendnav">
+        <button type="button" class="a-btn i-btn" id="trend-back" aria-label="Earlier">&larr;</button>
+        <b id="trend-title" class="a-num" aria-live="polite"></b>
+        <button type="button" class="a-btn i-btn" id="trend-forward" aria-label="Later">&rarr;</button>
+      </div>
+    </div>
+    <div id="trend-chart" class="q-chart"></div>
+    <div class="q-table-wrap q-nums" id="trend-table"></div>
+    <p class="i-hint q-note" id="trend-note"></p>
   </section>
 
   <div class="t-grid">
@@ -151,6 +165,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   import { formatHours, hoursToFirstContact, leadSourceLabel, median, renderSourceBars } from '../../../lib/leadSource';
   import { withBase } from '../../../lib/url';
   import { isGoogleAdsLead } from '../../../lib/adAttribution';
+  import { fetchAllRows } from '../../../lib/fetchAllRows';
+  import { buildTrend, type TrendView } from '../../../lib/inquiryTrends';
 
   const tableBody = document.getElementById('leads-table-body')!;
   const leadsCount = document.getElementById('leads-count')!;
@@ -269,6 +285,95 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   // common case, so this is a no-op cost there.
   let counselorNames = new Map<string, string>();
 
+  // Week | Month | Year chart (2026-12-15). The date rules live in
+  // src/lib/inquiryTrends.ts. The last choice is remembered per browser.
+  const TREND_KEY = 'inquiry-trends-view';
+  const trendViews: TrendView[] = ['week', 'month', 'year'];
+  let trendLeads: Lead[] = [];
+  let trendBack = 0;
+  let trendView: TrendView = 'month';
+  try {
+    const saved = localStorage.getItem(TREND_KEY) as TrendView | null;
+    if (saved && trendViews.includes(saved)) trendView = saved;
+  } catch {
+    // Private browsing: open on Month.
+  }
+
+  const inquiriesText = (n: number) => `${n} inquir${n === 1 ? 'y' : 'ies'}`;
+
+  const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+
+  function renderTrend() {
+    const trend = buildTrend(trendLeads, trendView, trendBack, new Date());
+    const compares = trend.buckets.some((b) => b.lastYear !== null);
+    const max = Math.max(1, ...trend.buckets.map((b) => Math.max(b.count ?? 0, b.lastYear ?? 0)));
+    // Share of the chart's height, with a floor so one inquiry still shows.
+    const height = (n: number) => (n ? Math.max(n / max, 0.06) : 0);
+
+    document.getElementById('trend-heading')!.textContent = `Inquiries per ${trendView}`;
+    document.getElementById('trend-title')!.textContent = trend.title;
+    document.getElementById('trend-key-last')!.hidden = !compares;
+    document.querySelectorAll('#trend-view button').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.view === trendView)));
+    const back = document.getElementById('trend-back') as HTMLButtonElement;
+    const forward = document.getElementById('trend-forward') as HTMLButtonElement;
+    back.hidden = forward.hidden = trendView === 'year';
+    back.disabled = !trend.canGoBack;
+    forward.disabled = !trend.canGoForward;
+
+    document.getElementById('trend-chart')!.innerHTML = trend.buckets
+      .map((b) => {
+        const tip =
+          b.count === null
+            ? `${b.name}: no record`
+            : `${b.name}: ${inquiriesText(b.count)}, ${b.clients} became client${b.clients === 1 ? '' : 's'}${b.lastYear !== null ? `. Year before: ${b.lastYear}${b.current ? ' by this point' : ''}` : ''}`;
+        const tall = Math.max(height(b.count ?? 0), height(b.lastYear ?? 0));
+        const last = b.lastYear !== null ? `<div class="q-bar q-bar-last" style="--h:${share(height(b.lastYear), tall)}%"></div>` : '';
+        return `<div class="q-col${b.current ? ' now' : ''}" title="${tip}">
+          <div class="q-stack">
+            <span class="q-n a-num">${b.count || ''}</span>
+            <div class="q-pair" style="--p:${tall}">${last}<div class="q-bar" style="--h:${share(height(b.count ?? 0), tall)}%"><div class="q-cl" style="height:${share(b.clients, b.count ?? 0)}%"></div></div></div>
+          </div>
+          <span class="q-x">${b.label}</span>
+        </div>`;
+      })
+      .join('');
+
+    const rows = trend.buckets.filter((b) => b.count !== null);
+    document.getElementById('trend-table')!.innerHTML = rows.length
+      ? `<table class="i-table"><thead><tr><th>${trendView[0].toUpperCase() + trendView.slice(1)}</th><th>Inquiries</th><th>Became clients</th>${compares ? '<th>Year before</th>' : ''}</tr></thead><tbody>${rows
+          .map(
+            (b) => `<tr><td>${b.name}${b.current && trendView !== 'year' ? ' <span class="i-faint">so far</span>' : ''}</td><td class="a-num">${b.count}</td><td class="a-num">${b.clients}${b.count ? ` <span class="i-faint">${pct(b.clients, b.count)}</span>` : ''}</td>${compares ? `<td class="a-num">${b.lastYear === null ? '<span class="i-faint">No record</span>' : `${b.lastYear}${b.current ? ' <span class="i-faint">by this point</span>' : ''}`}</td>` : ''}</tr>`
+          )
+          .join('')}</tbody></table>`
+      : '<p class="i-hint">No inquiries in this period.</p>';
+
+    const started = trend.firstDay?.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    document.getElementById('trend-note')!.textContent =
+      (started ? `Your records here start on ${started}. ` : '') +
+      'Clients are counted by when they first reached out, so recent numbers can still go up as people book.';
+  }
+
+  document.getElementById('trend-view')!.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-view]');
+    if (!button) return;
+    trendView = button.dataset.view as TrendView;
+    trendBack = 0;
+    try {
+      localStorage.setItem(TREND_KEY, trendView);
+    } catch {
+      // Not remembered, still switches.
+    }
+    renderTrend();
+  });
+  document.getElementById('trend-back')!.addEventListener('click', () => {
+    trendBack++;
+    renderTrend();
+  });
+  document.getElementById('trend-forward')!.addEventListener('click', () => {
+    trendBack--;
+    renderTrend();
+  });
+
   function renderDashboard(leads: Lead[]) {
     const now = new Date();
     const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -303,48 +408,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       diff === 0 ? `Same as this point last month (${lastMonthSoFar})` : `${diff > 0 ? '+' : ''}${diff} vs this point last month (${lastMonthSoFar})`;
     changeEl.className = 't-delta' + (diff > 0 ? ' up' : diff < 0 ? ' down' : '');
 
-    // Weekly chart: last 10 Monday-start weeks, bucketed client-side — no
-    // SQL date_trunc needed for a dataset this small.
-    const WEEKS = 10;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const dayOfWeek = (today.getDay() + 6) % 7; // Mon=0 ... Sun=6
-    const mondayThisWeek = new Date(today);
-    mondayThisWeek.setDate(today.getDate() - dayOfWeek);
-
-    const weekBuckets: { start: Date; end: Date; count: number; clients: number }[] = [];
-    for (let i = WEEKS - 1; i >= 0; i--) {
-      const start = new Date(mondayThisWeek);
-      start.setDate(mondayThisWeek.getDate() - i * 7);
-      const end = new Date(start);
-      end.setDate(start.getDate() + 7);
-      weekBuckets.push({ start, end, count: 0, clients: 0 });
-    }
-    // Bucketed by when the inquiry arrived; "clients" are the ones from
-    // that week that are now Scheduled.
-    for (const lead of leads) {
-      const d = new Date(lead.created_at);
-      const bucket = weekBuckets.find((b) => d >= b.start && d < b.end);
-      if (bucket) {
-        bucket.count++;
-        if (lead.status === 'scheduled') bucket.clients++;
-      }
-    }
-    const maxWeekCount = Math.max(1, ...weekBuckets.map((b) => b.count));
-    const chartEl = document.getElementById('weekly-chart')!;
-    chartEl.innerHTML = weekBuckets
-      .map((b, i) => {
-        const h = b.count ? Math.max(Math.round((b.count / maxWeekCount) * 100), 6) : 0;
-        const c = b.count ? Math.round((b.clients / b.count) * 100) : 0;
-        const label = b.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        const current = i === weekBuckets.length - 1;
-        return `<div class="q-col${current ? ' now' : ''}" title="Week of ${label}: ${b.count} inquir${b.count === 1 ? 'y' : 'ies'}, ${b.clients} became client${b.clients === 1 ? '' : 's'}">
-          <span class="q-n a-num">${b.count || ''}</span>
-          <div class="q-bar" style="--h:${h}%"><div class="q-cl" style="height:${c}%"></div></div>
-          <span class="q-x">${current ? 'This week' : label}</span>
-        </div>`;
-      })
-      .join('');
+    trendLeads = leads;
+    renderTrend();
 
     // Which pages are actually converting — ties lead volume back to
     // specific content/SEO work, not just an undifferentiated total.
@@ -502,10 +567,15 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   initStatusSelectHandler(tableBody);
 
   async function loadLeads() {
-    const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false });
-
-    if (error) {
-      leadsCount.textContent = 'Could not load inquiries: ' + error.message;
+    // Every inquiry, not just Supabase's first 1,000: the chart looks back
+    // through all of them.
+    let data: Lead[];
+    try {
+      data = await fetchAllRows<Lead>((from, to) =>
+        supabase.from('leads').select('*').order('created_at', { ascending: false }).order('id').range(from, to)
+      );
+    } catch (error) {
+      leadsCount.textContent = 'Could not load inquiries: ' + (error as Error).message;
       return;
     }
 

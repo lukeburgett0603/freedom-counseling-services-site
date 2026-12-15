@@ -3185,6 +3185,75 @@ html.cmc-admin [hidden] {
 .q-key-c {
   background: var(--a-good);
 }
+.q-key-last {
+  background: var(--a-faint);
+}
+.q-trendbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.q-trendnav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--a-fg2);
+  font-size: 13px;
+}
+.q-trendnav b {
+  font-weight: 500;
+}
+.q-trendnav .a-btn[hidden] {
+  display: none;
+}
+.q-trendnav .a-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* The bar, with the year before beside it when there is one. */
+.q-pair {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: calc((100% - 22px) * var(--p));
+}
+.q-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 100%;
+  min-height: 0;
+}
+#trend-key-last:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.q-bar.q-bar-last {
+  background: var(--a-faint);
+  box-shadow: none;
+  opacity: 0.45;
+}
+.q-nums {
+  margin-top: 16px;
+}
+.q-nums .i-table tbody tr {
+  cursor: default;
+}
+.q-nums .i-table tbody tr:hover {
+  background: transparent;
+}
+.q-nums .i-table td {
+  padding-block: 7px;
+}
 .q-chart {
   display: flex;
   align-items: stretch;
@@ -3229,6 +3298,8 @@ html.cmc-admin [hidden] {
 .q-col:nth-child(8) .q-bar { animation-delay: 0.21s; }
 .q-col:nth-child(9) .q-bar { animation-delay: 0.24s; }
 .q-col:nth-child(10) .q-bar { animation-delay: 0.27s; }
+.q-col:nth-child(11) .q-bar { animation-delay: 0.3s; }
+.q-col:nth-child(12) .q-bar { animation-delay: 0.33s; }
 @keyframes q-grow {
   from {
     transform: scaleY(0);
@@ -3239,7 +3310,7 @@ html.cmc-admin [hidden] {
   background: var(--a-good);
   opacity: 0.9;
 }
-.q-col.now .q-bar {
+.q-col.now .q-bar:not(.q-bar-last) {
   opacity: 0.7;
   background: repeating-linear-gradient(135deg, var(--a-accent) 0 6px, color-mix(in srgb, var(--a-accent) 70%, transparent) 6px 12px);
 }

@@ -4651,6 +4651,16 @@ would hold health details. Nothing here stores new health details.
 - **Inquiry trends → Where inquiries go:** contacted and scheduled rates, why
   they didn't book, scheduled rate by source and by counselor; 90 days, 12
   months or all time.
+- **Inquiry trends → Week | Month | Year** (2026-12-15, Freedom asked to look
+  back through history): opens on Month, remembers the last choice per
+  browser, arrows go back 10 weeks or a year at a time, and a table under
+  the chart has the exact numbers. Date rules are in
+  `src/lib/inquiryTrends.ts` (tests: `npm run test:trends`): periods before
+  the first inquiry are "no record", never zero; last year only shows when
+  that period was fully recorded; a period still running compares with the
+  same point last year. History starts when the practice joined the
+  platform. An "add earlier months" form was considered and left out
+  (Luke): build it only if a client asks.
 - **Inquiry trends → Every inquiry** shows 50 at a time, newest first, with
   Previous/Next (2026-11-22; the list used to grow forever). The pager hides
   at 50 or fewer and keeps its page when a status changes.
