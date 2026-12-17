@@ -5098,14 +5098,12 @@ email; Business info keeps only what the website shows), phone fixes at
 what to do first. `send-partner-digest` redeployed (its shared step links and
 footer changed). Full detail: template `CLAUDE.md` "Phase 5, steps 4 and 5".
 
-## Your Fill Plan (prepared 2026-12-17, on branch `fill-plan`, not live)
+## Your Fill Plan (live 2026-12-17)
 
 Synced from the template (`7a0fc86`, `1f85d9f`); how it works: template
-`CLAUDE.md` "Your Fill Plan". Order to go live, each with Luke's OK: trial run
-of 0103 and 0104 (cancels itself), apply both, merge `fill-plan` to `main` and
-push (deploys the site), redeploy `send-partner-digest`. Never deploy this code
-before the migrations: Today, the Marketing plan page and the Monday email read
-the count tables.
+`CLAUDE.md` "Your Fill Plan". Migrations 0103 and 0104 applied 2026-12-17 after
+a trial run that cancelled itself (113 of 113 inquiries counted, partner report
+unchanged, access rules checked). `send-partner-digest` redeployed.
 
 Only Today, Caseload and Your data use `src/lib/inquiries.ts` here. The other
 screens still read `leads` directly, as before; the rest of the template's
