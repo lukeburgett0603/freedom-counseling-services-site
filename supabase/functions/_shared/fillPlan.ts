@@ -36,24 +36,41 @@ export type CaseloadRow = {
   current_active_clients?: number | null;
   full_caseload?: number | null;
 };
-/** Totals over counselors with both a full number and a current count. */
-export function caseloadTotals(rows: CaseloadRow[], counselorIds: string[]): { current: number; full: number } {
+/**
+ * Totals over counselors with both a full number and a current count. `open`
+ * adds up each counselor's own open spots, so one who is over full never hides
+ * another's openings: full - current = open - over. `counselors` is everyone
+ * in scope, with numbers or not.
+ */
+export type CaseloadTotals = { current: number; full: number; open: number; over: number; counselors: number };
+export function caseloadTotals(rows: CaseloadRow[], counselorIds: string[]): CaseloadTotals {
   const ids = new Set(counselorIds);
   let current = 0;
   let full = 0;
+  let open = 0;
+  let over = 0;
   for (const r of rows) {
     const t = targetCaseload(r.weekly_client_target, r.full_caseload);
     if (!ids.has(r.counselor_page_id) || t === null || r.current_active_clients == null) continue;
     current += r.current_active_clients;
     full += t;
+    open += Math.max(0, t - r.current_active_clients);
+    over += Math.max(0, r.current_active_clients - t);
   }
-  return { current, full };
+  return { current, full, open, over, counselors: ids.size };
+}
+
+/** The practice's band, from spots still open, so someone over full doesn't make it look full. */
+export function totalsBand(t: { full: number; open: number }): CaseloadBand | null {
+  return caseloadBand(t.full - t.open, t.full);
 }
 
 // ---- The plan ----
 export const GOAL_MONTHS = [3, 6, 9, 12];
 export const DEFAULT_GOAL_MONTHS = 6;
 export const DEFAULT_BOOKING_GUESS = 50; // percent, always labeled as a guess
+// Until they tell us (Luke, 2026-12-17): 2 clients finish per counselor a month.
+export const DEFAULT_FINISHES_PER_COUNSELOR = 2;
 export const MIN_INQUIRIES = 10; // fewer than this in 90 days: use the guess
 const WINDOW_DAYS = 90;
 const MONTH_DAYS = 30;
@@ -62,8 +79,9 @@ const MONTH_DAYS = 30;
 export const PARTNER_OUTREACH: Record<CaseloadBand, number> = { open: 6, filling: 4, near: 2, full: 2 };
 
 export type FillPlanInput = {
-  current: number;
   full: number;
+  open: number; // each counselor's own open spots, added up
+  counselors: number; // everyone in scope, for the starting guess
   goalMonths: number;
   finishAnswer: number | null; // what they told us
   finishes: { recorded: number; trackedDays: number }; // minus button: last 90 days, and days since the first one
@@ -85,7 +103,7 @@ export type FillPlan = {
   goalMonths: number;
   toFill: number; // new clients a month for the open spots
   finishing: number; // a month
-  finishingSource: 'recorded' | 'answer' | 'unknown';
+  finishingSource: 'recorded' | 'answer' | 'guess'; // guess: 2 per counselor
   newClientsPerMonth: number; // whole clients to aim for
   bookingRate: number; // 0 to 1
   bookingSource: 'recorded' | 'guess' | 'none-booked';
@@ -97,14 +115,14 @@ export type FillPlan = {
 const ceil = (n: number) => Math.ceil(n - 1e-9);
 
 export function buildFillPlan(i: FillPlanInput): FillPlan | null {
-  const band = caseloadBand(i.current, i.full);
+  const band = totalsBand(i);
   if (!band) return null;
-  const open = Math.max(0, i.full - i.current);
+  const open = i.open;
 
   // Recorded finishes take over after three months of use, so a button
   // nobody presses never turns into "no one finishes".
   const recorded = i.finishes.trackedDays >= WINDOW_DAYS && i.finishes.recorded >= 3;
-  const finishing = recorded ? i.finishes.recorded / (WINDOW_DAYS / MONTH_DAYS) : i.finishAnswer ?? 0;
+  const finishing = recorded ? i.finishes.recorded / (WINDOW_DAYS / MONTH_DAYS) : i.finishAnswer ?? DEFAULT_FINISHES_PER_COUNSELOR * i.counselors;
 
   const enough = i.requests >= MIN_INQUIRIES;
   const bookingSource = !enough ? 'guess' : i.newClients > 0 ? 'recorded' : 'none-booked';
@@ -130,7 +148,7 @@ export function buildFillPlan(i: FillPlanInput): FillPlan | null {
     goalMonths: i.goalMonths,
     toFill,
     finishing,
-    finishingSource: recorded ? 'recorded' : i.finishAnswer != null ? 'answer' : 'unknown',
+    finishingSource: recorded ? 'recorded' : i.finishAnswer != null ? 'answer' : 'guess',
     newClientsPerMonth: ceil(need),
     bookingRate,
     bookingSource,
@@ -153,7 +171,11 @@ export function planSentence(p: FillPlan, who: 'owner' | 'counselor'): { lead: s
 /** The honest pace line: their recent numbers carried forward, never a promise. */
 export function paceSentence(p: FillPlan): string {
   if (p.pace.kind === 'unknown') return "We'll show your pace once there's a month of inquiries to go on.";
-  if (p.finishingSource === 'unknown') return 'Answer the question above about clients who finish, and your pace shows here.';
+  // Resting on our guess, so say so; never tell them they're shrinking as a fact.
+  if (p.finishingSource === 'guess') {
+    if (p.pace.kind === 'shrinking') return `If about ${plural(Math.round(p.finishing), 'client')} finish a month, that's more than you've been starting. Enter your own number above to check.`;
+    return `${paceSentence({ ...p, finishingSource: 'answer' })} That uses our starting guess for clients who finish.`;
+  }
   if (p.open === 0) {
     return p.pace.kind === 'shrinking' ? 'Lately more clients finish than start, so spots will open up.' : "At your recent pace, you're keeping your caseload full.";
   }
@@ -181,7 +203,7 @@ export function monthLine(p: FillPlan, soFar: number, who: 'owner' | 'counselor'
 }
 
 // ---- Loading ----
-export type FillPlanData = Omit<FillPlanInput, 'current' | 'full'> & { monthRequests: number };
+export type FillPlanData = Omit<FillPlanInput, 'full' | 'open' | 'counselors'> & { monthRequests: number };
 
 /**
  * Everything but the caseload itself. Null if it can't be loaded (for

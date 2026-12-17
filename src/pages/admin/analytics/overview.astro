@@ -231,14 +231,19 @@ const link = (path: string) => withBase(path);
     });
     let current = 0;
     let target = 0;
+    let open = 0; // each counselor's own, so one over full never hides another's
     for (const c of complete) {
       const r = data.caseloads.get(c.id)!;
       current += r.current_active_clients!;
-      target += targetCaseload(r.weekly_client_target, r.full_caseload)!;
+      const full = targetCaseload(r.weekly_client_target, r.full_caseload)!;
+      target += full;
+      open += Math.max(0, full - r.current_active_clients!);
     }
+    const over = current - target + open;
+    const overText = open && over ? `, ${over} over full` : '';
     document.getElementById('h-caseload')!.textContent = target ? `${Math.round((current / target) * 100)}%` : '—';
     document.getElementById('h-caseload-sub')!.textContent = target
-      ? `${current} of ${target} clients, ${Math.max(0, target - current)} open spots now`
+      ? `${current} of ${target} clients, ${open} open spots now${overText}`
       : 'Counselors haven’t set their caseloads yet';
 
     const speedNow = speedStats(leadsNow);
@@ -330,7 +335,7 @@ const link = (path: string) => withBase(path);
         <div>
           ${
             target
-              ? `<div class="m-cap"><b class="a-num">${pct}%</b><span>full · ${current} of ${target} clients · ${Math.max(0, target - current)} open spots</span></div>
+              ? `<div class="m-cap"><b class="a-num">${pct}%</b><span>full · ${current} of ${target} clients · ${open} open spots${overText}</span></div>
                  <div class="t-track m-track"><div class="t-fill${tone}" style="width:${percentFull(current, target)}%"></div></div>`
               : '<p class="i-hint">The caseload bar appears once counselors set their numbers on Counselor settings.</p>'
           }

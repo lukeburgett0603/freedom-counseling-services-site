@@ -5105,6 +5105,11 @@ Synced from the template (`7a0fc86`, `1f85d9f`); how it works: template
 a trial run that cancelled itself (113 of 113 inquiries counted, partner report
 unchanged, access rules checked). `send-partner-digest` redeployed.
 
+Same-day fix (template "open spots per counselor"): the first target read 2
+inquiries a month. Open spots are now added up counselor by counselor (30, not
+8), and until the practice answers "how many clients finish", the plan assumes
+2 per counselor a month, labeled a starting guess.
+
 Only Today, Caseload and Your data use `src/lib/inquiries.ts` here. The other
 screens still read `leads` directly, as before; the rest of the template's
 inquiry switch waits for the AWS move. Build compared before and after: all 72

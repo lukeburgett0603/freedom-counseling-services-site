@@ -24,7 +24,7 @@
 // rankings or revenue; never ask clients for reviews or testimonials; never
 // mention a client to a referral partner; no em-dashes.
 
-import { buildFillPlan, caseloadBand, caseloadTotals, targetCaseload, PARTNER_OUTREACH, type CaseloadBand, type FillPlan, type FillPlanData } from './fillPlan.ts';
+import { buildFillPlan, caseloadTotals, totalsBand, targetCaseload, PARTNER_OUTREACH, type CaseloadBand, type CaseloadTotals, type FillPlan, type FillPlanData } from './fillPlan.ts';
 
 export type SystemStep = 'found' | 'chosen' | 'referred' | 'booked' | 'watch';
 export const SYSTEM_STEP_LABELS: Record<SystemStep, string> = {
@@ -90,7 +90,7 @@ export type StepFacts = {
   today: string; // YYYY-MM-DD, local
   isCounselor: boolean; // a counselor login: only their own steps
   counselors: CounselorFacts[]; // in scope (a counselor login: just them)
-  caseload: { current: number; full: number }; // totals for everyone in scope
+  caseload: CaseloadTotals; // totals for everyone in scope
   band: CaseloadBand | null; // how full, for everyone in scope (null: no caseload set)
   partnerCount: number; // on the list and not marked inactive (a new one starts as a prospect)
   autoReplyOn: boolean;
@@ -1333,7 +1333,7 @@ export function buildStepFacts(i: StepInput): StepFacts {
       };
     }),
     caseload: totals,
-    band: caseloadBand(totals.current, totals.full),
+    band: totalsBand(totals),
     partnerCount: i.partnerCount,
     autoReplyOn: Boolean(i.business?.lead_auto_reply_enabled),
     googleMapsUrlSet: Boolean(i.business?.google_maps_url?.trim()),

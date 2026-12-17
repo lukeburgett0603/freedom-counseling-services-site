@@ -197,7 +197,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .filter((r) => r.target && r.counselor) as { c: CounselorCaseload; target: number; counselor: Counselor }[];
     let cur = rows.reduce((s, r) => s + (r.c.current_active_clients ?? 0), 0);
     const full = rows.reduce((s, r) => s + r.target, 0);
-    const open = Math.max(0, full - cur);
+    // Each counselor's own open spots, so one who is over full never hides another's.
+    const spots = () => {
+      const gaps = rows.map((r) => r.target - (r.c.current_active_clients ?? 0));
+      return { open: gaps.reduce((s, g) => s + Math.max(0, g), 0), over: gaps.reduce((s, g) => s + Math.max(0, -g), 0) };
+    };
+    const subHtml = () => {
+      const { open, over } = spots();
+      return `<b>${cur}</b> of ${full} clients · <b>${open}</b> open ${open === 1 ? 'spot' : 'spots'}${open && over ? ` · <b>${over}</b> over full` : ''}`;
+    };
     const team = !isCounselor && rows.length > 1;
 
     // This month vs last month.
@@ -217,7 +225,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     // Headline: the one number that matters, then the next thing to do.
     const who = isCounselor ? 'You have' : `${esc(practice)} has`;
-    let headline = full ? `${who} <b>${open} open ${open === 1 ? 'spot' : 'spots'}</b>${team ? ` across ${rows.length} counselors` : ''}.` : `${isCounselor ? 'Set your caseload' : 'Set each counselor\'s caseload'} to see how many spots are open.`;
+    let headline = full ? `${who} <b>${spots().open} open ${spots().open === 1 ? 'spot' : 'spots'}</b>${team ? ` across ${rows.length} counselors` : ''}.` : `${isCounselor ? 'Set your caseload' : 'Set each counselor\'s caseload'} to see how many spots are open.`;
     if (waiting.length) headline += ` ${waiting.length === 1 ? 'One inquiry is' : `${waiting.length} inquiries are`} waiting on a reply.`;
     else headline += " Every inquiry has a reply. Here's what moves the needle today.";
     $('t-headline').innerHTML = headline;
@@ -267,7 +275,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         ring?.classList.add('pulse');
         toast(
           `New client: ${nameOf(l)}`,
-          row ? `Added to ${isCounselor ? 'your' : `${row.counselor.title.split(',')[0]}'s`} caseload. ${Math.max(0, full - cur)} open spots left.` : "Counted in this month's new clients."
+          row ? `Added to ${isCounselor ? 'your' : `${row.counselor.title.split(',')[0]}'s`} caseload. ${spots().open} open ${spots().open === 1 ? 'spot' : 'spots'} left.` : "Counted in this month's new clients."
         );
         return true;
       };
@@ -375,7 +383,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <h2>${isCounselor ? 'Your caseload' : 'Practice caseload'}</h2>
         ${full
           ? `<div class="t-ring" role="img" aria-label="Caseload ${pct} percent full"><svg viewBox="0 0 168 168"><circle class="trk" cx="84" cy="84" r="76"/><circle class="val" cx="84" cy="84" r="76" style="stroke-dasharray:477.5;stroke-dashoffset:477.5"/></svg><div class="mid"><span class="a-num" id="t-pct">0%</span><small>full</small></div></div>
-             <div class="t-sub"><b>${cur}</b> of ${full} clients · <b>${open}</b> open ${open === 1 ? 'spot' : 'spots'}</div>
+             <div class="t-sub">${subHtml()}</div>
              ${fillLine ? `<p class="t-fillline">${esc(fillLine)} <a class="a-link" href="${withBase('/admin/analytics/caseload')}">See your Fill Plan</a></p>` : ''}`
           : `<div class="t-empty" style="text-align:center"><b>No caseload set yet</b>Add a weekly client target to see how full you are.<br><a class="t-act" href="${withBase('/admin/counselor-settings')}">Set caseload</a></div>`}
       </div>
@@ -439,9 +447,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       countUp($('t-pct'), pctNow, 0, '%', 1400);
       // Screen readers hear the new number too (phase 5 step 5).
       body.querySelector('.t-ring')?.setAttribute('aria-label', `Caseload ${pctNow} percent full`);
-      const left = Math.max(0, full - cur);
       const sub = body.querySelector('.t-ringcard .t-sub');
-      if (sub) sub.innerHTML = `<b>${cur}</b> of ${full} clients · <b>${left}</b> open ${left === 1 ? 'spot' : 'spots'}`;
+      if (sub) sub.innerHTML = subHtml();
     }
 
     // Animate in.

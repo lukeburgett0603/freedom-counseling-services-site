@@ -93,7 +93,7 @@ import { withBase } from '../../../lib/url';
   import { leadSourceShortLabel } from '../../../lib/leadSource';
   import { daysSince, targetCaseload, ALMOST_FULL_THRESHOLD, type CounselorCaseload } from '../../../lib/caseload';
 
-  import { buildFillPlan, caseloadTotals, loadFillPlanData, planSentence, paceSentence, stretchSentence, GOAL_MONTHS, DEFAULT_BOOKING_GUESS, MIN_INQUIRIES, type FillPlanData } from '../../../lib/fillPlan';
+  import { buildFillPlan, caseloadTotals, loadFillPlanData, planSentence, paceSentence, stretchSentence, GOAL_MONTHS, DEFAULT_BOOKING_GUESS, DEFAULT_FINISHES_PER_COUNSELOR, MIN_INQUIRIES, type FillPlanData } from '../../../lib/fillPlan';
   import { stepReason } from '../../../lib/marketingSteps';
   import { localDay } from '../../../lib/stepFacts';
   import { loadToday, pickNext, type TodayData } from '../../../lib/nextStep';
@@ -157,26 +157,18 @@ import { withBase } from '../../../lib/url';
   let range: '90' | 'all' = '90';
 
   function practiceTotals() {
-    let cur = 0;
-    let full = 0;
-    const missing: Counselor[] = [];
-    for (const c of counselors) {
+    const missing = counselors.filter((c) => {
       const row = caseloads.get(c.id);
-      const target = targetCaseload(row?.weekly_client_target, row?.full_caseload);
-      if (target === null || row?.current_active_clients == null) {
-        missing.push(c);
-        continue;
-      }
-      cur += row.current_active_clients;
-      full += target;
-    }
-    return { cur, full, missing };
+      return targetCaseload(row?.weekly_client_target, row?.full_caseload) === null || row?.current_active_clients == null;
+    });
+    const { current: cur, full, open, over } = caseloadTotals([...caseloads.values()], counselors.map((c) => c.id));
+    return { cur, full, open, over, missing };
   }
 
   // The percentage moves from where it was, not from zero, after a +/-.
   let shownPct = 0;
   function paintRing() {
-    const { cur, full, missing } = practiceTotals();
+    const { cur, full, open, over, missing } = practiceTotals();
     const pct = full ? Math.round((cur / full) * 100) : 0;
     const C = 2 * Math.PI * 76;
     const val = document.querySelector<SVGCircleElement>('#c-practice .val')!;
@@ -185,7 +177,7 @@ import { withBase } from '../../../lib/url';
     countUp($('c-pct'), pct, '%', shownPct ? 700 : 1400, shownPct);
     shownPct = pct;
     $('c-ring-label').setAttribute('aria-label', `Caseload ${pct} percent full`);
-    $('c-sub').innerHTML = `<b>${cur}</b> of ${full} clients · <b>${Math.max(0, full - cur)}</b> open ${full - cur === 1 ? 'spot' : 'spots'}`;
+    $('c-sub').innerHTML = `<b>${cur}</b> of ${full} clients · <b>${open}</b> open ${open === 1 ? 'spot' : 'spots'}${open && over ? ` · <b>${over}</b> over full` : ''}`;
     const m = $('c-missing');
     m.hidden = counselorMode || missing.length === 0;
     m.textContent = `Not counted yet (no weekly target set): ${missing.map((c) => c.title.split(',')[0]).join(', ')}.`;
@@ -304,8 +296,8 @@ import { withBase } from '../../../lib/url';
     const tiles: [string, string][] = [];
     if (p.open) tiles.push([one(p.toFill), `new clients a month to fill ${p.open} ${p.open === 1 ? 'spot' : 'spots'} in ${p.goalMonths} months`]);
     tiles.push([
-      `${p.open ? '+ ' : ''}${p.finishingSource === 'unknown' ? '?' : one(p.finishing)}`,
-      p.finishingSource === 'unknown' ? 'to replace clients who finish (tell us below)' : `to replace clients who finish in ${p.finishingSource === 'recorded' ? 'a month (last 90 days)' : 'a usual month'}`,
+      `${p.open ? '+ ' : ''}${one(p.finishing)}`,
+      `to replace clients who finish in ${p.finishingSource === 'recorded' ? 'a month (last 90 days)' : p.finishingSource === 'guess' ? 'a month (a starting guess)' : 'a usual month'}`,
     ]);
     if (!counselorMode) {
       const rate = `${Math.round(p.bookingRate * 100)}%`;
@@ -330,10 +322,11 @@ import { withBase } from '../../../lib/url';
       <p class="fp-say">${lead}${aim ? ` <em>${aim}</em>.` : ''}</p>
       <div class="fp-math fp-n${tiles.length}">${tiles.map(([n, l]) => `<div><b class="a-num">${n}</b><span>${l}</span></div>`).join('')}</div>
       ${askFinish || askGuess ? `<form class="fp-ask" id="fp-ask">
-        ${askFinish ? `<label>About how many ${counselorMode ? 'of your clients' : 'clients'} finish in a usual month? <input class="a-input" id="fp-finish" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${fill.finishAnswer ?? ''}" /></label>` : ''}
+        ${askFinish ? `<label>About how many ${counselorMode ? 'of your clients' : 'clients'} finish in a usual month? <input class="a-input" id="fp-finish" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${fill.finishAnswer ?? ''}" placeholder="${DEFAULT_FINISHES_PER_COUNSELOR * counselors.length}" /></label>` : ''}
         ${askGuess ? `<label>About how many inquiries become clients? <select class="a-input" id="fp-guess">${[[25, '1 in 4'], [33, '1 in 3'], [50, 'Half'], [67, '2 in 3'], [75, '3 in 4'], [90, '9 in 10']].map(([v, l]) => `<option value="${v}"${v === guess ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         <button type="submit" class="a-btn">Save</button>
       </form>` : ''}
+      ${p.finishingSource === 'guess' ? `<p class="fp-fine">We're starting with ${DEFAULT_FINISHES_PER_COUNSELOR} clients finishing a month${counselors.length > 1 ? ` for each of your ${counselors.length} counselors` : ''}. Enter your own number to make the plan fit you.</p>` : ''}
       ${askGuess ? `<p class="fp-fine">${p.bookingSource === 'none-booked' ? `None of your last ${fill.requests} inquiries are marked Scheduled, so we're using a guess. If some became clients, mark them in Inquiries.` : `We use your guess until you have ${MIN_INQUIRIES} inquiries in 90 days. Then your own numbers take over.`}</p>` : ''}
       ${counselors.length > 1 && p.open ? `<p class="fp-fine">Where the openings are: ${openings.filter((x) => x.open !== 0).map((x) => `${nameOf(x.c)} ${x.open > 0 ? x.open : `(${-x.open} over full)`}`).join(', ')}.</p>` : ''}
       <p class="fp-fine">This is your goal and your own numbers, not a prediction. It updates as your numbers change.</p>

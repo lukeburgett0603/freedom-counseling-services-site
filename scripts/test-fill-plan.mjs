@@ -1,11 +1,14 @@
 // Checks the Fill Plan's math and wording, and how it changes the next step.
 // Run: npm run test:fill
 import assert from 'node:assert/strict';
-const { buildFillPlan, caseloadBand, caseloadTotals, planSentence, paceSentence, stretchSentence, monthLine } = await import('../supabase/functions/_shared/fillPlan.ts');
+const { buildFillPlan, caseloadBand, caseloadTotals, totalsBand, planSentence, paceSentence, stretchSentence, monthLine } = await import('../supabase/functions/_shared/fillPlan.ts');
 const { buildStepFacts, libraryCandidates, planEntries, rankSteps, stepReason, foundationProgress } = await import('../supabase/functions/_shared/marketingSteps.ts');
 
 const base = { current: 28, full: 40, goalMonths: 3, finishAnswer: 2, finishes: { recorded: 0, trackedDays: 0 }, bookingGuess: null, requests: 12, newClients: 9, historyDays: 200 };
-const plan = (o = {}) => buildFillPlan({ ...base, ...o });
+const plan = (o = {}) => {
+  const i = { ...base, counselors: 1, ...o };
+  return buildFillPlan({ open: Math.max(0, i.full - i.current), ...i });
+};
 const say = (p, who = 'owner') => { const s = planSentence(p, who); return `${s.lead} ${s.aim}`.trim(); };
 
 // The example Luke approved.
@@ -36,8 +39,12 @@ assert.equal(plan({ finishes: { recorded: 9, trackedDays: 60 } }).finishingSourc
 assert.deepEqual([plan({ finishes: { recorded: 9, trackedDays: 90 } }).finishing, plan({ finishes: { recorded: 9, trackedDays: 90 } }).finishingSource], [3, 'recorded']);
 assert.equal(plan({ finishes: { recorded: 1, trackedDays: 200 } }).finishingSource, 'answer'); // a forgotten button
 p = plan({ finishAnswer: null });
-assert.deepEqual([p.finishingSource, p.newClientsPerMonth], ['unknown', 4]);
-assert.match(paceSentence(p), /^Answer the question above/);
+// Not answered: 2 per counselor, labeled as a guess. An answer of 0 is an answer.
+assert.deepEqual([p.finishingSource, p.finishing, p.newClientsPerMonth], ['guess', 2, 6]);
+assert.equal(plan({ finishAnswer: null, counselors: 5 }).finishing, 10);
+assert.deepEqual([plan({ finishAnswer: 0 }).finishingSource, plan({ finishAnswer: 0 }).finishing], ['answer', 0]);
+assert.match(paceSentence(p), /^At your recent pace.*our starting guess for clients who finish\.$/);
+assert.match(paceSentence(plan({ finishAnswer: null, counselors: 5 })), /^If about 10 clients finish a month, that's more than/);
 
 // Full and over full: aim to stay there.
 for (const current of [40, 44]) {
@@ -57,13 +64,21 @@ assert.equal(plan({ finishAnswer: 3 }).pace.kind, 'steady');
 assert.equal(plan({ finishAnswer: 5 }).pace.kind, 'shrinking');
 assert.match(paceSentence(plan({ current: 5, finishAnswer: 2 })), /more than two years/);
 assert.match(paceSentence(plan({ current: 39 })), /about 1 month\. That's inside your goal/);
-assert.equal(buildFillPlan({ ...base, full: 0, current: 0 }), null);
+assert.equal(plan({ full: 0, current: 0 }), null);
 assert.ok(!/will|guarantee|—/.test([p, plan()].map((x) => say(x) + paceSentence(x) + stretchSentence(x)).join(' ').replace('spots will open', '')));
 
 // Bands and totals: only counselors with both numbers, only those in scope.
 assert.deepEqual([0, 59, 60, 89, 90, 99, 100, 130].map((n) => caseloadBand(n, 100)), ['open', 'open', 'filling', 'filling', 'near', 'near', 'full', 'full']);
 const row = (id, weekly, current, full = null) => ({ counselor_page_id: id, weekly_client_target: weekly, current_active_clients: current, full_caseload: full });
-assert.deepEqual(caseloadTotals([row('a', 20, 10), row('b', 20, 30, 34), row('c', null, 5), row('d', 20, null), row('gone', 20, 9)], ['a', 'b', 'c', 'd']), { current: 40, full: 74 });
+assert.deepEqual(caseloadTotals([row('a', 20, 10), row('b', 20, 30, 34), row('c', null, 5), row('d', 20, null), row('gone', 20, 9)], ['a', 'b', 'c', 'd']), { current: 40, full: 74, open: 34, over: 0, counselors: 4 });
+// Someone over full never hides another counselor's openings (found on a real practice, 2026-12-17).
+const busy = caseloadTotals([row('k', 20, 15), row('l', 18, 31), row('s', 16, 54)], ['k', 'l', 's', 't', 'r']);
+assert.deepEqual(busy, { current: 100, full: 108, open: 30, over: 22, counselors: 5 });
+assert.equal(busy.full - busy.current, busy.open - busy.over);
+assert.equal(totalsBand(busy), 'filling'); // not "almost full"
+p = buildFillPlan({ ...base, ...busy, goalMonths: 6, finishAnswer: null, requests: 100, newClients: 70 });
+assert.deepEqual([p.open, p.finishing, p.newClientsPerMonth, p.inquiriesPerMonth], [30, 10, 15, 22]);
+assert.equal(totalsBand(caseloadTotals([row('k', 20, 41), row('s', 16, 54)], ['k', 's'])), 'full');
 
 // ---- the step library ----
 const counselor = (id, availability_status = 'accepting') => ({ id, title: `${id} Lee, LPCC`, images: { headshot: { url: 'x' } }, session_rate_usd: 100, availability_status });
