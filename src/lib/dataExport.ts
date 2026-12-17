@@ -4,6 +4,11 @@
 
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { exportInquiryTables } from './inquiries';
+
+// Inquiries may live on the HIPAA service on AWS (lib/inquiries.ts), so
+// these three come from there, not from Supabase.
+const INQUIRY_TABLES = new Set(['leads', 'lead_notes', 'lead_events']);
 
 // Everything that is the practice's own data. admin_users is deliberately
 // excluded: logins belong to each person, and passwords are never readable.
@@ -19,6 +24,8 @@ export const EXPORT_TABLES: { table: string; label: string }[] = [
   { table: 'marketing_step_status', label: 'Marketing steps (done, set aside)' },
   { table: 'marketing_custom_steps', label: 'Marketing steps added for you' },
   { table: 'counselor_caseload', label: 'Caseload settings' },
+  { table: 'fill_plan', label: 'Fill Plan settings' },
+  { table: 'caseload_finishes', label: 'Clients finished (dates only)' },
   { table: 'review_snapshots', label: 'Google review log' },
   { table: 'business', label: 'Business info and settings' },
   { table: 'pages', label: 'Website pages and articles' },
@@ -70,10 +77,19 @@ export async function buildDataExport(
   const problems: string[] = [];
   let allJson = '';
 
+  let inquiryTables: Promise<Record<string, Record<string, unknown>[]>> | null = null;
+  const inquiryRows = async (table: string) => {
+    inquiryTables ??= exportInquiryTables().then((res) => {
+      if (res.error) throw new Error(res.error.message);
+      return res.data as unknown as Record<string, Record<string, unknown>[]>;
+    });
+    return (await inquiryTables)[table] ?? [];
+  };
+
   for (const [i, { table, label }] of EXPORT_TABLES.entries()) {
     onProgress(`Exporting ${label.toLowerCase()} (${i + 1} of ${EXPORT_TABLES.length})...`);
     try {
-      const rows = await fetchAll(supabase, table);
+      const rows = INQUIRY_TABLES.has(table) ? await inquiryRows(table) : await fetchAll(supabase, table);
       const json = JSON.stringify(rows, null, 2);
       allJson += json;
       files[`data/${table}.json`] = strToU8(json);

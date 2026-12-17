@@ -23,7 +23,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type { PartnerHealthRow } from '../_shared/partnerHealth.ts';
 import { loadStepData, weeklySteps, type RankRow } from '../_shared/marketingSteps.ts';
+import { buildFillPlan, loadFillPlanData, monthLine } from '../_shared/fillPlan.ts';
 import { composeDigest, type DigestPartner } from '../_shared/weeklyDigest.ts';
+import { currentProblems, type ConnectedSiteCheck } from '../_shared/connectedSite.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -74,7 +76,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: biz } = await db
     .from('business')
-    .select('id, display_name, website_domain, lead_notification_email, partner_digest_enabled, partner_digest_email, partner_digest_last_sent_at, digest_include_step')
+    .select('id, display_name, website_domain, lead_notification_email, partner_digest_enabled, partner_digest_email, partner_digest_last_sent_at, digest_include_step, site_mode, connected_site_url, connected_site_check, service_plan')
     .maybeSingle();
   if (!biz) return json({ error: 'No business record' }, 500);
 
@@ -87,13 +89,15 @@ Deno.serve(async (req: Request) => {
 
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * DAY).toISOString();
+  const weekAgoDay = weekAgo.slice(0, 10);
   const includeStep = biz.digest_include_step !== false;
 
-  const [pRes, hRes, refRes, toldRes, steps] = await Promise.all([
+  const [pRes, hRes, refRes, toldRes, stepData, fill] = await Promise.all([
     db.from('referral_partners').select('id, name, status, archived_at, created_at, priority, next_follow_up').is('archived_at', null),
     db.from('referral_partner_health').select('*'),
-    db.from('leads').select('referral_partner_id').not('referral_partner_id', 'is', null).is('lead_magnet_id', null).gte('created_at', weekAgo).limit(1000),
-    db.from('leads').select('id').is('referral_partner_id', null).is('lead_magnet_id', null).in('lead_source', REFERRAL_LEAD_SOURCES).gte('created_at', weekAgo).limit(1000),
+    // Name-free counts (0103), never inquiry rows: the last 7 days by UTC day.
+    db.from('inquiry_daily_counts').select('dimension, value').eq('metric', 'partner_referrals').gte('day', weekAgoDay).limit(1000),
+    db.from('inquiry_daily_counts').select('value').eq('metric', 'source_no_partner').in('dimension', REFERRAL_LEAD_SOURCES).gte('day', weekAgoDay).limit(1000),
     // The practice's step: same library and queries as Today (owner view).
     includeStep
       ? loadStepData(db, {
@@ -106,24 +110,50 @@ Deno.serve(async (req: Request) => {
             .limit(1000)
             .then((r: { data: RankRow[] | null }) => r.data ?? []),
         })
-          .then(({ facts, status, custom }) => weeklySteps(facts, status, custom))
           .catch((e: unknown) => {
             console.error('send-partner-digest: step not loaded', e);
             return null;
           })
       : Promise.resolve(null),
+    // The Fill Plan's numbers (0104). Missing just leaves its line out.
+    includeStep ? loadFillPlanData(db, null).catch(() => null) : Promise.resolve(null),
   ]);
   if (pRes.error) return json({ error: pRes.error.message }, 500);
+  const partners = (pRes.data ?? []) as DigestPartner[];
+  const health = (hRes.data ?? []) as PartnerHealthRow[];
+  // The Fill Plan picks the step, as on Today and Caseload.
+  const steps = stepData
+    ? weeklySteps(stepData.facts, stepData.status, stepData.custom, { data: fill, partners, lastContact: new Map(health.map((h) => [h.partner_id, h.last_contact_on])) })
+    : null;
+  const plan = fill && stepData ? buildFillPlan({ ...fill, ...stepData.facts.caseload }) : null;
+  const spots = plan?.open ? `You have ${plan.open} open ${plan.open === 1 ? 'spot' : 'spots'}. ` : '';
+  const planLine = plan && fill ? monthLine(plan, fill.monthRequests, 'owner') : '';
 
-  const site = biz.website_domain ? `https://${String(biz.website_domain).replace(/^https?:\/\//, '').replace(/\/+$/, '')}` : '';
+  // Links go to the admin. On a connected site, website_domain is the
+  // practice's own website (no admin there), so use the dashboard address
+  // the website check saved.
+  const portalHost = biz.site_mode === 'connected' ? (biz.connected_site_check as ConnectedSiteCheck | null)?.portal_host : null;
+  const site = portalHost
+    ? `https://${portalHost}`
+    : biz.site_mode === 'connected'
+      ? ''
+      : biz.website_domain
+        ? `https://${String(biz.website_domain).replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
+        : '';
   const digest = composeDigest({
     now,
     site,
-    partners: (pRes.data ?? []) as DigestPartner[],
-    health: (hRes.data ?? []) as PartnerHealthRow[],
-    referralsByPartner: (refRes.data ?? []).map((l: { referral_partner_id: string }) => l.referral_partner_id),
-    unlinked: (toldRes.data ?? []).length,
+    partners,
+    health,
+    referralsByPartner: ((refRes.data ?? []) as { dimension: string; value: number }[]).flatMap((r) => Array(r.value).fill(r.dimension)),
+    unlinked: ((toldRes.data ?? []) as { value: number }[]).reduce((n, r) => n + r.value, 0),
     steps,
+    plan: planLine ? `${spots}${planLine}` : null,
+    // Connect: what Monday's website check (check-connected-site-weekly, which runs first) still sees wrong.
+    website:
+      biz.site_mode === 'connected' && biz.connected_site_url
+        ? { url: biz.connected_site_url, problems: currentProblems(biz.connected_site_check as ConnectedSiteCheck | null), dfy: biz.service_plan === 'done_for_you' }
+        : null,
     test: Boolean(testTo),
   });
   if (digest.nothing && !testTo && !dryRun) return json({ skipped: 'nothing to report' });

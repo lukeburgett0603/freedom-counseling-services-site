@@ -9,6 +9,7 @@
 // Privacy: counts and partner names only. Never a client's name or details.
 import { partnerHealth, type PartnerHealthRow } from './partnerHealth.ts';
 import { SYSTEM_STEP_LABELS, type Candidate, type PlanEntry } from './marketingSteps.ts';
+import type { SiteProblem } from './connectedSite.ts';
 
 export type DigestPartner = {
   id: string;
@@ -28,6 +29,10 @@ export type DigestInput = {
   referralsByPartner: string[]; // partner ids of this week's referred inquiries, one per inquiry
   unlinked: number; // referred inquiries not linked to a partner
   steps: { step: Candidate | null; weDoing: Candidate[]; weDone: PlanEntry[] } | null; // null = left out
+  plan?: string | null; // the Fill Plan's line (counts only), shown above the step
+  // A connected site's latest weekly check (Connect): problems still open.
+  // Empty or missing for a site we built.
+  website?: { url: string; problems: SiteProblem[]; dfy: boolean } | null;
   test: boolean;
 };
 
@@ -98,16 +103,29 @@ export function composeDigest(i: DigestInput): Digest {
   const planLink = i.site ? `${i.site}/admin/marketing-plan/` : '';
   const stepLink = step?.link ? link(step.link.href) : '';
 
-  const nothing = !step && !weDoing.length && !weDone.length && partnersQuiet;
+  const siteProblems = i.website?.problems ?? [];
+  const nothing = !step && !weDoing.length && !weDone.length && partnersQuiet && !siteProblems.length;
+  const SITE_LINES: Record<SiteProblem, string> = {
+    'form-missing': "We couldn't find the inquiry form on your website. New inquiries may not be reaching you.",
+    'other-form': 'Your website has another form besides ours, so some inquiries may not reach your dashboard.',
+    unreachable: "We couldn't reach your website when we checked it.",
+  };
+  const siteItems = siteProblems.map((p) => SITE_LINES[p]);
+  const siteNote = i.website?.dfy ? "We're on it." : 'Open Website connection to fix it, then choose Check my website.';
+  const connectLink = i.site ? `${i.site}/admin/connect/` : '';
 
   // ---------------------------------------------------------------- html
   const h2 = (t: string) => `<p style="margin:26px 0 8px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;">${esc(t)}</p>`;
   const list = (items: string[]) => `<ul style="margin:0;padding-left:20px;">${items.map((x) => `<li style="margin:0 0 4px;">${x}</li>`).join('')}</ul>`;
   const sub = (title: string, items: string[]) => (items.length ? `<p style="margin:14px 0 6px;font-weight:600;">${esc(title)}</p>${list(items)}` : '');
 
+  const websiteHtml = siteItems.length
+    ? `${h2('Your website')}${list(siteItems.map(esc))}<p style="margin:6px 0 0;font-size:13px;color:#6b7280;">${esc(siteNote)}${connectLink && !i.website?.dfy ? ` <a href="${connectLink}">Open Website connection</a>` : ''}</p>`
+    : '';
   let stepHtml = '';
   if (step) {
     stepHtml = `${h2('Your step this week')}
+${i.plan ? `<p style="margin:0 0 12px;color:#374151;">${esc(i.plan)}</p>` : ''}
 <div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px;">
 <p style="margin:0 0 4px;font-size:12.5px;color:#6b7280;">${esc(SYSTEM_STEP_LABELS[step.step])}${step.time ? ` &middot; ${esc(step.time.toLowerCase())}` : ''}</p>
 <p style="margin:0 0 8px;font-size:17px;font-weight:600;line-height:1.35;">${esc(step.title)}</p>
@@ -140,6 +158,7 @@ ${list([
   const footer = `You get this email every Monday because it's turned on in your admin (Settings, Emails).${planLink ? ` See every step on your <a href="${planLink}">marketing plan</a>.` : ''} Client names are never included.`;
   const html = `<div style="${FONT}font-size:15px;line-height:1.55;color:#1f2328;max-width:600px;">
 <p style="margin:0 0 6px;">${esc(intro)}</p>
+${websiteHtml}
 ${stepHtml}
 ${weHtml}
 ${partnersHtml}
@@ -149,8 +168,9 @@ ${partnersHtml}
   // ---------------------------------------------------------------- text
   const tsec = (title: string, items: string[]) => (items.length ? `${title}\n${items.map((x) => `- ${strip(x)}`).join('\n')}\n\n` : '');
   let text = `${intro}\n\n`;
+  if (siteItems.length) text += `YOUR WEBSITE\n${siteItems.map((x) => `- ${x}`).join('\n')}\n${siteNote}${connectLink && !i.website?.dfy ? ` ${connectLink}` : ''}\n\n`;
   if (step) {
-    text += `YOUR STEP THIS WEEK\n${step.title}\n${SYSTEM_STEP_LABELS[step.step]}${step.time ? `, ${step.time.toLowerCase()}` : ''}\n`;
+    text += `YOUR STEP THIS WEEK\n${i.plan ? `${i.plan}\n\n` : ''}${step.title}\n${SYSTEM_STEP_LABELS[step.step]}${step.time ? `, ${step.time.toLowerCase()}` : ''}\n`;
     if (step.why) text += `${step.why}\n`;
     text += step.howTo.map((x, n) => `${n + 1}. ${x}`).join('\n') + '\n';
     if (stepLink) text += `${step.link!.text}: ${stepLink}\n`;

@@ -28,7 +28,51 @@ export type ConnectedSiteCheck = {
   // Set by TMC on the admin screen when the check can't see an embed that
   // is really there (e.g. inside a Wix embed box).
   form_confirmed_by_hand?: boolean;
+  // The dashboard's own address, saved by Check my website so the weekly
+  // check (check-connected-site-weekly) knows what to look for.
+  portal_host?: string;
+  // Who ran it: a person on the admin screen, or the Monday schedule.
+  source?: 'manual' | 'weekly';
+  // When the weekly check last emailed about a new problem.
+  alerted_at?: string | null;
+  // True once any check has found the form or the link, and kept after, so a
+  // week the site was down doesn't hide that the form later went missing.
+  set_up?: boolean;
 };
+
+/** Carries set_up forward from the previous check. */
+export function withSetUp(prev: Partial<ConnectedSiteCheck> | null | undefined, next: ConnectedSiteCheck): ConnectedSiteCheck {
+  return { ...next, set_up: Boolean(next.form || next.link || prev?.set_up || prev?.form || prev?.link) };
+}
+
+/** Problems a check shows right now, in plain words (for emails and the Monday email). */
+export type SiteProblem = 'unreachable' | 'form-missing' | 'other-form';
+
+export function currentProblems(c: Partial<ConnectedSiteCheck> | null | undefined): SiteProblem[] {
+  if (!c || !c.checked_at) return [];
+  if (c.error) return ['unreachable'];
+  const out: SiteProblem[] = [];
+  if (!c.form && !c.link) out.push('form-missing');
+  if ((c.other_forms ?? 0) > 0) out.push('other-form');
+  return out;
+}
+
+/**
+ * Problems that are new since the last check, so an alert goes out once when
+ * something breaks, not every week it stays broken (Today and the Monday
+ * email keep showing it). A form that was never set up isn't "new": setup
+ * isn't finished yet, and the setup steps already say so.
+ */
+export function newProblems(prev: Partial<ConnectedSiteCheck> | null | undefined, next: ConnectedSiteCheck): SiteProblem[] {
+  const before = new Set(currentProblems(prev));
+  const wasSetUp = Boolean(prev && (prev.form || prev.link || prev.set_up));
+  return currentProblems(next).filter((p) => {
+    if (before.has(p)) return false;
+    if (p === 'form-missing') return wasSetUp;
+    if (p === 'unreachable') return Boolean(prev?.checked_at);
+    return true;
+  });
+}
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

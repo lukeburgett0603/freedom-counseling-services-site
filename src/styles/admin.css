@@ -846,6 +846,13 @@ html.cmc-admin [hidden] {
   color: var(--a-fg);
   font-weight: 500;
 }
+.t-ringcard .t-fillline {
+  max-width: 30ch;
+  margin: 10px 0 0;
+  color: var(--a-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
 
 .t-kpis {
   display: grid;
@@ -2064,6 +2071,200 @@ html.cmc-admin [hidden] {
 .c-notes b {
   color: var(--a-fg);
   font-weight: 500;
+}
+
+/* The Fill Plan, on Caseload (2026-12-17). */
+.fp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.fp .fp-top h2 {
+  margin: 0;
+}
+.fp-goal,
+.fp-ask label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--a-muted);
+  font-size: 13.5px;
+}
+.fp .a-input {
+  width: auto;
+  padding: 7px 10px;
+}
+.fp input.a-input {
+  width: 84px;
+}
+.fp-say {
+  max-width: 34ch;
+  margin: 14px 0 20px;
+  color: var(--a-fg);
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.fp-say em {
+  color: var(--a-accent);
+  font-style: normal;
+}
+.fp-math {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--a-line);
+  border-radius: 12px;
+  background: var(--a-line);
+}
+.fp-math.fp-n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fp-math.fp-n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fp-math > div {
+  padding: 14px 16px;
+  background: var(--a-panel);
+}
+.fp-math > div:last-child {
+  background: linear-gradient(var(--a-accent-soft), var(--a-accent-soft)), var(--a-panel);
+}
+.fp-math b {
+  display: block;
+  color: var(--a-fg);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.fp-math > div:last-child b {
+  color: var(--a-accent);
+}
+.fp-math span {
+  display: block;
+  margin-top: 4px;
+  color: var(--a-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.fp-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: 16px;
+}
+.fp-ask .a-btn {
+  padding: 7px 14px;
+}
+.fp-fine,
+.fp-note {
+  margin: 12px 0 0;
+  color: var(--a-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.fp-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px 12px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+.fp-bar b {
+  font-weight: 500;
+}
+.fp-bar .t-track {
+  grid-column: 1 / -1;
+}
+.fp-bar .fp-now {
+  background: var(--a-muted);
+  box-shadow: none;
+}
+.fp-do {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fp-do li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--a-line);
+  font-size: 14px;
+}
+.fp-do li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.fp-do b {
+  color: var(--a-fg);
+  font-weight: 500;
+}
+.fp-do span {
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.fp-do span.ok {
+  color: var(--a-good);
+}
+.fp-do p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.fp-next {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--a-line);
+}
+.fp-next > span {
+  display: block;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.fp-next > b {
+  display: block;
+  margin-top: 2px;
+  color: var(--a-fg);
+  font-size: 16px;
+  font-weight: 500;
+}
+.fp-next > p {
+  margin: 4px 0 0;
+  color: var(--a-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fp-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+.t-toast .t-undo {
+  pointer-events: none;
+}
+.t-toast.show .t-undo {
+  pointer-events: auto;
+}
+@media (max-width: 760px) {
+  .fp-math,
+  .fp-math.fp-n3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-math.fp-n3 > div:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 860px) {

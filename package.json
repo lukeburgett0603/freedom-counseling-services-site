@@ -7,6 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "test:fill": "node --experimental-strip-types --no-warnings scripts/test-fill-plan.mjs",
     "test:trends": "node --experimental-strip-types --no-warnings scripts/test-inquiry-trends.mjs",
     "dev": "astro dev",
     "build": "node scripts/check-admin-words.mjs && astro build",

@@ -4,12 +4,17 @@
 //
 // Two sources, kept distinct:
 //   - How full each counselor is: counselor_caseload.current_active_clients
-//     vs. their target caseload (weekly target x 1.5, lib/caseload.ts).
+//     vs. their target caseload (their own number, or weekly target x 2).
 //     Booking a client adds one automatically (0074); clients finishing
 //     treatment are counted down here with the minus button, since an
-//     inquiry never records when therapy ends.
+//     inquiry never records when therapy ends. Each press also saves the
+//     date (caseload_finishes, 0104), which the Fill Plan uses.
 //   - New clients from marketing: leads marked Scheduled, dated by
 //     scheduled_at, credited by assigned_counselor_page_id.
+//
+// On top: the Fill Plan (lib/fillPlan.ts, 2026-12-17), what it takes to fill
+// the open spots. Owners/agency get inquiries to aim for, their pace and three
+// things to do this month; a counselor login gets new clients to aim for.
 //
 // Owners/agency see the practice and every counselor. A linked counselor
 // sees "My caseload": only their own card (RLS on counselor_caseload and
@@ -36,7 +41,8 @@ import { withBase } from '../../../lib/url';
   </div>
 
   <div id="c-body" hidden>
-    <div class="t-grid" style="margin-top:0">
+    <div id="fp" class="t-grid" style="margin-top:0" hidden></div>
+    <div class="t-grid" id="c-top" style="margin-top:0">
       <div class="t-card t-s5 t-ringcard" id="c-practice">
         <h2 id="c-ring-title">Practice caseload</h2>
         <div class="t-ring" role="img" id="c-ring-label">
@@ -70,7 +76,8 @@ import { withBase } from '../../../lib/url';
           <li><b>A new client</b> is an inquiry marked Scheduled, counted in the month it was marked.</li>
           <li><b>Caseload</b> goes up by one automatically when an inquiry is marked Scheduled, and back down if it's moved out of Scheduled.</li>
           <li><b>When a client finishes</b>, press − on that counselor's card. Nothing else knows when therapy ends.</li>
-          <li><b>Full caseload</b> is clients per week × 1.5, because some clients come every other week or monthly.</li>
+          <li><b>Full caseload</b> is the number each counselor set, or clients per week × 2, because some clients come every other week or monthly.</li>
+          <li><b>The Fill Plan</b> only counts what's recorded. If someone calls or writes through a directory, add them with "+ Add inquiry" in Inquiries.</li>
         </ul>
         <p class="i-hint" id="c-unassigned" hidden></p>
       </div>
@@ -81,9 +88,15 @@ import { withBase } from '../../../lib/url';
 
 <script>
   import { supabase, initAdminAuth, type AdminUser } from '../../../lib/adminAuth';
+  import { listInquiries } from '../../../lib/inquiries';
   import { withBase } from '../../../lib/url';
   import { leadSourceShortLabel } from '../../../lib/leadSource';
   import { daysSince, targetCaseload, ALMOST_FULL_THRESHOLD, type CounselorCaseload } from '../../../lib/caseload';
+
+  import { buildFillPlan, caseloadTotals, loadFillPlanData, planSentence, paceSentence, stretchSentence, GOAL_MONTHS, DEFAULT_BOOKING_GUESS, MIN_INQUIRIES, type FillPlanData } from '../../../lib/fillPlan';
+  import { stepReason } from '../../../lib/marketingSteps';
+  import { localDay } from '../../../lib/stepFacts';
+  import { loadToday, pickNext, type TodayData } from '../../../lib/nextStep';
 
   // A count no one has confirmed in this long gets flagged.
   const STALE_AFTER_DAYS = 30;
@@ -111,13 +124,17 @@ import { withBase } from '../../../lib/url';
     requestAnimationFrame(step);
   }
   let toastTimer: number | undefined;
-  function toast(title: string, sub: string, error = false) {
+  function toast(title: string, sub: string, error = false, undo?: () => void) {
     const t = $('t-toast');
     t.classList.toggle('err', error);
-    t.innerHTML = `<span class="t-ok">${error ? '!' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>'}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span>`;
+    t.innerHTML = `<span class="t-ok">${error ? '!' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>'}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${undo ? '<button type="button" class="t-act t-undo">Undo</button>' : ''}`;
+    t.querySelector('.t-undo')?.addEventListener('click', () => {
+      t.classList.remove('show');
+      undo!();
+    });
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => t.classList.remove('show'), 3800);
+    toastTimer = window.setTimeout(() => t.classList.remove('show'), undo ? 8000 : 3800);
   }
   function spotsText(open: number): string {
     if (open > 0) return `${open} open spot${open === 1 ? '' : 's'}`;
@@ -266,24 +283,150 @@ import { withBase } from '../../../lib/url';
     setTimeout(() => document.querySelectorAll<HTMLElement>('#c-sources [data-w]').forEach((el) => (el.style.width = `${el.dataset.w}%`)), 60);
   }
 
+  // ------------------------------------------------------- the Fill Plan
+  let fill: FillPlanData | null = null;
+  let scope = 'practice';
+  // Owners and the agency: the same data and choice as Today's card.
+  let todayData: TodayData | null = null;
+
+  const one = (n: number) => String(Math.round(n * 10) / 10);
+  const nameOf = (c: Counselor) => esc(c.title.split(',')[0]);
+
+  function renderPlan() {
+    const box = $('fp');
+    const p = fill ? buildFillPlan({ ...fill, ...caseloadTotals([...caseloads.values()], counselors.map((c) => c.id)) }) : null;
+    box.hidden = !p;
+    $('c-top').style.marginTop = p ? '' : '0';
+    if (!p || !fill) return void (box.innerHTML = '');
+    const who = counselorMode ? 'counselor' : 'owner';
+    const { lead, aim } = planSentence(p, who);
+
+    const tiles: [string, string][] = [];
+    if (p.open) tiles.push([one(p.toFill), `new clients a month to fill ${p.open} ${p.open === 1 ? 'spot' : 'spots'} in ${p.goalMonths} months`]);
+    tiles.push([
+      `${p.open ? '+ ' : ''}${p.finishingSource === 'unknown' ? '?' : one(p.finishing)}`,
+      p.finishingSource === 'unknown' ? 'to replace clients who finish (tell us below)' : `to replace clients who finish in ${p.finishingSource === 'recorded' ? 'a month (last 90 days)' : 'a usual month'}`,
+    ]);
+    if (!counselorMode) {
+      const rate = `${Math.round(p.bookingRate * 100)}%`;
+      tiles.push([rate, p.bookingSource === 'recorded' ? `of your inquiries become clients (${fill.newClients} of ${fill.requests}, last 90 days)` : 'of your inquiries become clients (a starting guess)']);
+    }
+    tiles.push([`= ${counselorMode ? p.newClientsPerMonth : p.inquiriesPerMonth}`, `${counselorMode ? 'new clients' : 'inquiries'} a month to aim for`]);
+
+    const askFinish = p.finishingSource !== 'recorded';
+    const askGuess = !counselorMode && p.bookingSource !== 'recorded';
+    const guess = fill.bookingGuess ?? DEFAULT_BOOKING_GUESS;
+    const openings = counselors
+      .map((c) => {
+        const row = caseloads.get(c.id);
+        const t = targetCaseload(row?.weekly_client_target, row?.full_caseload);
+        return t === null || row?.current_active_clients == null ? null : { c, open: t - row.current_active_clients };
+      })
+      .filter((x): x is { c: Counselor; open: number } => Boolean(x))
+      .sort((a, b) => b.open - a.open);
+
+    let html = `<section class="t-card t-s12 fp">
+      <div class="fp-top"><h2>Your Fill Plan</h2>${p.open ? `<label class="fp-goal">I'd like to be full in <select class="a-input" id="fp-goal">${GOAL_MONTHS.map((m) => `<option value="${m}"${m === p.goalMonths ? ' selected' : ''}>${m} months</option>`).join('')}</select></label>` : ''}</div>
+      <p class="fp-say">${lead}${aim ? ` <em>${aim}</em>.` : ''}</p>
+      <div class="fp-math fp-n${tiles.length}">${tiles.map(([n, l]) => `<div><b class="a-num">${n}</b><span>${l}</span></div>`).join('')}</div>
+      ${askFinish || askGuess ? `<form class="fp-ask" id="fp-ask">
+        ${askFinish ? `<label>About how many ${counselorMode ? 'of your clients' : 'clients'} finish in a usual month? <input class="a-input" id="fp-finish" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${fill.finishAnswer ?? ''}" /></label>` : ''}
+        ${askGuess ? `<label>About how many inquiries become clients? <select class="a-input" id="fp-guess">${[[25, '1 in 4'], [33, '1 in 3'], [50, 'Half'], [67, '2 in 3'], [75, '3 in 4'], [90, '9 in 10']].map(([v, l]) => `<option value="${v}"${v === guess ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+        <button type="submit" class="a-btn">Save</button>
+      </form>` : ''}
+      ${askGuess ? `<p class="fp-fine">${p.bookingSource === 'none-booked' ? `None of your last ${fill.requests} inquiries are marked Scheduled, so we're using a guess. If some became clients, mark them in Inquiries.` : `We use your guess until you have ${MIN_INQUIRIES} inquiries in 90 days. Then your own numbers take over.`}</p>` : ''}
+      ${counselors.length > 1 && p.open ? `<p class="fp-fine">Where the openings are: ${openings.filter((x) => x.open !== 0).map((x) => `${nameOf(x.c)} ${x.open > 0 ? x.open : `(${-x.open} over full)`}`).join(', ')}.</p>` : ''}
+      <p class="fp-fine">This is your goal and your own numbers, not a prediction. It updates as your numbers change.</p>
+    </section>`;
+
+    if (!counselorMode) {
+      const top = Math.max(p.nowPerMonth ?? 0, p.inquiriesPerMonth, 1);
+      const bar = (l: string, v: number, cls: string) => `<div class="fp-bar"><span>${l}</span><b>${v < 3 ? one(v) : `${Number.isInteger(v) ? '' : 'About '}${Math.round(v)}`} a month</b><div class="t-track"><div class="t-fill ${cls}" style="width:${Math.round((v / top) * 100)}%"></div></div></div>`;
+      const picked = todayData ? pickNext({ ...todayData, caseloads: [...caseloads.values()], fill }) : null;
+      const actions = picked?.actions ?? [];
+      const next = picked?.next ?? null;
+      const nextHref = next?.link ? (next.link.href.startsWith('/admin') ? withBase(next.link.href) : next.link.href) : '';
+      html += `<section class="t-card t-s5 fp"><h2>Where you are now</h2>
+          ${p.nowPerMonth === null ? '' : bar('Inquiries you get now', p.nowPerMonth, 'fp-now')}
+          ${p.inquiriesPerMonth ? bar('Inquiries to aim for', p.inquiriesPerMonth, '') : ''}
+          <p class="fp-note">${paceSentence(p)} ${stretchSentence(p)}</p></section>
+        <section class="t-card t-s7 fp"><h2>This month, do these three things</h2>
+          <ul class="fp-do">${actions.map((a) => `<li><b>${esc(a.title)}</b><span class="${a.of && a.n >= a.of ? 'ok' : ''}">${a.of ? `${a.n} of ${a.of}` : ''}</span><p>${esc(a.why)}</p></li>`).join('')}</ul>
+          ${next ? `<div class="fp-next"><span>${picked!.agencyView ? 'Our next step' : 'Your next step'}</span><b>${esc(next.title)}</b><p>${esc(stepReason(next, picked!.facts.band))}</p>
+            <div class="fp-go">${nextHref ? `<a class="a-btn a-btn-primary" href="${esc(nextHref)}"${/^https?:/.test(nextHref) ? ' target="_blank" rel="noopener"' : ''}>${esc(next.link!.text)}</a>` : ''}<a class="${nextHref ? 't-act' : 'a-btn a-btn-primary'}" href="${withBase('/admin/today')}">See it on Today</a></div></div>` : '<p class="fp-fine">You\'re caught up. New steps show up here and on Today.</p>'}</section>`;
+    }
+    box.innerHTML = html;
+  }
+
+  async function savePlan(patch: { goal_months?: number; finish_per_month?: number | null; booking_guess?: number }) {
+    if (!fill) return;
+    const next = {
+      goal_months: patch.goal_months ?? fill.goalMonths,
+      finish_per_month: patch.finish_per_month === undefined ? fill.finishAnswer : patch.finish_per_month,
+      booking_guess: patch.booking_guess ?? fill.bookingGuess,
+    };
+    const { error } = await supabase
+      .from('fill_plan')
+      .upsert({ scope, counselor_page_id: scope === 'practice' ? null : scope, ...next, updated_at: new Date().toISOString() }, { onConflict: 'scope' });
+    if (error) {
+      renderPlan(); // back to what's saved
+      return toast("That didn't save", error.message, true);
+    }
+    fill = { ...fill, goalMonths: next.goal_months, finishAnswer: next.finish_per_month, bookingGuess: next.booking_guess };
+    renderPlan();
+    toast('Plan updated', 'Your numbers below use it right away.');
+  }
+
+  async function setCount(id: string, next: number): Promise<string | null> {
+    const row = caseloads.get(id)!;
+    const now = new Date().toISOString();
+    const { error } = await supabase.from('counselor_caseload').update({ current_active_clients: next, updated_at: now }).eq('counselor_page_id', id);
+    if (error) return error.message;
+    row.current_active_clients = next;
+    row.updated_at = now;
+    renderTeam();
+    paintRing();
+    renderPlan();
+    return null;
+  }
+
   async function step(id: string, delta: number, btn: HTMLButtonElement) {
     const row = caseloads.get(id);
     if (!row || row.current_active_clients == null) return;
-    const next = Math.max(0, Math.min(200, row.current_active_clients + delta));
-    if (next === row.current_active_clients) return;
+    const before = row.current_active_clients;
+    const next = Math.max(0, Math.min(200, before + delta));
+    if (next === before) return;
     btn.disabled = true;
-    const now = new Date().toISOString();
-    const { error } = await supabase.from('counselor_caseload').update({ current_active_clients: next, updated_at: now }).eq('counselor_page_id', id);
+    // A finished client is also saved by date (no name), for the Fill Plan.
+    let finishId: string | null = null;
+    if (delta < 0 && fill) {
+      const { data } = await supabase.from('caseload_finishes').insert({ counselor_page_id: id, finished_on: localDay() }).select('id').single();
+      finishId = (data as { id: string } | null)?.id ?? null;
+    }
+    const dropFinish = async () => {
+      if (finishId) await supabase.from('caseload_finishes').delete().eq('id', finishId);
+      if (finishId && fill) fill.finishes.recorded -= 1;
+      finishId = null;
+    };
+    if (finishId && fill) fill.finishes.recorded += 1;
+    const err = await setCount(id, next);
     btn.disabled = false;
-    if (error) return toast("That didn't save", error.message, true);
-    row.current_active_clients = next;
-    row.updated_at = now;
+    if (err) {
+      await dropFinish();
+      return toast("That didn't save", err, true);
+    }
     const c = counselors.find((x) => x.id === id)!;
-    renderTeam();
-    paintRing();
+    const whose = counselorMode || counselors.length === 1 ? 'Your' : `${c.title.split(',')[0]}'s`;
     toast(
       delta < 0 ? 'Client finished' : 'Client added',
-      `${counselorMode ? 'Your' : `${c.title.split(',')[0]}'s`} caseload is now ${next} of ${targetCaseload(row.weekly_client_target, row.full_caseload)}.`
+      `${whose} caseload is now ${next} of ${targetCaseload(row.weekly_client_target, row.full_caseload)}.`,
+      false,
+      async () => {
+        await dropFinish();
+        // Step back from the count now, in case it changed again since.
+        const undoErr = await setCount(id, Math.max(0, (row.current_active_clients ?? next) - delta));
+        if (undoErr) toast("That didn't save", undoErr, true);
+      }
     );
   }
 
@@ -309,6 +452,7 @@ import { withBase } from '../../../lib/url';
       $('c-ring-title').textContent = 'Your caseload';
       $('c-team-title').firstChild!.textContent = 'Your count';
     }
+    renderPlan();
     requestAnimationFrame(() => {
       paintRing();
       renderKpis();
@@ -329,6 +473,18 @@ import { withBase } from '../../../lib/url';
     }
   });
 
+  document.addEventListener('change', (e) => {
+    const t = e.target as HTMLSelectElement;
+    if (t.id === 'fp-goal') void savePlan({ goal_months: Number(t.value) });
+  });
+  document.addEventListener('submit', (e) => {
+    if ((e.target as HTMLElement).id !== 'fp-ask') return;
+    e.preventDefault();
+    const f = document.getElementById('fp-finish') as HTMLInputElement | null;
+    const g = document.getElementById('fp-guess') as HTMLSelectElement | null;
+    void savePlan({ ...(f ? { finish_per_month: f.value === '' ? null : Number(f.value) } : {}), ...(g ? { booking_guess: Number(g.value) } : {}) });
+  });
+
   async function load(user: AdminUser) {
     if (user.role === 'staff') {
       if (!user.linked_counselor_page_id) return void (window.location.href = withBase('/admin/today'));
@@ -339,13 +495,27 @@ import { withBase } from '../../../lib/url';
     const mine = user.linked_counselor_page_id;
     let pagesQ = supabase.from('pages').select('id, title, availability_status').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title');
     let caseQ = supabase.from('counselor_caseload').select('*');
-    let leadsQ = supabase.from('leads').select('id, status, scheduled_at, created_at, assigned_counselor_page_id, lead_magnet_id, lead_source');
+    const leadsQ = listInquiries({
+      columns: 'id, status, scheduled_at, created_at, assigned_counselor_page_id, lead_magnet_id, lead_source',
+      counselorPageId: counselorMode && mine ? mine : null,
+    });
     if (counselorMode && mine) {
       pagesQ = pagesQ.eq('id', mine);
       caseQ = caseQ.eq('counselor_page_id', mine);
-      leadsQ = leadsQ.eq('assigned_counselor_page_id', mine);
     }
-    const [p, c, l] = await Promise.all([pagesQ, caseQ, leadsQ]);
+    if (counselorMode) scope = mine!;
+    const [p, c, l, f, td] = await Promise.all([
+      pagesQ,
+      caseQ,
+      leadsQ,
+      loadFillPlanData(supabase, counselorMode ? mine! : null),
+      counselorMode
+        ? null
+        : loadToday(supabase, user).catch((e) => {
+            console.warn('caseload: next step not loaded', e);
+            return null;
+          }),
+    ]);
     if (l.error) {
       $('c-loading').hidden = true;
       $('c-empty').hidden = false;
@@ -356,6 +526,8 @@ import { withBase } from '../../../lib/url';
     counselors = (p.data ?? []) as Counselor[];
     caseloads = new Map(((c.data ?? []) as CounselorCaseload[]).map((r) => [r.counselor_page_id, r]));
     leads = (l.data ?? []) as Lead[];
+    fill = f;
+    todayData = td;
     render();
   }
 

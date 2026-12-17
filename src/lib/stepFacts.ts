@@ -16,7 +16,8 @@ export {
   LINK_COLUMNS,
   BUSINESS_STEP_COLUMNS,
   type StepCounselor,
-  type StepLead,
+  type StepInquiryCounts,
+  loadStepInquiryCounts,
   type RankRow,
   type StepInput,
 } from './marketingSteps';

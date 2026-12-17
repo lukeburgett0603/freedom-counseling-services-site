@@ -57,50 +57,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 <script>
   import { initAdminAuth, supabase, type AdminUser } from '../../lib/adminAuth';
+  import { updateInquiry } from '../../lib/inquiries';
   import { withBase } from '../../lib/url';
-  import { fetchRankHistory } from '../../lib/seoInsights';
   import { targetCaseload, ALMOST_FULL_THRESHOLD, type CounselorCaseload } from '../../lib/caseload';
   import { leadSourceShortLabel, hoursToFirstContact, formatHours, median } from '../../lib/leadSource';
-  import { partnerHealth, type PartnerHealthRow } from '../../lib/referralPartners';
-  import { touchesInSeason, seasonalKey, touchAppliesTo, daysLeft } from '../../lib/seasonalTouches';
-  import {
-    libraryCandidates,
-    customCandidates,
-    forOwner,
-    planEntries,
-    rankSteps,
-    foundationProgress,
-    MOVE_HOWTO,
-    SYSTEM_STEP_LABELS,
-    TIER_REASONS,
-    type Candidate,
-    type CustomStepRow,
-    type StepFacts,
-    type StepStatusRow,
-    type Tier,
-  } from '../../lib/marketingSteps';
-  import { buildStepFacts, rankChecks, localDay, loadCustomSteps, STEP_STATUS_COLUMNS, ARTICLE_COLUMNS, LINK_COLUMNS, saveStepStatus, type RankRow, type StepInput } from '../../lib/stepFacts';
+  import { forOwner, planEntries, foundationProgress, SYSTEM_STEP_LABELS, stepReason, type Candidate } from '../../lib/marketingSteps';
+  import { monthLine } from '../../lib/fillPlan';
+  import { rankChecks, localDay, saveStepStatus } from '../../lib/stepFacts';
+  import { loadToday, pickNext, MANUAL_SOURCE, type Counselor, type Lead, type Move, type TodayData } from '../../lib/nextStep';
 
-  type Lead = {
-    id: string;
-    name: string | null;
-    created_at: string;
-    status: string | null;
-    scheduled_at: string | null;
-    first_contacted_at: string | null;
-    follow_up_date: string | null;
-    archived_at: string | null;
-    lead_magnet_id: string | null;
-    lead_source: string | null;
-    assigned_counselor_page_id: string | null;
-    source_page: string | null;
-    next_step: string | null;
-    check_back_date: string | null;
-  };
-  type Counselor = { id: string; title: string; availability_status: string | null; images: { headshot?: { url?: string } } | null; session_rate_usd: number | null };
-  type Partner = { id: string; name: string; next_follow_up: string | null; status: string; archived_at: string | null; priority: string | null; created_at: string; email: string | null; category: string };
-
-  const MANUAL_SOURCE = 'Manually added';
   const DAY = 86_400_000;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id: string) => document.getElementById(id)!;
@@ -144,10 +109,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     return new Date(d.getFullYear(), d.getMonth() + offset, 1);
   }
   const inRange = (iso: string | null, from: Date, to: Date) => !!iso && new Date(iso) >= from && new Date(iso) < to;
-  function hoursAgo(iso: string): string {
-    const h = (Date.now() - new Date(iso).getTime()) / 3_600_000;
-    return h < 1 ? 'less than an hour' : h < 48 ? `${Math.round(h)} hrs` : `${Math.round(h / 24)} days`;
-  }
   function countUp(el: HTMLElement, to: number, dec = 0, suffix = '', dur = 1100) {
     if (reduced) {
       el.textContent = to.toFixed(dec) + suffix;
@@ -211,121 +172,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     if (!isFull && !isCounselor) return renderStaff(user);
 
-    // next_step and check_back_date come from migration 0081.
-    const leadCols = 'id, name, created_at, status, scheduled_at, first_contacted_at, follow_up_date, archived_at, lead_magnet_id, lead_source, assigned_counselor_page_id, source_page, next_step, check_back_date';
-    let leadsQuery = supabase.from('leads').select(leadCols).is('lead_magnet_id', null);
-    let caseQuery = supabase.from('counselor_caseload').select('*');
-    if (isCounselor) {
-      leadsQuery = leadsQuery.eq('assigned_counselor_page_id', user.linked_counselor_page_id!);
-      caseQuery = caseQuery.eq('counselor_page_id', user.linked_counselor_page_id!);
-    }
-    const seasonKeys = touchesInSeason().map((t) => seasonalKey(t));
-    const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes, customSteps] = await Promise.all([
-      leadsQuery,
-      supabase.from('pages').select('id, title, availability_status, images, session_rate_usd').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title'),
-      caseQuery,
-      // Counselors get the partners they own (RLS, migration 0090).
-      isFull || isCounselor ? supabase.from('referral_partners').select('id, name, next_follow_up, status, archived_at, priority, created_at, email, category') : Promise.resolve({ data: [] }),
-      isFull ? supabase.from('target_keywords').select('id, keyword').eq('status', 'active') : Promise.resolve({ data: [] }),
-      // Latest check only (plus a week, for a search the newest run missed).
-      isFull ? fetchRankHistory(supabase, 8, 'target_keyword_id, position, checked_at').then((data) => ({ data }), () => ({ data: [] })) : Promise.resolve({ data: [] }),
-      supabase.from('business').select('display_name, availability_update_cadence, lead_auto_reply_enabled, google_maps_url, service_plan').single(),
-      // Rhythm and going cold (0083).
-      isFull || isCounselor ? supabase.from('referral_partner_health').select('*') : Promise.resolve({ data: [] }),
-      // Availability updates sent in the last quarter (0087), one row each.
-      isFull
-        ? supabase
-            .from('referral_partner_activities')
-            .select('partner_id, occurred_on')
-            .eq('activity_type', 'email')
-            .eq('detail->>template', 'availability_update')
-            .gte('occurred_on', new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10))
-            .limit(2000)
-        : Promise.resolve({ data: [] }),
-      // Other contacts with an email (0089): a partner is reachable through any of them.
-      isFull ? supabase.from('referral_partner_contacts').select('partner_id').not('email', 'is', null).limit(5000) : Promise.resolve({ data: [] }),
-      // Seasonal touches already done this season (0091).
-      (isFull || isCounselor) && seasonKeys.length
-        ? supabase.from('referral_partner_activities').select('partner_id, seasonal_key').in('seasonal_key', seasonKeys).limit(5000)
-        : Promise.resolve({ data: [] }),
-      // "Your next marketing step" (0096): what was done, snoozed or skipped.
-      supabase.from('marketing_step_status').select(STEP_STATUS_COLUMNS).limit(5000),
-      isFull ? supabase.from('review_snapshots').select('recorded_on').order('recorded_on', { ascending: false }).limit(1) : Promise.resolve({ data: [] }),
-      isFull ? supabase.from('content_plan_items').select(ARTICLE_COLUMNS).in('status', ['idea', 'assigned']).limit(200) : Promise.resolve({ data: [] }),
-      isFull
-        ? supabase.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200)
-        : Promise.resolve({ data: [] }),
-      // Steps the agency or the assistant filed (0097).
-      loadCustomSteps(supabase),
-    ]);
-    if ('error' in leadsRes && leadsRes.error) {
+    const data = await loadToday(supabase, user);
+    if (!data) {
       $('t-headline').textContent = "Couldn't load your numbers. Try reloading the page.";
       $('t-loading').hidden = true;
       return;
     }
-    const leads = ((leadsRes.data ?? []) as Lead[]).filter((l) => !l.archived_at);
-    const counselors = (counselorsRes.data ?? []) as Counselor[];
-    const caseloads = (caseRes.data ?? []) as CounselorCaseload[];
-    const partners = ((partnersRes.data ?? []) as Partner[]).filter((p) => !p.archived_at);
-    const practice = (bizRes.data as { display_name?: string } | null)?.display_name ?? 'Your practice';
-    const me = isCounselor ? counselors.find((c) => c.id === user.linked_counselor_page_id) ?? null : null;
-
-    // Search rankings: active keywords whose latest position is on page 1.
-    const kwNames = new Map(((kwRes.data ?? []) as { id: string; keyword: string }[]).map((k) => [k.id, k.keyword]));
-    const activeKw = new Set(kwNames.keys());
-    const rankRows = (rankRes.data ?? []) as RankRow[];
-    const latest = new Map([...rankChecks(rankRows, activeKw)].map(([id, list]) => [id, list[0].position]));
-    const pageOne = [...latest.values()].filter((p) => p != null && p <= 10).length;
-
-    const partnerHealthRows = (healthRes.data ?? []) as PartnerHealthRow[];
-    const availabilityCadence = ((bizRes.data as { availability_update_cadence?: string } | null)?.availability_update_cadence ?? 'monthly') as string;
-    const availabilitySent = (availRes.data ?? []) as { partner_id: string; occurred_on: string }[];
-    const partnersWithContactEmail = new Set(((contactsRes.data ?? []) as { partner_id: string }[]).map((c) => c.partner_id));
-    const seasonalDone = (seasonRes.data ?? []) as { partner_id: string; seasonal_key: string }[];
-
-    // Facts for the step library (shared with the Marketing plan page).
-    const facts = buildStepFacts({
-      isCounselor,
-      counselors: isCounselor ? (me ? [me] : []) : counselors,
-      caseloads,
-      activePartners: partners.filter((p) => p.status === 'active').length,
-      business: bizRes.data as StepInput['business'],
-      lastReviewLog: ((reviewRes.data ?? []) as { recorded_on: string }[])[0]?.recorded_on ?? null,
-      articles: (articleRes.data ?? []) as StepInput['articles'],
-      links: (linkRes.data ?? []) as StepInput['links'],
-      kwNames,
-      rankRows,
-      leads,
-    });
-    const stepStatus = new Map(((stepRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));
-
-    render({ user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me, keywords: activeKw.size, pageOne, facts, stepStatus, customSteps, verify });
+    render(data, verify);
   }
 
-  type Ctx = {
-    user: AdminUser;
-    isCounselor: boolean;
-    leads: Lead[];
-    counselors: Counselor[];
-    caseloads: CounselorCaseload[];
-    partners: Partner[];
-    partnerHealthRows: PartnerHealthRow[];
-    availabilityCadence: string;
-    availabilitySent: { partner_id: string; occurred_on: string }[];
-    partnersWithContactEmail: Set<string>;
-    seasonalDone: { partner_id: string; seasonal_key: string }[];
-    practice: string;
-    me: Counselor | null;
-    keywords: number;
-    pageOne: number;
-    facts: StepFacts;
-    stepStatus: Map<string, StepStatusRow>;
-    customSteps: CustomStepRow[];
-    verify?: Verify;
-  };
-
-  function render(ctx: Ctx) {
-    const { user, isCounselor, leads, counselors, caseloads, partners, partnerHealthRows, availabilityCadence, availabilitySent, partnersWithContactEmail, seasonalDone, practice, me } = ctx;
+  function render(ctx: TodayData, verify?: Verify) {
+    const { user, isCounselor, leads, counselors, caseloads, practice, me, stepStatus } = ctx;
+    const picked = pickNext(ctx);
+    const { facts, ranked, ourRanked, agencyView, next } = picked;
+    // Search rankings: active keywords whose latest position is on page 1.
+    const latest = new Map([...rankChecks(ctx.rankRows, new Set(ctx.kwNames.keys()))].map(([id, list]) => [id, list[0].position]));
+    const pageOne = [...latest.values()].filter((p) => p != null && p <= 10).length;
     const name = firstName(user, me?.title ?? null);
     $('t-greeting').textContent = name ? `${greeting()}, ${name}.` : `${greeting()}.`;
 
@@ -371,189 +233,57 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           { l: 'New clients so far this month', v: clientsNow, d: delta(clientsNow, clientsPrev, ''), s: weekly(leads.filter((l) => l.status === 'scheduled'), (l) => l.scheduled_at) },
           { l: 'New inquiries so far this month', v: inqNow.length, d: delta(inqNow.length, inqPrev, ''), s: weekly(leads, (l) => l.created_at) },
           { l: 'Median reply time', v: replyNow, fmt: 'hours', d: { text: 'Last 30 days', cls: '' }, s: weekly(leads, (l) => l.created_at, 8, (xs) => median(replyHours(xs)) ?? 0), invert: true },
-          ctx.keywords
-            ? { l: 'Searches on page 1', v: ctx.pageOne, suf: ` of ${ctx.keywords}`, d: { text: 'Latest weekly check', cls: '' }, s: [] }
+          ctx.kwNames.size
+            ? { l: 'Searches on page 1', v: pageOne, suf: ` of ${ctx.kwNames.size}`, d: { text: 'Latest weekly check', cls: '' }, s: [] }
             : { l: 'Booking rate', v: bookRate, suf: '%', d: { text: `${booked} of ${leads.length} inquiries became clients`, cls: '' }, s: [] },
         ];
 
     // ---------------------------------------------------------- moves
-    type Move = { id: string; title: string; sub: string; tag: string; warn?: boolean; check?: () => Promise<boolean>; link?: string; linkText?: string; icon?: string };
-    const moves: Move[] = [];
+    // The list comes from lib/nextStep.ts; checking one off happens here.
     const nameOf = (l: Lead) => l.name?.trim() || 'Someone';
-    const counselorName = (id: string | null) => counselors.find((c) => c.id === id)?.title.split(',')[0] ?? null;
     const setStatus = async (lead: Lead, status: string) => {
-      const { error } = await supabase.from('leads').update({ status }).eq('id', lead.id);
+      const { error } = await updateInquiry(lead.id, { status });
       if (error) toast("That didn't save", error.message, true);
       return !error;
     };
-    const crm = withBase('/admin/crm');
-    for (const l of waiting.slice(0, 3)) {
-      const assigned = !isCounselor ? counselorName(l.assigned_counselor_page_id) : null;
-      moves.push({
-        id: `w-${l.id}`,
-        title: `Reply to ${nameOf(l)}`,
-        sub: `Waiting ${hoursAgo(l.created_at)}${assigned ? ` · for ${assigned}` : !isCounselor ? ' · not assigned yet' : ''}. Check it off once you've reached out.`,
-        tag: 'Get booked',
-        warn: true,
-        check: async () => (await setStatus(l, 'contacted')) && (toast(`${nameOf(l)} marked contacted`, 'Your reply time is counted from now.'), true),
-        link: `${crm}?lead=${l.id}`,
-        linkText: 'Open',
-      });
-    }
-    for (const l of leads.filter((x) => x.status === 'contacted').sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 2)) {
-      moves.push({
-        id: `s-${l.id}`,
-        title: `Book ${nameOf(l)}'s first session`,
-        sub: l.next_step
-          ? `Next: ${l.next_step}. Check it off when the first session is on the calendar.`
-          : l.follow_up_date
-            ? 'Contacted. Check it off when the first session is on the calendar.'
-            : 'Contacted, with no next step yet. Open it and add one.',
-        tag: 'Get booked',
-        link: `${crm}?lead=${l.id}`,
-        linkText: 'Open',
-        check: async () => {
-          if (!(await setStatus(l, 'scheduled'))) return false;
-          // The database adds them to their counselor's caseload (0074):
-          // to the assigned counselor, or the only one in a solo practice.
-          const page = l.assigned_counselor_page_id ?? (counselors.length === 1 ? counselors[0].id : null);
-          const row = rows.find((r) => r.c.counselor_page_id === page);
-          if (row) {
-            row.c.current_active_clients = (row.c.current_active_clients ?? 0) + 1;
-            cur += 1;
-            paintRing();
-          }
-          const ring = document.querySelector('.t-ring');
-          ring?.classList.remove('pulse');
-          void (ring as HTMLElement | null)?.offsetWidth;
-          ring?.classList.add('pulse');
-          toast(
-            `New client: ${nameOf(l)}`,
-            row ? `Added to ${isCounselor ? 'your' : `${row.counselor.title.split(',')[0]}'s`} caseload. ${Math.max(0, full - cur)} open spots left.` : "Counted in this month's new clients."
-          );
-          return true;
-        },
-      });
-    }
-    // Local calendar day (was UTC, which flipped to tomorrow in the evening).
-    const today = ctx.facts.today;
-    for (const l of leads.filter((x) => x.follow_up_date && x.follow_up_date <= today && !['scheduled', 'referred', 'withdrawn', 'new'].includes(x.status ?? '')).slice(0, 2)) {
-      if (moves.some((m) => m.id.endsWith(l.id))) continue;
-      moves.push({ id: `f-${l.id}`, title: `Follow up with ${nameOf(l)}`, sub: (l.follow_up_date! < today ? `Follow-up was due ${new Date(l.follow_up_date! + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Follow-up due today') + (l.next_step ? `: ${l.next_step}` : ''), tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
-    }
-    // Withdrawn inquiries with a check-back date that has arrived (0081).
-    for (const l of leads.filter((x) => x.status === 'withdrawn' && x.check_back_date && x.check_back_date <= today).slice(0, 2)) {
-      moves.push({ id: `c-${l.id}`, title: `Check back with ${nameOf(l)}`, sub: 'They weren\'t ready before. You set a reminder to check back today.', tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
-    }
-    for (const p of partners.filter((x) => x.next_follow_up && x.next_follow_up <= today).sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!)).slice(0, 2)) {
-      moves.push({ id: `p-${p.id}`, title: `Follow up with ${p.name}`, sub: p.next_follow_up! < today ? 'Referral partner follow-up is overdue' : 'Referral partner follow-up due today', tag: 'Get referred', icon: ICON.partner, link: `${withBase('/admin/referral-partners')}?partner=${p.id}`, linkText: 'Open' });
-    }
-    // Active partners who need a touch (0083): stopped referring first, then
-    // going cold, then due. Left out when the partner already has a
-    // follow-up date set (that has its own move above).
-    {
-      const health = new Map(partnerHealthRows.map((r) => [r.partner_id, r]));
-      const scored = partners
-        .filter((p) => p.status === 'active' && !(p.next_follow_up && p.next_follow_up >= today) && !moves.some((m) => m.id === `p-${p.id}`))
-        .map((p) => ({ p, h: partnerHealth(p, health.get(p.id)) }))
-        .filter(({ h }) => h.stoppedReferring || h.state === 'cold' || h.state === 'due')
-        .sort((a, b) => (a.h.stoppedReferring ? 0 : a.h.state === 'cold' ? 1 : 2) - (b.h.stoppedReferring ? 0 : b.h.state === 'cold' ? 1 : 2));
-      for (const { p, h } of scored.slice(0, 2)) {
-        const sub = h.stoppedReferring
-          ? `No referral in ${h.stoppedReferring.daysSince} days, though they usually send one every ${h.stoppedReferring.usualGap}. A check-in or thank-you can help.`
-          : h.daysSinceContact === null
-            ? 'Active partner with no contact logged yet.'
-            : h.state === 'cold'
-              ? `Going cold: no contact in ${h.daysSinceContact} days.`
-              : `Due for a touch: last contact ${h.daysSinceContact} days ago.`;
-        moves.push({ id: `r-${p.id}`, title: `Reach out to ${p.name}`, sub, tag: 'Get referred', warn: Boolean(h.stoppedReferring) || h.state === 'cold', icon: ICON.partner, link: `${withBase('/admin/referral-partners')}?partner=${p.id}`, linkText: 'Open' });
-      }
-    }
-    // Availability update (0087): active partners with an email address who
-    // haven't had one this month (or quarter).
-    // Seasonal touches (0091): one item per touch in season with partners
-    // still to do (a counselor's count covers their own partners).
-    for (const t of touchesInSeason()) {
-      const key = seasonalKey(t);
-      const pool = partners.filter((p) => p.status === 'active' && touchAppliesTo(t, p.category));
-      const done = new Set(seasonalDone.filter((d) => d.seasonal_key === key).map((d) => d.partner_id));
-      const pending = pool.filter((p) => !done.has(p.id)).length;
-      if (!pending) continue;
-      const left = daysLeft(t);
-      moves.push({
-        id: `season-${t.key}`,
-        title: `${t.title}: ${pending} partner${pending === 1 ? '' : 's'} to go`,
-        sub: `${left === 0 ? 'Last day' : `${left} day${left === 1 ? '' : 's'} left`}. Cards and notes only, never a gift in exchange for referrals.`,
-        tag: 'Get referred',
-        icon: ICON.partner,
-        link: withBase('/admin/referral-partners#seasonal-card'),
-        linkText: 'Open',
-      });
-    }
-    // Practice-wide, so owners and the agency only.
-    if (!isCounselor && availabilityCadence !== 'off') {
-      const windowDays = availabilityCadence === 'quarterly' ? 90 : 30;
-      const since = new Date(Date.now() - (windowDays - 1) * 86_400_000).toISOString().slice(0, 10);
-      const sent = new Set(availabilitySent.filter((a) => a.occurred_on >= since).map((a) => a.partner_id));
-      const reachable = partners.filter((p) => p.status === 'active' && (p.email?.trim() || partnersWithContactEmail.has(p.id)));
-      const pending = reachable.filter((p) => !sent.has(p.id));
-      if (pending.length) {
-        const period = availabilityCadence === 'quarterly' ? 'this quarter' : 'this month';
-        moves.push({
-          id: 'avail',
-          title: `Send ${period}'s availability update`,
-          sub: `${pending.length} of ${reachable.length} active partner${reachable.length === 1 ? '' : 's'} haven't heard who has openings ${period}. One click drafts it from your counselors' availability.`,
-          tag: 'Get referred',
-          icon: ICON.partner,
-          link: withBase('/admin/referral-partners#avail-card'),
-          linkText: 'Start',
-        });
-      }
-    }
-    if (isCounselor && me && full && cur / full >= ALMOST_FULL_THRESHOLD && me.availability_status === 'accepting') {
-      moves.push({ id: 'avail', title: 'Update your availability', sub: 'Your caseload is nearly full, but your page still says you\'re accepting new clients.', tag: 'Profile', icon: ICON.profile, link: '#t-status', linkText: 'Update' });
-    }
-    // (Setting the caseload is now a foundation step in the library.)
-
-    // ------------------------------------------- your next marketing step
-    // People items become candidates too; the shared rules pick one.
-    const { facts, stepStatus } = ctx;
-    const moveCandidate = (m: Move): Candidate => {
-      const p = m.id.split('-')[0];
-      const overdue = /overdue|was due/i.test(m.sub);
-      const kind = p === 'w' ? 'reply' : p === 's' ? 'book' : p === 'f' || p === 'c' ? 'followup' : p === 'p' || p === 'r' ? 'partner' : p === 'season' ? 'seasonal' : 'availability';
-      const tier: Tier = p === 'w' ? 1 : (p === 'f' || p === 'p') && overdue ? 2 : p === 'r' ? (m.warn ? 2 : 5) : 3;
-      const counselorAvail = isCounselor && m.id === 'avail';
-      return {
-        key: `move:${m.id}`,
-        step: kind === 'reply' || kind === 'book' || kind === 'followup' ? 'booked' : counselorAvail ? 'chosen' : 'referred',
-        tier,
-        title: m.title,
-        why: m.sub,
-        howTo: counselorAvail
-          ? ['Pick "Almost full" or "Not accepting right now" under Your availability, below.', 'Your page on the website updates after the next site update.', 'Switch back to accepting when spots open up.']
-          : MOVE_HOWTO[kind],
-        link: m.link ? { href: m.link, text: m.linkText ?? 'Open' } : undefined,
-        counselorPageId: isCounselor ? me?.id ?? null : null,
-        done: m.check ? 'action' : 'auto',
-        clearHint: kind === 'partner' ? 'Log your contact on their record.' : kind === 'followup' ? 'Update the next step or status on the inquiry.' : undefined,
-        canSkip: false,
-        score: 3 / Math.sqrt(10),
+    const checkFor = (m: Move): (() => Promise<boolean>) | undefined => {
+      const l = m.check ? leads.find((x) => x.id === m.leadId) : undefined;
+      if (!l) return undefined;
+      if (m.check === 'contacted') return async () => (await setStatus(l, 'contacted')) && (toast(`${nameOf(l)} marked contacted`, 'Your reply time is counted from now.'), true);
+      return async () => {
+        if (!(await setStatus(l, 'scheduled'))) return false;
+        // The database adds them to their counselor's caseload (0074):
+        // to the assigned counselor, or the only one in a solo practice.
+        const page = l.assigned_counselor_page_id ?? (counselors.length === 1 ? counselors[0].id : null);
+        const row = rows.find((r) => r.c.counselor_page_id === page);
+        if (row) {
+          row.c.current_active_clients = (row.c.current_active_clients ?? 0) + 1;
+          cur += 1;
+          paintRing();
+        }
+        const ring = document.querySelector('.t-ring');
+        ring?.classList.remove('pulse');
+        void (ring as HTMLElement | null)?.offsetWidth;
+        ring?.classList.add('pulse');
+        toast(
+          `New client: ${nameOf(l)}`,
+          row ? `Added to ${isCounselor ? 'your' : `${row.counselor.title.split(',')[0]}'s`} caseload. ${Math.max(0, full - cur)} open spots left.` : "Counted in this month's new clients."
+        );
+        return true;
       };
     };
-    // Done for You (0097): steps we do never take the practice's card; they
-    // show in "What we're doing". The agency's own login gets our steps.
-    const stepPool = [...libraryCandidates(facts), ...customCandidates(ctx.customSteps, facts)];
-    const ourRanked = rankSteps(forOwner(stepPool, 'agency'), stepStatus, today);
-    const agencyView = user.role === 'agency' && ourRanked.length > 0;
-    const candidates = agencyView ? ourRanked : [...moves.map(moveCandidate), ...forOwner(stepPool, 'practice')];
-    const ranked = agencyView ? ourRanked : rankSteps(candidates, stepStatus, today);
-    const next = ranked[0] ?? null;
+    const today = facts.today;
+    const href = (path: string) => (path.startsWith('/admin') ? withBase(path) : path);
+    const moves = picked.moves.map((m) => ({ ...m, check: checkFor(m), icon: m.icon ? ICON[m.icon] : undefined, link: m.link ? href(m.link) : undefined }));
+
+    // ------------------------------------------- your next marketing step
+    // Picked by lib/nextStep.ts, the same answer Caseload's Fill Plan shows.
     const nextMove = next?.key.startsWith('move:') ? moves.find((m) => `move:${m.id}` === next.key) ?? null : null;
-    const listMoves = nextMove ? moves.filter((m) => m !== nextMove) : moves;
+    // One partner, one mention: not in the list too when the card names them.
+    const listMoves = moves.filter((m) => m !== nextMove && !(next?.key.startsWith('plan:outreach:') && m.id === `r-${next.key.split(':')[3]}`));
     // "I did it" on a step that clears itself: did the records change?
-    if (ctx.verify) {
-      const v = ctx.verify;
+    if (verify) {
+      const v = verify;
       if (ranked.some((c) => c.key === v.verifyKey)) {
         setTimeout(() => toast('It still shows as open', v.hint ?? 'Finish it on its screen, then try again.', true), 50);
       } else {
@@ -586,7 +316,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           <div class="t-next-meta"><span class="t-tag${next.tier <= 2 ? ' warn' : ''}">${SYSTEM_STEP_LABELS[next.step]}</span>${next.time && next.done === 'manual' ? `<span>${next.time}</span>` : ''}</div>
           <h3>${esc(next.title)}</h3>
           <p class="t-next-why">${esc(next.why)}</p>
-          <p class="t-next-reason"><b>Why this step now:</b> ${esc(TIER_REASONS[next.tier])}</p>
+          <p class="t-next-reason"><b>Why this step now:</b> ${esc(stepReason(next, facts.band))}</p>
           <details class="t-next-how"><summary>Show me how</summary><ol>${next.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>
           <div class="t-next-actions">
             ${next.done === 'auto'
@@ -635,6 +365,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     }
     const sources = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
 
+    // The Fill Plan's line under the caseload ring (the plan is on Caseload).
+    const fillLine = full && picked.plan ? monthLine(picked.plan, isCounselor ? clientsNow : inqNow.length, isCounselor ? 'counselor' : 'owner') : '';
+
     // ---------------------------------------------------------- markup
     const pct = full ? Math.round((cur / full) * 100) : 0;
     let html = nextHtml + weHtml + `
@@ -642,7 +375,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <h2>${isCounselor ? 'Your caseload' : 'Practice caseload'}</h2>
         ${full
           ? `<div class="t-ring" role="img" aria-label="Caseload ${pct} percent full"><svg viewBox="0 0 168 168"><circle class="trk" cx="84" cy="84" r="76"/><circle class="val" cx="84" cy="84" r="76" style="stroke-dasharray:477.5;stroke-dashoffset:477.5"/></svg><div class="mid"><span class="a-num" id="t-pct">0%</span><small>full</small></div></div>
-             <div class="t-sub"><b>${cur}</b> of ${full} clients · <b>${open}</b> open ${open === 1 ? 'spot' : 'spots'}</div>`
+             <div class="t-sub"><b>${cur}</b> of ${full} clients · <b>${open}</b> open ${open === 1 ? 'spot' : 'spots'}</div>
+             ${fillLine ? `<p class="t-fillline">${esc(fillLine)} <a class="a-link" href="${withBase('/admin/analytics/caseload')}">See your Fill Plan</a></p>` : ''}`
           : `<div class="t-empty" style="text-align:center"><b>No caseload set yet</b>Add a weekly client target to see how full you are.<br><a class="t-act" href="${withBase('/admin/counselor-settings')}">Set caseload</a></div>`}
       </div>
       <div class="t-s8 t-kpis">
