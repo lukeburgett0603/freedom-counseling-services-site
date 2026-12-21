@@ -317,6 +317,7 @@ import { withBase } from '../../lib/url';
           <div class="i-field">
             <label for="pf-email">Email</label>
             <input id="pf-email" name="email" type="email" />
+            <button id="pf-email-write" type="button" class="a-link r-email-write" hidden>Write an email</button>
           </div>
           <div class="i-field">
             <label for="pf-phone">Phone</label>
@@ -943,6 +944,8 @@ import { withBase } from '../../lib/url';
     const linksEl = document.getElementById('r-detail-links')!;
     linksEl.innerHTML = links.join('');
     linksEl.hidden = links.length === 0;
+    // "Write an email" under the saved address opens the email card below.
+    document.getElementById('pf-email-write')!.hidden = !p.email?.trim();
   }
 
   function openDetail(id: string) {
@@ -1209,14 +1212,27 @@ import { withBase } from '../../lib/url';
     // Send from the admin (0082): always offered for an email-type message,
     // so it's never a mystery where it went. Without a saved address it
     // explains what's missing instead of hiding (Luke, 2026-11-19).
-    // Handwritten notes keep "Log as sent" only.
+    // Handwritten notes keep "Log as sent" only. The thank-you note can go
+    // either way, so it keeps a log button for a card sent by hand.
+    const either = kitTemplate.value === 'thank_you_note';
     kitSend.hidden = !emailKind;
     kitSendWrap.hidden = !show;
-    kitLog.hidden = show;
+    kitLog.hidden = show && !either;
+    kitLog.textContent = show && either ? 'Log a handwritten card' : 'Log as sent';
     kitNoEmail.hidden = hasEmail || !emailKind;
   }
 
   kitTemplate.addEventListener('change', renderKit);
+
+  // "Write an email" next to the partner's email address: a blank email to
+  // the main contact, ready to send from here and saved on the timeline.
+  document.getElementById('pf-email-write')!.addEventListener('click', () => {
+    kitTemplate.value = 'blank';
+    if (Array.from(kitTo.options).some((o) => o.value === 'main')) kitTo.value = 'main';
+    renderKit();
+    document.querySelector('.r-kit')!.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    kitSubject.focus({ preventScroll: true });
+  });
   kitSigner.addEventListener('input', () => {
     try {
       localStorage.setItem('outreach-signer', kitSigner.value);

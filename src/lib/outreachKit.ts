@@ -17,7 +17,7 @@ export const OUTREACH_TEMPLATES: { key: OutreachTemplateKey; label: string; acti
   { key: 'intro_email', label: 'Introduction email', activityType: 'email', hasSubject: true },
   { key: 'follow_up_email', label: 'Follow-up email (no reply after ~2 weeks)', activityType: 'email', hasSubject: true },
   { key: 'drop_off_note', label: 'Note to leave with the practice handout', activityType: 'visit', hasSubject: false },
-  { key: 'thank_you_note', label: 'Thank-you note (after they start referring)', activityType: 'thank_you', hasSubject: false },
+  { key: 'thank_you_note', label: 'Thank-you note (after they start referring)', activityType: 'thank_you', hasSubject: true },
   // Step 6 (0087): who has openings, from live counselor availability.
   { key: 'availability_update', label: 'Availability update (who has openings)', activityType: 'email', hasSubject: true },
 ];
@@ -257,8 +257,9 @@ export function buildOutreachMessage(key: OutreachTemplateKey, input: OutreachIn
     case 'thank_you_note':
       // Deliberately general: never names a client or confirms that anyone
       // became a client (confidentiality; a signed release would be needed).
+      // Send it by email or copy it onto a card (Luke, 2026-12-21).
       return {
-        subject: '',
+        subject: 'Thank you',
         body: [
           greeting(input),
           `Thank you for thinking of ${input.practiceName} when the people you serve need support. That trust means a great deal to our whole team.`,

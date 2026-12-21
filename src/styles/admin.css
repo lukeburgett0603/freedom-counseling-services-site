@@ -2473,6 +2473,17 @@ html.cmc-admin [hidden] {
   gap: 8px;
   margin-top: 14px;
 }
+.r-email-write {
+  margin-top: 6px;
+  align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
+  text-align: left;
+  font-size: 13px;
+}
+.r-email-write[hidden] {
+  display: none;
+}
 .r-kit {
   display: grid;
   gap: 12px;

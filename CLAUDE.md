@@ -4702,6 +4702,13 @@ Step 1 of `Counselor Marking Co./referral-partners/upgrade-plan.md`.
   Reply-To carries the real inbox. It refuses unfinished [brackets], partners with no valid email,
   and more than 100 partner emails in a day. A failed send is not logged and
   the error is shown. First outreach moves a Prospect to Contacted.
+- **Easier to find (Luke, 2026-12-21):** a "Write an email" link under the
+  partner's saved email address (`#pf-email-write`, shown only once an
+  address is saved) jumps to the "Email or message" card with Blank email
+  chosen and the cursor in Subject. The thank-you note now has a subject
+  ("Thank you"), so it can be sent by email (logged as an email) or copied
+  onto a card ("Log a handwritten card", logged as a thank-you note). The
+  note to leave with the handout stays handwritten only.
 - **Saved on the timeline:** sent emails keep their subject, text and
   recipient (`referral_partner_activities.subject/body/sent_to/resend_id`).
   A fixed reminder above the compose box: no client names or details.
