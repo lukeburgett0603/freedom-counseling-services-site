@@ -165,6 +165,17 @@ function availabilityLines(input: OutreachInput): string[] {
   });
 }
 
+// The 2 or 3 specialties most counselors with room list, mid-sentence.
+function topSpecialties(input: OutreachInput): string {
+  const counts = new Map<string, number>();
+  for (const c of input.counselors) {
+    if (c.availability === 'not_accepting') continue;
+    for (const s of c.specialties) counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([s]) => midSentence(s));
+  return listOf(top);
+}
+
 export function buildOutreachMessage(key: OutreachTemplateKey, input: OutreachInput): { subject: string; body: string } {
   const ctx = contextFor(input.partnerCategory, input);
   const partner = input.partnerName.trim();
@@ -176,6 +187,24 @@ export function buildOutreachMessage(key: OutreachTemplateKey, input: OutreachIn
     // two-line note landed in Primary). The details travel with the handout
     // and the conversation.
     case 'intro_email':
+      // Other therapists get their own note (partner finder, approved by
+      // Luke 2026-12-21): two-way, ordinary professional courtesy, nothing
+      // offered in exchange (ACA A.10.b). Full counselors are left out of
+      // the specialties, as in the availability update.
+      if (input.partnerCategory === 'mental_health') {
+        const seen = topSpecialties(input);
+        return {
+          subject: 'Quick introduction',
+          body: [
+            greeting(input),
+            `I'm ${input.signer.trim() || '[Your name]'} at ${input.practiceName}${input.city ? ` in ${input.city}` : ''}. I came across your practice and wanted to introduce myself, since we may see some of the same people.`,
+            `${seen ? `We see ${seen}. ` : ''}If you're ever full, or someone needs something you don't offer, I'd be glad to be a name you can pass along. And I'd like to know who you see, so I can send people your way too.`,
+            `Would you be open to a 15-minute call or coffee sometime?`,
+            `Thank you,`,
+            signature(input, false),
+          ].join('\n\n'),
+        };
+      }
       return {
         subject: 'Quick introduction',
         body: [

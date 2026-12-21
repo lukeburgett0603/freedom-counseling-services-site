@@ -15,7 +15,8 @@
     "preview": "astro preview",
     "export:site": "node scripts/export-static-site.mjs",
     "blocks:seed": "node scripts/seed-blocks.mjs",
-    "check:usage": "node scripts/check-supabase-usage.mjs"
+    "check:usage": "node scripts/check-supabase-usage.mjs",
+    "test:finder": "node --experimental-strip-types --no-warnings scripts/test-partner-finder.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

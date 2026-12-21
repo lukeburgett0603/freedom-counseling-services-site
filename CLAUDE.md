@@ -5114,3 +5114,20 @@ Only Today, Caseload and Your data use `src/lib/inquiries.ts` here. The other
 screens still read `leads` directly, as before; the rest of the template's
 inquiry switch waits for the AWS move. Build compared before and after: all 72
 public files have the same words and layout.
+
+## Partner finder (half-done steps, piece 1, 2026-12-21)
+
+Referral partners has a "Find partners near you" panel (also opened by
+`?find=1`, which the "Add your first 3" and "Grow to 10" steps link to).
+`src/lib/partnerFinder.ts` holds the partner types and the approved table
+(practice's services -> types shown first; other therapists always; Christian
+schools only for faith practices, by the `offers_faith_integration` setting
+or a faith service). Services come from Service Page and Service Hub titles
+plus counselor specialties; places from Business info's city and state plus
+Service Area pages (`area_served_name`; regions like "Southern Indiana" are
+skipped). Searches open Google or Google Maps in a new tab; nothing is sent.
+"Add ... to my partners" opens Add partner with the type picked. The outreach
+kit's Introduction email has its own wording for "Psychiatrist / other
+therapist" partners (two-way, full counselors left out). Wording approved by
+Luke: `Counselor Marking Co./half-done-steps/copy/01-partner-finder.md`.
+Tests: `npm run test:finder`. No migration. Synced from template `94b2fee`.
