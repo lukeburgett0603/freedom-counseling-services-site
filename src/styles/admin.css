@@ -1480,10 +1480,15 @@ html.cmc-admin [hidden] {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 8px;
 }
+/* Name on the first line, the reason under it, so a long reason
+   ("Due for a touch (Regular: every 60 days)") wraps inside the card
+   instead of pushing the name out and spilling past the outline. */
 .due-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
+  row-gap: 2px;
   padding: 8px 10px;
   border: 1px solid var(--a-line);
   border-radius: 10px;
@@ -1497,8 +1502,13 @@ html.cmc-admin [hidden] {
 .due-item:hover {
   border-color: var(--a-warn-line);
 }
+.due-item:not(:has(.i-avatar)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.due-item .i-avatar {
+  grid-row: span 2;
+}
 .i-due-name {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1507,7 +1517,7 @@ html.cmc-admin [hidden] {
 .i-due-when {
   color: var(--a-muted);
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .i-due-when.late {
   color: var(--a-bad);
