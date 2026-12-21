@@ -5131,3 +5131,22 @@ kit's Introduction email has its own wording for "Psychiatrist / other
 therapist" partners (two-way, full counselors left out). Wording approved by
 Luke: `Counselor Marking Co./half-done-steps/copy/01-partner-finder.md`.
 Tests: `npm run test:finder`. No migration. Synced from template `94b2fee`.
+
+## Google post library (half-done steps, piece 2, 2026-12-21)
+
+The Google profile page (`/admin/analytics/gbp/`) has a "Your Google posts"
+section (`#posts`, shown even when insights aren't connected): this month's
+two ready posts and the rest of the year, each with Copy post, Copy link and
+the button to pick in Google. The monthly "Post an update on your Google
+profile" step links there ("See this month's post"). `src/lib/postLibrary.ts`
+holds the 12 seasonal posts and 7 rotating practice posts (openings, meet a
+counselor, service spotlight, new article, first session, fees, telehealth),
+filled from the practice's live pages: name, city and state, Service Page /
+Service Hub titles and search descriptions, counselor specialties, openings,
+telehealth and fees, recent articles. Posts that don't fit are skipped (June
+Men's Health only for practices that list men's work; openings only when
+someone has room; an article only within 60 days; fees only when published).
+No faith lines, no phone numbers, no promises; the openings post uses "Book".
+Nothing is posted from the platform. Wording approved by Luke:
+`Counselor Marking Co./half-done-steps/copy/02-post-library.md`. Tests:
+`npm run test:posts`. No migration. Synced from template `86ce3a4`.

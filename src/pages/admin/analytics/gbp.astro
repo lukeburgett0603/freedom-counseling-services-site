@@ -77,11 +77,45 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       <p class="i-hint g-note">Maps and Search combined. Google's numbers usually run a few days behind.</p>
     </section>
   </div>
+
+  <!-- Post library (half-done steps, piece 2, src/lib/postLibrary.ts): two
+       ready posts a month from the practice's own details. The monthly
+       "Post an update" step links here (#posts). Nothing is posted from the
+       platform; they copy it into their Google profile. -->
+  <section class="t-card q-section" id="posts">
+    <h2>Your Google posts<span class="t-aside" id="posts-month"></span></h2>
+    <p class="i-hint">Two ready posts for this month. Copy one, edit it if you like, then in your Google profile choose <b>Add update</b> and paste it.</p>
+    <ul class="p-rules" id="posts-rules"></ul>
+    <div class="p-grid" id="posts-now"></div>
+    <p class="p-open"><a class="a-link" href="https://business.google.com" target="_blank" rel="noopener noreferrer">Open Google Business Profile</a></p>
+    <details class="p-year">
+      <summary>See the posts for the year</summary>
+      <div id="posts-year"></div>
+    </details>
+  </section>
 </AdminLayout>
+
+<style is:global>
+  .p-rules { margin: 10px 0 14px; padding-left: 18px; list-style: disc; color: var(--a-muted); font-size: 12.5px; }
+  .p-rules li { margin: 2px 0; }
+  .p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .p-post { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-raise); }
+  .p-post h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--a-fg); }
+  .p-kind { color: var(--a-muted); font-size: 11.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+  .p-body { margin: 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; color: var(--a-fg); }
+  .p-meta { margin: 0; color: var(--a-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .p-actions { display: flex; align-items: center; gap: 10px; margin-top: auto; }
+  .p-open { margin: 12px 0 0; font-size: 13px; }
+  .p-year { margin-top: 14px; }
+  .p-year summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--a-fg); }
+  .p-year h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--a-muted); }
+</style>
 
 <script>
   import { supabase, initAdminAuth } from '../../../lib/adminAuth';
   import { localDay, renderAreaChart, shortDay } from '../../../lib/areaChart';
+  import { withBase } from '../../../lib/url';
+  import { postsForYear, POST_RULES, type Post, type PostFacts } from '../../../lib/postLibrary';
 
   type GbpMonthSummary = {
     mapViews: number;
@@ -163,5 +197,118 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     }
   }
 
-  initAdminAuth(loadGbpInsights, { allowedRoles: ['owner', 'agency'] });
+  // -------------------------------------------------------------------
+  // Post library
+  // -------------------------------------------------------------------
+  const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const siteUrl = new URL(withBase('/'), import.meta.env.SITE).toString().replace(/\/$/, '');
+  const pageUrl = (slug: string) => (slug ? `${siteUrl}/${slug}/` : `${siteUrl}/`);
+  let postText = new Map<string, string>();
+
+  function postCard(post: Post): string {
+    postText.set(post.key, post.body);
+    return `<article class="p-post">
+      <span class="p-kind">${post.kind === 'seasonal' ? 'Seasonal' : 'About your practice'}</span>
+      <h3>${esc(post.title)}</h3>
+      <p class="p-body">${esc(post.body)}</p>
+      <p class="p-meta">Button: <b>${post.button}</b>, linked to ${esc(post.linkLabel)} (${esc(pageUrl(post.link))})</p>
+      <div class="p-actions"><button type="button" class="a-btn i-btn" data-copy-post="${esc(post.key)}">Copy post</button><button type="button" class="a-link" data-copy-link="${esc(pageUrl(post.link))}">Copy link</button></div>
+    </article>`;
+  }
+
+  async function loadPosts() {
+    const [b, pg] = await Promise.all([
+      supabase.from('business').select('display_name, address_locality, address_region').single(),
+      supabase
+        .from('pages')
+        .select('title, slug, page_type, status, meta_description, credentials, specialties, modalities, availability_status, telehealth_available, session_rate_usd, date_published, author_name')
+        .in('page_type', ['Service Page', 'Service Hub', 'Counselor Profile', 'Blog Post', 'Contact', 'Other'])
+        .not('status', 'in', '(archived,placeholder)'),
+    ]);
+    if (b.error || pg.error || !b.data) {
+      document.getElementById('posts')!.hidden = true;
+      return;
+    }
+    type Row = {
+      title: string;
+      slug: string;
+      page_type: string;
+      status: string;
+      meta_description: string | null;
+      credentials: string | null;
+      specialties: { label: string; page_slug: string | null }[] | null;
+      modalities: string[] | null;
+      availability_status: PostFacts['counselors'][number]['availability'];
+      telehealth_available: boolean | null;
+      session_rate_usd: number | null;
+      date_published: string | null;
+      author_name: string | null;
+    };
+    const rows = (pg.data ?? []) as Row[];
+    const counselors = rows.filter((r) => r.page_type === 'Counselor Profile');
+    const rates = counselors.map((c) => c.session_rate_usd).filter((r): r is number => typeof r === 'number' && r > 0);
+    const lo = Math.min(...rates);
+    const hi = Math.max(...rates);
+    const rateRange = rates.length ? (lo === hi ? `$${lo}` : `$${lo} to $${hi}`) : null;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const facts: PostFacts = {
+      practice: b.data.display_name as string,
+      city: (b.data.address_locality as string | null) ?? '',
+      state: (b.data.address_region as string | null) ?? '',
+      services: rows
+        .filter((r) => r.page_type === 'Service Page' || r.page_type === 'Service Hub')
+        .sort((x, y) => x.title.localeCompare(y.title))
+        .map((r) => ({ title: r.title, slug: r.slug, description: r.meta_description })),
+      counselors: counselors.map((r) => ({
+        name: r.title,
+        credentials: r.credentials,
+        slug: r.slug,
+        specialties: r.specialties ?? [],
+        modalities: r.modalities ?? [],
+        availability: r.availability_status,
+        telehealth: Boolean(r.telehealth_available),
+      })),
+      rateRange,
+      articles: rows
+        .filter((r) => r.page_type === 'Blog Post' && r.date_published && r.status === 'content-complete')
+        .map((r) => ({ title: r.title, slug: r.slug, description: r.meta_description, author: r.author_name, published: r.date_published! })),
+      contactSlug: rows.find((r) => r.page_type === 'Contact')?.slug ?? null,
+      feesSlug: rows.find((r) => r.slug === 'fees')?.slug ?? null,
+      today,
+    };
+    const year = postsForYear(facts);
+    postText = new Map();
+    document.getElementById('posts-month')!.textContent = year[0].label;
+    document.getElementById('posts-rules')!.innerHTML = POST_RULES.map((r) => `<li>${esc(r)}</li>`).join('');
+    document.getElementById('posts-now')!.innerHTML = year[0].posts.map(postCard).join('');
+    document.getElementById('posts-year')!.innerHTML = year
+      .slice(1)
+      .map((m) => `<h4>${esc(m.label)}</h4><div class="p-grid">${m.posts.map(postCard).join('')}</div>`)
+      .join('');
+    if (location.hash === '#posts') document.getElementById('posts')!.scrollIntoView();
+  }
+
+  document.getElementById('posts')!.addEventListener('click', async (event) => {
+    const el = (event.target as HTMLElement).closest<HTMLElement>('[data-copy-post], [data-copy-link]');
+    if (!el) return;
+    const text = el.dataset.copyPost ? (postText.get(el.dataset.copyPost) ?? '') : (el.dataset.copyLink ?? '');
+    const label = el.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      el.textContent = 'Copied';
+    } catch {
+      el.textContent = 'Select and copy';
+    }
+    setTimeout(() => (el.textContent = label), 1500);
+  });
+
+  initAdminAuth(
+    () => {
+      loadPosts();
+      return loadGbpInsights();
+    },
+    { allowedRoles: ['owner', 'agency'] }
+  );
+
 </script>

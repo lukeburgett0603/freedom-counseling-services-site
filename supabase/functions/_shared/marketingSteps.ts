@@ -705,12 +705,12 @@ export const STEP_LIBRARY: LibraryStep[] = [
     weTitle: 'Posting this month\'s update on your Google profile',
     why: 'A recent post shows Google and visitors that the practice is active, and gives people one more reason to call.',
     howTo: [
-      'In your Google profile, choose Add update.',
-      'Share something useful: a new article, an opening for new clients, a group starting, or a seasonal note (for example, holiday stress).',
+      "Open this month's ready post on the Google profile page and copy it (edit it if you like).",
+      'In your Google profile, choose Add update and paste it.',
       'Add a real photo and a "Learn more" button to the matching page on your website.',
       'Never mention a client or anything that could identify one.',
     ],
-    link: { href: 'https://business.google.com', text: 'Open Google Business Profile' },
+    link: { href: '/admin/analytics/gbp/#posts', text: "See this month's post" },
   },
   {
     key: 'next-step-missing',
