@@ -49,9 +49,13 @@ export const EVENT_RULES = {
 
 // One reply for every review, positive or negative. Anything more
 // specific risks confirming someone is a client, which can be a HIPAA
-// disclosure.
-export const REVIEW_REPLY =
-  "Thank you for taking time to share. Our privacy obligations mean we never confirm whether someone has received services. If you'd like to talk with us, please call our office.";
+// disclosure. Wording updated by Luke 2026-12-22; the practice's phone is
+// filled in when known (the admin page adds it from business.telephone).
+export function reviewReply(phone?: string | null): string {
+  const call = phone?.trim() ? `please call our office at ${phone.trim()}.` : 'please call our office.';
+  return `Thank you for taking the time to share your thoughts about our counseling practice. Privacy laws and our professional ethics mean we can't confirm in a public forum whether someone has received services from us. If you'd like to talk with us, ${call}`;
+}
+export const REVIEW_REPLY = reviewReply();
 
 export const NEGATIVE_REVIEW_PROTOCOL = [
   'Wait a day before replying. Never argue or explain in public.',

@@ -234,7 +234,7 @@ import { ETHICS_CHECKLIST, EVENT_CARD_COPY, EVENT_RULES, REVIEW_REPLY, NEGATIVE_
   // bundler put a shared helper inside this page's entry chunk, so every
   // admin page using publishFunction also ran this page's script and threw.
   import { triggerRebuild } from '../../lib/publishFunction';
-  import { EVENT_CARD_COPY, dischargeSurveyTemplate, frontDeskScript, reviewPolicyTemplate } from '../../lib/reviewProgram';
+  import { EVENT_CARD_COPY, dischargeSurveyTemplate, frontDeskScript, reviewPolicyTemplate, reviewReply } from '../../lib/reviewProgram';
 
   type Snapshot = { id: string; recorded_on: string; review_count: number; average_rating: number | null; created_at: string };
 
@@ -587,11 +587,12 @@ import { ETHICS_CHECKLIST, EVENT_CARD_COPY, EVENT_RULES, REVIEW_REPLY, NEGATIVE_
   async function load() {
     (document.getElementById('snapshot-date') as HTMLInputElement).value = todayIso();
     const [{ data: business }, { data: rows }] = await Promise.all([
-      supabase.from('business').select('id, display_name, google_maps_url, google_review_url, google_fonts_url').single(),
+      supabase.from('business').select('id, display_name, telephone, google_maps_url, google_review_url, google_fonts_url').single(),
       supabase.from('review_snapshots').select('*'),
     ]);
     businessId = business?.id ?? null;
     practiceName = business?.display_name ?? '';
+    document.getElementById('reply-text')!.textContent = reviewReply(business?.telephone);
     googleFontsUrl = business?.google_fonts_url ?? null;
     reviewUrl = business?.google_review_url ?? null;
     profileUrl = business?.google_maps_url ?? null;
