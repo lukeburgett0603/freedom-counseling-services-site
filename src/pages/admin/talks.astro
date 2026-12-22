@@ -32,7 +32,7 @@ import {
     </div>
 
     <div class="i-list t-card">
-      <table class="i-table">
+      <table id="tb-table" class="i-table">
         <thead>
           <tr>
             <th>Talk</th>
@@ -306,6 +306,14 @@ import {
 </AdminLayout>
 
 <style is:global>
+  /* The list card has no padding (the table runs edge to edge), so the
+     empty message brings its own. */
+  #tb-empty {
+    padding: 22px 24px;
+  }
+  #tb-empty b {
+    margin-bottom: 4px;
+  }
   .tb-head {
     display: flex;
     align-items: center;
@@ -830,9 +838,11 @@ import {
     document.querySelectorAll<HTMLElement>('.tb-owner-col').forEach((el) => (el.hidden = !isAdmin));
     const empty = $('tb-empty');
     empty.hidden = rows.length > 0;
+    // No headings over an empty list.
+    $('tb-table').hidden = rows.length === 0;
     empty.innerHTML = talks.length
       ? '<b>No talks with this status.</b>Pick another filter above.'
-      : `<b>No talks yet.</b>Start with what a host asked for, or with a topic you know well. You'll get an outline that fits your time, three takeaways and a handout.<button type="button" class="a-btn a-btn-primary i-btn lk-empty-btn" data-new-talk>New talk</button>`;
+      : "<b>No talks yet.</b>Start with what a host asked for, or with a topic you know well. You'll get an outline that fits your time, three takeaways and a handout.";
     $('tb-table-body').innerHTML = rows
       .map(
         (t) => `<tr data-talk-id="${t.id}" class="tb-open">
@@ -855,9 +865,6 @@ import {
   $('tb-table-body').addEventListener('click', (e) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-talk-id]');
     if (row) openTalk(row.dataset.talkId!);
-  });
-  document.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('[data-new-talk]')) void newTalk(null);
   });
   $('tb-new').addEventListener('click', () => void newTalk(null));
 
