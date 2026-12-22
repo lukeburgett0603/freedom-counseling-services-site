@@ -40,7 +40,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     d.textContent = v;
     return d.innerHTML;
   };
-  const fmtDay = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // Dates as numbers, MM/DD/YYYY (platform-ux rules, Luke 12/22/2026).
+  const fmtDay = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00`).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
   const href = (h: string) => (/^https?:/.test(h) || h.startsWith('#') ? h : withBase(h));
   const ext = (h: string) => (/^https?:/.test(h) ? ' target="_blank" rel="noopener"' : '');
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
@@ -145,7 +146,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           .map(
             ({ e, i }) => `<div class="mp-row mp-${e.state}">
               <div class="mp-main">
-                <div class="mp-title">${esc(!isAgency && ours(e) ? e.weTitle ?? e.title : e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}${ours(e) ? `<span class="mp-we">${isAgency ? 'Ours' : 'We do this'}</span>` : ''}${e.due && e.state === 'open' ? `<span class="mp-note"> · by ${fmtDay(e.due)}</span>` : ''}</div>
+                <div class="mp-title">${esc(!isAgency && ours(e) ? e.weTitle ?? e.title : e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}${ours(e) ? `<span class="mp-we">We do this</span>` : ''}${e.due && e.state === 'open' ? `<span class="mp-note"> · by ${fmtDay(e.due)}</span>` : ''}</div>
                 ${(e.state === 'open' || e.state === 'snoozed') && canAct(e) ? `<p class="mp-why">${esc(e.why)}</p>
                 <details class="mp-how"><summary>Show me how${e.time ? ` · ${e.time.toLowerCase()}` : ''}</summary><ol>${e.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
               </div>
@@ -217,11 +218,12 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           ? `<h3 class="mp-sub">Waiting for your OK <span class="mp-note">${proposed.length} from the assistant</span></h3>
              <div class="mp-list">${proposed
                .map(
-                 (c) => `<div class="mp-row"><div class="mp-main">
-                   <div class="mp-title">${esc(c.title)}<span class="mp-we">${c.owner === 'agency' ? 'Ours' : 'Theirs'}</span>${c.due_date ? `<span class="mp-note"> · by ${fmtDay(c.due_date)}</span>` : ''}</div>
-                   <p class="mp-why"><b>${SYSTEM_STEP_LABELS[c.system_step]}.</b> ${esc(c.why ?? '')}</p>
-                   ${c.reason ? `<p class="mp-why"><b>Why:</b> ${esc(c.reason)}</p>` : ''}
-                   ${c.how_to?.length ? `<details class="mp-how"><summary>Steps</summary><ol>${c.how_to.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
+                 (c) => `<div class="mp-row mp-prop"><div class="mp-main">
+                   <h4 class="mp-ptitle">${esc(c.title)}</h4>
+                   <p class="mp-meta"><span class="mp-badge">${c.owner === 'agency' ? 'We do this' : 'Your practice does this'}</span>${c.minutes ? `<span>About ${c.minutes} minutes</span>` : ''}${c.due_date ? `<span>By ${fmtDay(c.due_date)}</span>` : ''}</p>
+                   ${c.why ? `<p class="mp-label">What's going on</p><p class="mp-text">${esc(c.why)}</p>` : ''}
+                   ${c.reason ? `<p class="mp-label">How we know</p><p class="mp-text">${esc(c.reason)}</p>` : ''}
+                   ${c.how_to?.length ? `<p class="mp-label">What to do</p><ol class="mp-steps">${c.how_to.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
                  </div><div class="mp-side"><div class="mp-actions">
                    <button type="button" class="a-btn a-btn-primary mp-btn" data-review="approve" data-id="${c.id}">Approve</button>
                    <button type="button" class="t-act mp-quiet" data-review="dismiss" data-id="${c.id}">Dismiss</button>

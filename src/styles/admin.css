@@ -6415,6 +6415,64 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   margin: 12px 0 2px;
   font-size: 14px;
 }
+/* A step waiting for TMC's OK (platform-ux rules): title on its own line,
+   a meta line, then labeled blocks, steps shown, not hidden. */
+.mp-prop {
+  padding: 20px 2px 22px;
+}
+.mp-ptitle {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--a-fg);
+}
+.mp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 6px 0 0;
+  color: var(--a-muted);
+  font-size: 12.5px;
+}
+.mp-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-weight: 500;
+}
+.mp-label {
+  margin: 14px 0 3px;
+  color: var(--a-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mp-text {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--a-fg2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.mp-steps {
+  margin: 0;
+  padding-left: 22px;
+  max-width: 76ch;
+  list-style: decimal;
+  color: var(--a-fg2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.mp-steps li + li {
+  margin-top: 4px;
+}
+.mp-steps li::marker {
+  color: var(--a-faint);
+}
 .mp-add {
   margin-top: 12px;
   padding-top: 12px;
