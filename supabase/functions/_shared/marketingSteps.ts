@@ -107,6 +107,8 @@ export type StepFacts = {
   siteMode: 'built' | 'connected';
   // The latest "Check it" result for a connected site (null until checked).
   connect: { form: boolean; link: boolean; analytics: boolean; schema: boolean; otherForms: number; checked: boolean };
+  // Talk kit (0105): how often the practice wants to give a talk, in days.
+  talkEveryDays: number;
 };
 
 export type ServicePlan = 'self_guided' | 'done_for_you';
@@ -176,6 +178,8 @@ type LibraryStep = {
   impact: number; // 1-5
   minutes: number; // honest estimate
   repeatDays?: number;
+  // A practice-chosen repeat (the talk step); wins over repeatDays.
+  repeatFor?: (f: StepFacts) => number;
   canSkip?: boolean;
   tier?: Tier; // data steps can raise their own tier
   title: string;
@@ -569,6 +573,29 @@ export const STEP_LIBRARY: LibraryStep[] = [
     clearHint: 'Add partners until you have 10 on your list.',
     open: (f) => (f.partnerCount >= 3 && f.partnerCount < 10 ? { title: `Grow to 10 referral partners: ${f.partnerCount} so far` } : null),
   },
+  // Talk kit (half-done steps, piece 3, approved 2026-12-21). Comes back as
+  // often as the practice chose in the kit (business.talk_cadence_months).
+  // Done for You: stays with the practice (Luke, 2026-12-21).
+  {
+    key: 'next-talk',
+    step: 'referred',
+    scope: 'practice',
+    kind: 'recurring',
+    canSkip: true,
+    repeatDays: 91,
+    repeatFor: (f) => f.talkEveryDays,
+    impact: 3,
+    minutes: 45,
+    title: 'Plan your next talk',
+    why: 'A free talk lets a room of people meet you before they ever need a counselor, and the person who invited you often becomes a referral partner.',
+    howTo: [
+      'Pick a topic you know well or care about. Many hosts will tell you what they want covered.',
+      'Pick a host from the list of places that welcome free talks, and send the ready request email from their partner page.',
+      "Once it's booked, plan what you'll say and a one-page handout to give out.",
+      'After the talk, send the thank-you email to the host, and log the talk on their timeline.',
+    ],
+    link: { href: '/admin/referral-partners/?talk=1', text: 'Open the talk kit' },
+  },
   {
     key: 'full-availability',
     step: 'chosen',
@@ -889,7 +916,7 @@ export function libraryCandidates(f: StepFacts): Candidate[] {
           done: s.kind === 'data' && s.key !== 'search-drop' ? 'auto' : 'manual',
           clearHint: s.clearHint,
           canSkip: Boolean(s.canSkip) || s.kind === 'data',
-          repeatDays: s.repeatDays,
+          repeatDays: s.repeatFor ? s.repeatFor(f) : s.repeatDays,
           foundation: s.foundation,
           score: score(s.impact, s.minutes),
         });
@@ -1288,6 +1315,7 @@ export type StepInput = {
     service_plan?: string | null;
     site_mode?: string | null;
     connected_site_check?: { form?: boolean; link?: boolean; analytics?: boolean; schema?: boolean; other_forms?: number } | null;
+    talk_cadence_months?: number | null;
   } | null;
   lastReviewLog: string | null;
   articles: { id: string; title: string; status: string; due_date: string | null; priority: string | null; created_at: string }[];
@@ -1353,13 +1381,14 @@ export function buildStepFacts(i: StepInput): StepFacts {
       otherForms: i.business?.connected_site_check?.other_forms ?? 0,
       checked: Boolean(i.business?.connected_site_check),
     },
+    talkEveryDays: ({ 3: 91, 6: 182, 12: 365 } as Record<number, number>)[i.business?.talk_cadence_months ?? 3] ?? 91,
   };
 }
 
 export const STEP_STATUS_COLUMNS = 'step_key, status, snoozed_until, done_at, counselor_page_id';
 export const ARTICLE_COLUMNS = 'id, title, status, due_date, priority, created_at';
 export const LINK_COLUMNS = 'id, name, next_step_date, created_at';
-export const BUSINESS_STEP_COLUMNS = 'lead_auto_reply_enabled, google_maps_url, service_plan, site_mode, connected_site_check';
+export const BUSINESS_STEP_COLUMNS = 'lead_auto_reply_enabled, google_maps_url, service_plan, site_mode, connected_site_check, talk_cadence_months';
 
 /**
  * Loads everything the step library reads, with any supabase-js client (the

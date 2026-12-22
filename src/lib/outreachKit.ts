@@ -11,7 +11,17 @@
 //     client. The thank-you note is deliberately general. Coordinating
 //     care with a partner always needs the client's signed release.
 
-export type OutreachTemplateKey = 'intro_email' | 'follow_up_email' | 'drop_off_note' | 'thank_you_note' | 'availability_update';
+import { talkAudience } from './talkKit';
+
+export type OutreachTemplateKey =
+  | 'intro_email'
+  | 'follow_up_email'
+  | 'drop_off_note'
+  | 'thank_you_note'
+  | 'availability_update'
+  | 'talk_request'
+  | 'talk_follow_up'
+  | 'talk_thanks';
 
 export const OUTREACH_TEMPLATES: { key: OutreachTemplateKey; label: string; activityType: string; hasSubject: boolean }[] = [
   { key: 'intro_email', label: 'Introduction email', activityType: 'email', hasSubject: true },
@@ -20,6 +30,11 @@ export const OUTREACH_TEMPLATES: { key: OutreachTemplateKey; label: string; acti
   { key: 'thank_you_note', label: 'Thank-you note (after they start referring)', activityType: 'thank_you', hasSubject: true },
   // Step 6 (0087): who has openings, from live counselor availability.
   { key: 'availability_update', label: 'Availability update (who has openings)', activityType: 'email', hasSubject: true },
+  // Talk kit (half-done steps, piece 3, approved 2026-12-21). [topic] is
+  // left for the counselor; the bracket check stops it going out unfilled.
+  { key: 'talk_request', label: 'Ask to give a talk', activityType: 'email', hasSubject: true },
+  { key: 'talk_follow_up', label: 'Talk: follow-up (no reply after ~2 weeks)', activityType: 'email', hasSubject: true },
+  { key: 'talk_thanks', label: 'Talk: thank you to the host', activityType: 'email', hasSubject: true },
 ];
 
 export type OutreachCounselor = {
@@ -254,6 +269,39 @@ export function buildOutreachMessage(key: OutreachTemplateKey, input: OutreachIn
         ].join('\n\n'),
       };
     }
+    case 'talk_request':
+      return {
+        subject: `A free talk for ${partner}`,
+        body: [
+          greeting(input),
+          `I'm ${input.signer.trim() || '[Your name]'}, a counselor at ${input.practiceName}${input.city ? ` in ${input.city}` : ''}. I'd love to offer ${partner} a free 30-minute talk on [topic], for ${talkAudience(input.partnerCategory)}.`,
+          `It's practical and down to earth: what's going on, a few things that help right away, and when it makes sense to reach out for more support. There's no sales pitch, and everyone gets a one-page handout to take home.`,
+          `Would a talk like this be helpful? I'm glad to work around your schedule, and happy to adjust the topic to what your group needs most.`,
+          `Thank you,`,
+          signature(input, false),
+        ].join('\n\n'),
+      };
+    case 'talk_follow_up':
+      return {
+        subject: 'Following up on a free talk',
+        body: [
+          greeting(input),
+          `I wanted to follow up on my note about a free talk on [topic] for ${partner}. If now isn't a good time, I'm happy to check back in a few months, or to suggest a different topic.`,
+          `Thank you,`,
+          signature(input, false),
+        ].join('\n\n'),
+      };
+    case 'talk_thanks':
+      return {
+        subject: 'Thank you for having me',
+        body: [
+          greeting(input),
+          `Thank you for having me at ${partner}. It was a real pleasure to talk with your group.`,
+          `If anyone would like a copy of the handout, I'm glad to send more. And if there's another topic that would help your group, I'd be happy to come back.`,
+          `With gratitude,`,
+          signature(input, false),
+        ].join('\n\n'),
+      };
     case 'thank_you_note':
       // Deliberately general: never names a client or confirms that anyone
       // became a client (confidentiality; a signed release would be needed).

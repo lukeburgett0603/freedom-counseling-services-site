@@ -165,4 +165,14 @@ const line = "You have 30 open spots. Aim for 8 inquiries a month. You've had 3 
 assert.ok(mail(line).text.includes(`YOUR STEP THIS WEEK\n${line}\n\nAdd your first 3 referral partners`));
 assert.ok(mail(line).html.includes("You've had 3 so far"));
 assert.ok(!/Aim for|undefined|null/.test(mail(null).text + mail(null).html));
+// Talk kit (0105): the talk step comes back as often as the practice chose.
+const talkDone = new Map([['next-talk', { step_key: 'next-talk', status: 'done', done_at: '2026-08-01T12:00:00Z', snoozed_until: null, counselor_page_id: null }]]);
+const talk = (months) => libraryCandidates(facts({ business: { lead_auto_reply_enabled: true, google_maps_url: 'x', talk_cadence_months: months } })).find((c) => c.key === 'next-talk');
+assert.equal(talk(undefined).repeatDays, 91);
+assert.equal(talk(6).repeatDays, 182);
+assert.equal(talk(12).repeatDays, 365);
+assert.equal(talk(3).link.href, '/admin/referral-partners/?talk=1');
+// Done on Aug 1: back by Dec 17 every 3 months, not yet every 6 months.
+assert.ok(order(facts({ business: { lead_auto_reply_enabled: true, google_maps_url: 'x', talk_cadence_months: 3 } }), talkDone).includes('next-talk'));
+assert.ok(!order(facts({ business: { lead_auto_reply_enabled: true, google_maps_url: 'x', talk_cadence_months: 6 } }), talkDone).includes('next-talk'));
 console.log('Fill Plan checks passed.');

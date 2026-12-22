@@ -82,6 +82,7 @@ import { withBase } from '../../lib/url';
       </label>
       <p id="partners-count" class="i-count"></p>
       <button id="finder-button" type="button" class="a-btn i-btn">Find partners near you</button>
+      <button id="talk-button" type="button" class="a-btn i-btn">Plan a talk</button>
       <button id="import-button" type="button" class="a-btn i-btn" data-practice-only>Import</button>
       <button id="add-partner-button" type="button" class="a-btn a-btn-primary i-btn">+ Add partner</button>
     </div>
@@ -444,6 +445,36 @@ import { withBase } from '../../lib/url';
     </div>
   </div>
 
+  <!-- Talk kit (half-done steps, piece 3, src/lib/talkKit.ts): the rules,
+       who to ask, how often, and after the talk. The request emails live in
+       each partner's "Email or message" list. Opens from ?talk=1 too. -->
+  <div id="talk-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="talk-title">
+    <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+      <div class="mb-2 flex items-center justify-between">
+        <p id="talk-title" class="font-semibold text-brand-ink">Plan a talk</p>
+        <button id="talk-close" type="button" class="text-sm text-slate-500 hover:text-slate-800">Close</button>
+      </div>
+      <p id="talk-intro" class="mb-4 text-sm text-slate-600"></p>
+      <div class="mb-4 rounded-md bg-slate-50 p-4 text-sm text-slate-600">
+        <p class="mb-1 font-semibold text-slate-700">The rules</p>
+        <ul id="talk-rules" class="list-disc space-y-1 pl-5"></ul>
+      </div>
+      <p class="mb-1 font-semibold text-slate-700">Who to ask</p>
+      <p id="talk-send-hint" class="mb-3 text-sm text-slate-600"></p>
+      <div id="talk-hosts" class="space-y-3"></div>
+      <div class="mt-5 rounded-md border border-slate-200 p-4 text-sm text-slate-600">
+        <p class="mb-1 font-semibold text-slate-700">After the talk</p>
+        <ul id="talk-after" class="list-disc space-y-1 pl-5"></ul>
+        <a id="talk-event-link" class="a-link mt-2 inline-block text-sm" href="#">Open the event card in Reviews</a>
+      </div>
+      <div class="mt-5 flex flex-wrap items-center gap-2 text-sm" id="talk-cadence-wrap" data-practice-only>
+        <label for="talk-cadence" class="font-semibold text-slate-700">How often would you like to give a talk?</label>
+        <select id="talk-cadence" class="rounded border border-slate-300 px-2 py-1"></select>
+        <span id="talk-cadence-status" class="i-hint" role="status"></span>
+      </div>
+    </div>
+  </div>
+
   <div id="add-partner-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
       <div class="mb-4 flex items-center justify-between">
@@ -479,6 +510,7 @@ import { withBase } from '../../lib/url';
   import { touchesInSeason, seasonalKey, touchAppliesTo, daysLeft, type SeasonalTouch } from '../../lib/seasonalTouches';
   import { parseCsv, buildImport, templateCsv, type ImportRow } from '../../lib/partnerImport';
   import { finderCards, parsePlace, FINDER_REMINDERS, type FinderCard } from '../../lib/partnerFinder';
+  import { TALK_AFTER, TALK_CADENCES, TALK_INTRO, TALK_RULES, TALK_SEND_HINT, talkHosts } from '../../lib/talkKit';
   import {
     OUTREACH_TEMPLATES,
     buildOutreachMessage,
@@ -1611,6 +1643,54 @@ import { withBase } from '../../lib/url';
       openAddPartner(add.dataset.finderAdd);
     }
   });
+  // Talk kit.
+  const talkModal = document.getElementById('talk-modal')!;
+  const talkCadence = document.getElementById('talk-cadence') as HTMLSelectElement;
+  const talkCadenceStatus = document.getElementById('talk-cadence-status')!;
+  talkCadence.innerHTML = TALK_CADENCES.map((c) => `<option value="${c.months}">${escapeHtml(c.label)}</option>`).join('');
+  document.getElementById('talk-intro')!.textContent = TALK_INTRO;
+  document.getElementById('talk-send-hint')!.textContent = TALK_SEND_HINT;
+  document.getElementById('talk-rules')!.innerHTML = TALK_RULES.map((r) => `<li><b class="text-slate-700">${escapeHtml(r.lead)}</b> ${escapeHtml(r.text)}</li>`).join('');
+  document.getElementById('talk-after')!.innerHTML = TALK_AFTER.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+  (document.getElementById('talk-event-link') as HTMLAnchorElement).href = withBase('/admin/review-program/');
+  async function openTalkKit() {
+    document.getElementById('talk-hosts')!.innerHTML = talkHosts(practice?.offers_faith_integration ?? false)
+      .map(
+        (h) => `<div class="rounded-md border border-slate-200 p-4">
+      <p class="font-semibold text-brand-ink">${escapeHtml(h.label)}</p>
+      <p class="mt-1 text-sm text-slate-600"><b class="text-slate-700">Who to contact:</b> ${escapeHtml(h.contact)}</p>
+      <p class="mt-1 text-sm text-slate-600"><b class="text-slate-700">What they usually want:</b> ${escapeHtml(h.wants)}</p>
+      <button type="button" class="a-btn i-btn mt-3" data-talk-add="${escapeAttr(h.category)}">Add one as a partner</button>
+    </div>`
+      )
+      .join('');
+    talkCadenceStatus.textContent = '';
+    talkModal.classList.remove('hidden');
+    talkModal.classList.add('flex');
+    // Read on its own, so the kit still opens if the column is missing.
+    const { data } = await supabase.from('business').select('talk_cadence_months').maybeSingle();
+    talkCadence.value = String((data as { talk_cadence_months?: number } | null)?.talk_cadence_months ?? 3);
+  }
+  function closeTalkKit() {
+    talkModal.classList.add('hidden');
+    talkModal.classList.remove('flex');
+  }
+  document.getElementById('talk-button')!.addEventListener('click', openTalkKit);
+  document.getElementById('talk-close')!.addEventListener('click', closeTalkKit);
+  talkModal.addEventListener('click', (event) => {
+    const add = (event.target as HTMLElement).closest<HTMLElement>('[data-talk-add]');
+    if (add) {
+      closeTalkKit();
+      openAddPartner(add.dataset.talkAdd);
+    }
+  });
+  talkCadence.addEventListener('change', async () => {
+    if (!practice) return;
+    const { error } = await supabase.from('business').update({ talk_cadence_months: Number(talkCadence.value) }).eq('id', practice.id);
+    talkCadenceStatus.textContent = error ? 'Could not save. Please try again.' : 'Saved.';
+    talkCadenceStatus.className = error ? 'i-hint r-err' : 'i-hint r-ok';
+  });
+
   document.getElementById('add-partner-close')!.addEventListener('click', () => {
     addModal.classList.add('hidden');
     addModal.classList.remove('flex');
@@ -2121,6 +2201,7 @@ import { withBase } from '../../lib/url';
     };
     renderAll();
     if (new URLSearchParams(window.location.search).get('find') === '1') openFinder();
+    if (new URLSearchParams(window.location.search).get('talk') === '1') openTalkKit();
     // Deep link from the Referral report: /admin/referral-partners?partner=<id>
     const linked = new URLSearchParams(window.location.search).get('partner');
     if (linked && partners.some((p) => p.id === linked)) openDetail(linked);

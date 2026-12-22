@@ -5157,3 +5157,33 @@ No faith lines, no phone numbers, no promises; the openings post uses "Book".
 Nothing is posted from the platform. Wording approved by Luke:
 `Counselor Marking Co./half-done-steps/copy/02-post-library.md`. Tests:
 `npm run test:posts`. No migration. Synced from template `86ce3a4`.
+
+## Talk kit (half-done steps, piece 3, 2026-12-21, migration 0105)
+
+Wording approved by Luke 2026-12-21
+(`Counselor Marking Co./half-done-steps/copy/03-talk-kit.md`). The small
+part of giving a community talk; building, citing and presenting the talk is
+the Talk Builder, its own project (`Counselor Marking Co./talk-builder/plan.md`).
+
+- **"Plan a talk"** on Referral partners (also `?talk=1`) opens the kit
+  (`src/lib/talkKit.ts`): the rules (no client stories, a talk not a
+  session, teach don't sell, review the event only and never one person, no
+  referral payments), who to ask (9 host types with who to contact and what
+  they usually want; Christian schools only when the practice offers
+  faith-integrated counseling), "Add one as a partner" (preselects the
+  partner type), after the talk, and the event card link in Reviews.
+- **How often:** "How often would you like to give a talk?" (every 3 or 6
+  months, or once a year) saves `business.talk_cadence_months` (0105,
+  default 3). Owners only (`data-practice-only`).
+- **Emails** in each partner's "Email or message" list (`outreachKit.ts`):
+  "Ask to give a talk", "Talk: follow-up", "Talk: thank you to the host".
+  `[topic]` is left for the counselor; the bracket check stops it going out
+  unfilled. `{audience}` by partner type (`talkAudience`).
+- **Step `next-talk`** ("Plan your next talk", Get referred, recurring,
+  45 minutes, can skip) in `_shared/marketingSteps.ts`. It repeats on the
+  practice's schedule through `repeatFor` (`StepFacts.talkEveryDays`, from
+  `BUSINESS_STEP_COLUMNS`). Done for You: stays with the practice. Checks in
+  `npm run test:fill`. Changing the step means redeploying
+  `send-partner-digest`. **Apply 0105 before deploying**: the step facts
+  read `talk_cadence_months`, and a missing column would empty the business
+  facts.
