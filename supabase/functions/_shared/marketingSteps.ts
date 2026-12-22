@@ -98,7 +98,7 @@ export type StepFacts = {
   lastReviewLog: string | null; // YYYY-MM-DD
   nextArticle: { id: string; title: string; status: string; due: string | null } | null;
   nextLink: { id: string; name: string; due: string | null } | null;
-  droppedSearches: { id: string; keyword: string; was: number; now: number | null; checkedOn: string }[];
+  droppedSearches: { id: string; keyword: string; was: number; now: number | null; checkedOn: string; wasOn: string }[];
   openWithoutNextStep: number;
   clientsMissingSource: number;
   // Done for You (0097): agency-owned steps show as "What we're doing".
@@ -161,6 +161,10 @@ export type Candidate = {
   weTitle?: string; // agency steps, as the practice reads them ("Writing your next article")
   due?: string | null; // custom steps: YYYY-MM-DD
   planNote?: string; // why now, when the Fill Plan picked it (applyPlan)
+  // Marketing plan page: one row for a counselor step the owner sees for
+  // several counselors ("Check each counselor's ..."), with a checklist.
+  titleAll?: string;
+  alert?: boolean; // something changed and needs a look (a search dropped)
 };
 
 type Inst = Partial<Candidate> & { suffix?: string };
@@ -185,6 +189,9 @@ type LibraryStep = {
   title: string;
   // Counselor steps seen by the owner of a group practice: "Set Rhonda's ...".
   titleFor?: (name: string) => string;
+  // The same step for every counselor at once, as one checklist row.
+  titleAll?: string;
+  alert?: boolean;
   // Done for You: who does it (default: the practice), and how the practice
   // reads it when we do ("Checking your Google profile's main category").
   dfy?: StepOwner;
@@ -333,6 +340,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     minutes: 5,
     title: 'Set your weekly client target',
     titleFor: (n) => `Set ${n}'s weekly client target`,
+    titleAll: "Set each counselor's weekly client target",
     why: 'It turns on the caseload meter, so you can see how many open spots you have and whether your marketing is filling them.',
     howTo: [
       'Open Counselor settings.',
@@ -511,6 +519,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 10,
     title: 'Finish your page: headshot and session rate',
+    titleAll: "Finish each counselor's page: headshot and session rate",
     why: 'People choose a counselor by face and fit, and a clear price removes a big reason not to reach out.',
     howTo: [
       'Use a recent, friendly headshot in good light, from the shoulders up.',
@@ -541,6 +550,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     weTitle: 'Rewriting your Psychology Today profile to match your website',
     weTitleFor: (n) => `Rewriting ${n}'s Psychology Today profile to match the website`,
     titleFor: (n) => `Check ${n}'s Psychology Today profile against the website`,
+    titleAll: "Check each counselor's Psychology Today profile against the website",
     why: 'Many people compare your directory profile with your website. When they say the same thing in the same voice, you look like the right fit, not a stranger.',
     howTo: [
       'Open the Psychology Today screen and follow its five steps.',
@@ -605,6 +615,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     minutes: 5,
     title: "You're full: update your availability",
     titleFor: (n) => `${n} is full: update their availability`,
+    titleAll: 'Update availability for the counselors who are full',
     why: 'Their page still says "Accepting new clients". People who reach out and get turned away are less likely to try again later.',
     howTo: [
       'Open Counselor settings and choose the counselor.',
@@ -646,6 +657,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     impact: 4,
     minutes: 20,
     title: 'Keep your tracked searches on Google\'s first page',
+    alert: true,
     dfy: 'agency',
     weTitle: 'Watching your tracked searches on Google\'s first page',
     why: 'Most people never look past the first page, so a drop costs visits. Most drops are small and easy to win back when caught early.',
@@ -653,6 +665,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
       'Open Search rankings and find the search.',
       'Search it yourself and look at what now ranks above you: is it a newer page, a longer answer, or a directory?',
       'Check your page for that search still loads and still answers the question in the first paragraph.',
+      'Leave the page\'s address and main heading as they are. Changing them can make a drop worse.',
       'Note what you find. Rankings move week to week, so give a change a few weeks before judging it.',
     ],
     link: { href: '/admin/analytics/seo', text: 'Open Search rankings' },
@@ -661,7 +674,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
         suffix: `${s.id}@${s.checkedOn}`,
         title: `"${s.keyword}" fell off Google's first page`,
         weTitle: `Looking into why "${s.keyword}" fell off Google's first page`,
-        why: `It was #${s.was} last check and is ${s.now ? `#${s.now}` : 'past the first page'} now. Most drops are small and easy to win back when caught early.`,
+        why: `It was #${s.was} at the check on ${mdy(s.wasOn)} and is ${s.now ? `#${s.now}` : 'past the first page'} at the check on ${mdy(s.checkedOn)}. Most drops are small and easy to win back when caught early.`,
       })),
   },
   {
@@ -851,6 +864,8 @@ export function addDays(ymd: string, n: number): string {
   const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10) + n));
   return d.toISOString().slice(0, 10);
 }
+// Dates as MM/DD/YYYY (platform-ux rules), from YYYY-MM-DD.
+export const mdy = (ymd: string) => `${ymd.slice(5, 7)}/${ymd.slice(8, 10)}/${ymd.slice(0, 4)}`;
 const score = (impact: number, minutes: number) => impact / Math.sqrt(Math.max(1, minutes));
 
 /** Does this library step apply to this login, website and caseload? */
@@ -919,6 +934,8 @@ export function libraryCandidates(f: StepFacts): Candidate[] {
           repeatDays: s.repeatFor ? s.repeatFor(f) : s.repeatDays,
           foundation: s.foundation,
           score: score(s.impact, s.minutes),
+          titleAll: s.titleAll,
+          alert: s.alert,
         });
       }
     }
@@ -1210,6 +1227,7 @@ export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, to
           done: 'auto',
           canSkip: false,
           foundation: s.foundation,
+          titleAll: s.titleAll,
           score: 0,
           state: row?.status === 'not_applicable' ? 'skipped' : 'clear',
           doneAt: row?.status === 'done' ? row.done_at : null, // cleared with "I did it"
@@ -1340,7 +1358,7 @@ export function buildStepFacts(i: StepInput): StepFacts {
   const checks = rankChecks(i.rankRows, new Set(i.kwNames.keys()));
   const droppedSearches = [...checks]
     .filter(([, l]) => l.length === 2 && l[1].position != null && l[1].position <= 10 && (l[0].position == null || l[0].position > 10))
-    .map(([id, l]) => ({ id, keyword: i.kwNames.get(id) ?? 'A tracked search', was: l[1].position!, now: l[0].position, checkedOn: l[0].day }))
+    .map(([id, l]) => ({ id, keyword: i.kwNames.get(id) ?? 'A tracked search', was: l[1].position!, now: l[0].position, checkedOn: l[0].day, wasOn: l[1].day }))
     .sort((a, b) => a.was - b.was);
   const totals = caseloadTotals(i.caseloads, i.counselors.map((c) => c.id));
   return {

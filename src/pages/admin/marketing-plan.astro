@@ -10,6 +10,9 @@
 // Phase 3 (0097): on Done for You, steps we do are marked "We do this" (the
 // practice gets no buttons on them). The agency login also gets the queue:
 // the plan switch, the assistant's proposed steps to approve, and Add a step.
+// At-a-glance layout (platform-ux rules, Luke 12/22/2026): a strip of the
+// five parts, the top 3 steps per part, one Done column, counselor steps as
+// one checklist row (titleAll), and "Done and set aside" for finished work.
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 
@@ -46,7 +49,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   const ext = (h: string) => (/^https?:/.test(h) ? ' target="_blank" rel="noopener"' : '');
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
   const ORDER: SystemStep[] = ['found', 'chosen', 'referred', 'booked', 'watch'];
-  const STATE_RANK: Record<string, number> = { open: 0, snoozed: 1, done: 2, clear: 2, skipped: 3 };
+  // The five parts as one system (platform-ux rules, Luke 12/22/2026).
+  const PART_INFO: Record<SystemStep, string> = {
+    found: 'Show up on Google and AI',
+    chosen: 'Look like the right fit',
+    referred: 'Build referral partners',
+    booked: 'Answer fast, book more',
+    watch: "See what's working",
+  };
+  const SHOW = 3; // steps shown per part before "Show more"
 
   let toastTimer: number | undefined;
   function toast(title: string, sub: string, error = false) {
@@ -58,39 +69,155 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     toastTimer = window.setTimeout(() => t.classList.remove('show'), 4200);
   }
 
-  function badge(e: PlanEntry): string {
+  let canAct = (_e: PlanEntry) => true;
+  let ours = (_e: PlanEntry) => false;
+  let isAgency = false;
+
+  // A step on the page: one entry, or a counselor step grouped into one row
+  // with a checklist (one row per counselor).
+  type Member = { e: PlanEntry; i: number };
+  type Item = { key: string; step: SystemStep; members: Member[]; group: boolean };
+  const lead = (it: Item) => it.members[0].e;
+  const isFinished = (e: PlanEntry) => e.state === 'done' || e.state === 'clear';
+  const openOf = (it: Item) => it.members.filter((m) => m.e.state === 'open');
+  const itemOpen = (it: Item) => openOf(it).length > 0;
+  const actionable = (it: Item) => openOf(it).some((m) => canAct(m.e));
+  const rank = (it: Item) => {
+    const o = openOf(it).map((m) => m.e);
+    const e = o[0] ?? lead(it);
+    // Alerts first, then the basics, then by urgency and value.
+    const band = e.alert ? 0 : e.foundation ? 1 : 2;
+    return { band, tier: Math.min(...(o.length ? o : [e]).map((x) => x.tier)), score: e.score, i: it.members[0].i };
+  };
+
+  function tagsFor(e: PlanEntry, first: boolean): string {
+    return [
+      first ? '<span class="mp-tag mp-tag-start">Start here</span>' : '',
+      e.alert ? '<span class="mp-tag mp-tag-alert">Alert</span>' : '',
+      e.foundation ? '<span class="mp-tag mp-tag-basic">Basic</span>' : '',
+      e.due && e.state === 'open' ? `<span class="mp-tag">By ${fmtDay(e.due)}</span>` : '',
+    ].join('');
+  }
+
+  function howBlock(e: PlanEntry, extra = ''): string {
+    if (!e.howTo.length && !extra) return '';
+    const link = e.link && e.done === 'manual' ? `<li><a href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a></li>` : '';
+    return `<details class="mp-how"><summary>Show me how${e.time ? ` · ${e.time.toLowerCase()}${extra}` : ''}</summary><ol>${e.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}${link}</ol></details>`;
+  }
+
+  function moreMenu(choices: string[]): string {
+    const list = choices.filter(Boolean);
+    if (!list.length) return '<span class="mp-more-gap"></span>';
+    return `<details class="mp-more"><summary aria-label="More choices">⋯</summary><div class="mp-menu">${list.join('')}</div></details>`;
+  }
+
+  function doColumn(it: Item): string {
+    const e = lead(it);
+    if (!actionable(it)) return `<div class="mp-do"><span class="mp-badge">We do this</span></div>`;
+    const remove = isAgency && e.libraryKey === 'custom' ? `<button type="button" data-act="remove" data-i="${it.members[0].i}">Remove</button>` : '';
+    if (it.group) {
+      const done = it.members.filter((m) => isFinished(m.e)).length;
+      // Steps that clear themselves (a headshot added, a target set) get the
+      // screen where it's fixed; steps you finish yourself are checked off.
+      const main =
+        e.done !== 'manual' && e.link
+          ? `<a class="a-btn mp-btn mp-btn-quiet" href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a>`
+          : `<span class="mp-count">${done} of ${it.members.length} done</span>`;
+      return `<div class="mp-do">${main}${moreMenu([
+        `<button type="button" data-act="snooze-all" data-g="${it.key}">Not now</button>`,
+        e.canSkip ? `<button type="button" data-act="skip-all" data-g="${it.key}">Doesn't apply to us</button>` : '',
+      ])}</div>`;
+    }
+    const i = it.members[0].i;
+    const main =
+      e.done === 'manual'
+        ? `<button type="button" class="a-btn a-btn-primary mp-btn" data-act="done" data-i="${i}">Done</button>`
+        : e.link
+          ? `<a class="a-btn mp-btn mp-btn-quiet" href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a>`
+          : '';
+    return `<div class="mp-do">${main}${moreMenu([
+      `<button type="button" data-act="snooze" data-i="${i}">Not now</button>`,
+      e.canSkip ? `<button type="button" data-act="skip" data-i="${i}">Doesn't apply to us</button>` : '',
+      remove,
+    ])}</div>`;
+  }
+
+  function stateNote(e: PlanEntry): string {
     switch (e.state) {
-      case 'open':
-        return canAct(e) ? `<span class="t-tag${e.tier <= 2 ? ' warn' : ''}">To do</span>` : `<span class="t-tag">Coming up</span>`;
       case 'done':
-        return `<span class="t-tag mp-good">Done${e.doneAt ? ` ${fmtDay(e.doneAt)}` : ''}</span>`;
+        return `Done${e.doneAt ? ` ${fmtDay(e.doneAt)}` : ''}${e.comesBack ? ` · comes back ${fmtDay(e.comesBack)}` : ''}`;
       case 'clear':
-        return e.foundation ? `<span class="t-tag mp-good">Done</span>` : `<span class="t-tag">Nothing waiting</span>`;
+        return e.foundation ? 'Done' : 'Nothing waiting right now';
       case 'snoozed':
-        return `<span class="t-tag">Set aside until ${fmtDay(e.snoozedUntil!)}</span>`;
+        return `Set aside until ${fmtDay(e.snoozedUntil!)}`;
       case 'skipped':
-        return `<span class="t-tag mp-quiet">Doesn't apply</span>`;
+        return "Doesn't apply";
+      default:
+        return '';
     }
   }
 
-  let canAct = (_e: PlanEntry) => true;
-  let isAgency = false;
-  function actions(e: PlanEntry, i: number): string {
-    const link = e.link ? `<a class="t-act" href="${href(e.link.href)}"${ext(e.link.href)}>${esc(e.link.text)}</a>` : '';
-    const remove = isAgency && e.libraryKey === 'custom' ? `<button type="button" class="t-act mp-quiet" data-act="remove" data-i="${i}">Remove</button>` : '';
+  function backButton(m: Member): string {
+    const e = m.e;
     if (!canAct(e)) return '';
-    if (e.state === 'open') {
-      return [
-        e.done === 'manual' ? `<button type="button" class="a-btn a-btn-primary mp-btn" data-act="done" data-i="${i}">Done</button>` : '',
-        link,
-        `<button type="button" class="t-act" data-act="snooze" data-i="${i}">Not now</button>`,
-        e.canSkip ? `<button type="button" class="t-act mp-quiet" data-act="skip" data-i="${i}">Doesn't apply to us</button>` : '',
-        remove,
-      ].join('');
+    if (e.state === 'done') return `<button type="button" class="t-act mp-quiet" data-act="undo" data-i="${m.i}">Undo</button>`;
+    if (e.state === 'snoozed' || (e.state === 'skipped' && e.hasRow)) return `<button type="button" class="t-act" data-act="undo" data-i="${m.i}">Bring it back</button>`;
+    return '';
+  }
+
+  // Done list order: finished, then set aside, then "nothing waiting".
+  const doneOrder = (it: Item) => {
+    const st = it.members.map((m) => m.e);
+    if (st.some((e) => e.state === 'done' || (e.state === 'clear' && e.foundation))) return 0;
+    if (st.some((e) => e.state === 'snoozed' || e.state === 'skipped')) return 1;
+    return 2;
+  };
+  let names = new Map<string, string>();
+  const expanded = new Set<string>(); // parts showing all their steps (kept across reloads)
+  function checklist(it: Item): string {
+    return `<ul class="mp-check">${it.members
+      .map((m) => {
+        const e = m.e;
+        const name = esc(names.get(e.counselorPageId ?? '') ?? 'Counselor');
+        const done = isFinished(e);
+        const live = canAct(e) && e.done === 'manual' && (e.state === 'open' || e.state === 'done');
+        const needs = e.title.match(/: add (?:the |your )?(.+)$/);
+        const note = e.state === 'open' ? (e.done === 'manual' ? '' : needs ? `Needs the ${needs[1]}` : 'Not done yet') : stateNote(e);
+        return `<li class="${done ? 'is-done' : ''}"><label><input type="checkbox" data-act="check" data-i="${m.i}"${done ? ' checked' : ''}${live ? '' : ' disabled'} /><span>${name}</span></label>${note ? `<span class="mp-note">${esc(note)}</span>` : ''}${e.state === 'snoozed' || e.state === 'skipped' ? backButton(m) : ''}</li>`;
+      })
+      .join('')}</ul>`;
+  }
+
+  function openRow(it: Item, first: boolean): string {
+    const e = lead(it);
+    const title = it.group
+      ? e.titleAll!
+      : !isAgency && ours(e)
+        ? e.weTitle ?? e.title
+        : e.title;
+    const showHow = actionable(it);
+    return `<div class="mp-item${e.alert ? ' is-alert' : ''}">
+      <div class="mp-main">
+        <div class="mp-head"><h3 class="mp-t">${esc(title)}</h3>${tagsFor(e, first)}${it.group && e.done !== 'manual' ? `<span class="mp-tag">${it.members.filter((m) => isFinished(m.e)).length} of ${it.members.length} done</span>` : ''}</div>
+        <p class="mp-why">${esc(e.why)}</p>
+        ${it.group ? checklist(it) : ''}
+        ${showHow ? howBlock(e, it.group ? ' each' : '') : ''}
+      </div>
+      ${doColumn(it)}
+    </div>`;
+  }
+
+  function doneRow(it: Item): string {
+    const e = lead(it);
+    const title = it.group ? e.titleAll! : !isAgency && ours(e) ? e.weTitle ?? e.title : e.title;
+    // A group where nothing has come up for anyone reads as one line.
+    if (it.group && it.members.every((m) => m.e.state === 'clear' && !m.e.foundation)) {
+      return `<div class="mp-item mp-item-done"><div class="mp-main"><div class="mp-head"><h3 class="mp-t">${esc(title)}</h3></div><p class="mp-note">Nothing waiting right now</p></div></div>`;
     }
-    if (e.state === 'done') return `${e.comesBack ? `<span class="mp-note">Comes back ${fmtDay(e.comesBack)}</span>` : ''}<button type="button" class="t-act mp-quiet" data-act="undo" data-i="${i}">Undo</button>${remove}`;
-    if (e.state === 'snoozed' || (e.state === 'skipped' && e.hasRow)) return `<button type="button" class="t-act" data-act="undo" data-i="${i}">Bring it back</button>`;
-    return link && e.state === 'clear' && !e.foundation ? link : '';
+    if (it.group) {
+      return `<div class="mp-item mp-item-done"><div class="mp-main"><div class="mp-head"><h3 class="mp-t">${esc(title)}</h3></div>${checklist(it)}</div></div>`;
+    }
+    return `<div class="mp-item mp-item-done"><div class="mp-main"><div class="mp-head"><h3 class="mp-t">${esc(title)}</h3></div><p class="mp-note">${esc(stateNote(e))}</p></div><div class="mp-do">${backButton(it.members[0])}</div></div>`;
   }
 
   async function load(user: AdminUser) {
@@ -111,19 +238,53 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     }
     const entries = planEntries(facts, status, facts.today, custom);
     isAgency = user.role === 'agency';
-    const ours = (e: PlanEntry) => (e.owner ?? 'practice') === 'agency';
+    ours = (e: PlanEntry) => (e.owner ?? 'practice') === 'agency';
     canAct = (e) => isAgency || !ours(e);
+    names = new Map(facts.counselors.map((c) => [c.id, c.name]));
     if (isAgency) renderAgency(user, facts, custom);
 
+    // Items: counselor steps the owner sees for several counselors become
+    // one row with a checklist.
+    const byKey = new Map<string, Member[]>();
+    entries.forEach((e, i) => {
+      if (e.titleAll && e.counselorPageId && e.libraryKey) {
+        const k = `${e.step}:${e.libraryKey}`;
+        byKey.set(k, [...(byKey.get(k) ?? []), { e, i }]);
+      }
+    });
+    const items: Item[] = [];
+    const seen = new Set<string>();
+    entries.forEach((e, i) => {
+      const k = `${e.step}:${e.libraryKey}`;
+      const group = byKey.get(k);
+      if (group && group.length > 1) {
+        if (seen.has(k)) return;
+        seen.add(k);
+        items.push({ key: k, step: e.step, members: group, group: true });
+      } else {
+        items.push({ key: e.key, step: e.step, members: [{ e, i }], group: false });
+      }
+    });
+
     const basics = entries.filter((e) => e.foundation && e.state !== 'skipped');
-    const basicsDone = basics.filter((e) => e.state === 'done' || e.state === 'clear').length;
-    const toDo = entries.filter((e) => e.state === 'open' && !ours(e)).length;
-    const weDo = entries.filter((e) => e.state === 'open' && ours(e)).length;
+    const basicsDone = basics.filter(isFinished).length;
+    const toDo = items.filter((it) => itemOpen(it) && actionable(it)).length;
+    const weDo = items.filter((it) => itemOpen(it) && !actionable(it)).length;
     const anyOurs = entries.some(ours);
     const setAside = entries.filter((e) => e.state === 'snoozed' || e.state === 'skipped').length;
     const monthStart = facts.today.slice(0, 8) + '01';
     const doneThisMonth = [...status.values()].filter((r) => r.status === 'done' && r.done_at && r.done_at.slice(0, 10) >= monthStart).length;
+    const finished = items.filter((it) => !itemOpen(it)).length;
     const pct = basics.length ? Math.round((basicsDone / basics.length) * 100) : 100;
+
+    const parts = ORDER.map((step) => {
+      const list = items.filter((it) => it.step === step);
+      const open = list
+        .filter(itemOpen)
+        .sort((a, b) => Number(actionable(b)) - Number(actionable(a)) || rank(a).band - rank(b).band || rank(a).tier - rank(b).tier || rank(b).score - rank(a).score || rank(a).i - rank(b).i);
+      const rest = list.filter((it) => !itemOpen(it));
+      return { step, list, open, rest, mine: open.filter(actionable).length, theirs: open.filter((it) => !actionable(it)).length };
+    }).filter((p) => p.list.length);
 
     let html = `<section class="t-card t-s12 mp-summary${anyOurs ? ' mp-five' : ''}">
         <div class="mp-stat"><span class="t-lbl">The basics</span><span class="a-num">${basicsDone} of ${basics.length}</span><div class="t-track"><div class="t-fill${pct === 100 ? ' good' : ''}" style="width:${pct}%"></div></div></div>
@@ -131,65 +292,122 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         ${anyOurs ? `<div class="mp-stat"><span class="t-lbl">${isAgency ? 'Our to do' : "We're doing"}</span><span class="a-num">${weDo}</span></div>` : ''}
         <div class="mp-stat"><span class="t-lbl">Done this month</span><span class="a-num">${doneThisMonth}</span></div>
         <div class="mp-stat"><span class="t-lbl">Set aside</span><span class="a-num">${setAside}</span></div>
-      </section>`;
+        <div class="mp-explain">
+          <p><b>The basics</b> are the one-time setup every other step depends on. They get your facts right on Google, your website and directories, so do these first.</p>
+          ${finished ? `<button type="button" class="t-act" id="mp-done-open">See done and set-aside steps</button>` : ''}
+        </div>
+      </section>
+      <nav class="t-card t-s12 mp-strip" aria-label="The five parts of your marketing plan">${parts
+        .map(
+          (p, n) => `<a class="mp-stop" href="#mp-${p.step}">
+            <span class="mp-num">${n + 1}</span>
+            <span class="mp-stop-name">${SYSTEM_STEP_LABELS[p.step]}</span>
+            <span class="mp-stop-info">${PART_INFO[p.step]}</span>
+            <span class="mp-stop-count${p.mine ? '' : ' is-clear'}">${p.mine ? `${p.mine} to do` : p.theirs ? "We're on it" : 'All set'}</span>
+          </a>`
+        )
+        .join('')}</nav>`;
 
-    for (const step of ORDER) {
-      const list = entries
-        .map((e, i) => ({ e, i }))
-        .filter(({ e }) => e.step === step)
-        .sort((a, b) => STATE_RANK[a.e.state] - STATE_RANK[b.e.state] || a.i - b.i);
-      if (!list.length) continue;
-      const open = list.filter(({ e }) => e.state === 'open' && canAct(e)).length;
-      html += `<section class="t-card t-s12 mp-group" id="mp-${step}">
-        <h2>${SYSTEM_STEP_LABELS[step]}<span class="t-aside">${open ? `${open} to do` : 'Nothing to do right now'}</span></h2>
-        <div class="mp-list">${list
-          .map(
-            ({ e, i }) => `<div class="mp-row mp-${e.state}">
-              <div class="mp-main">
-                <div class="mp-title">${esc(!isAgency && ours(e) ? e.weTitle ?? e.title : e.title)}${e.foundation ? '<span class="mp-basic">Basic</span>' : ''}${ours(e) ? `<span class="mp-we">We do this</span>` : ''}${e.due && e.state === 'open' ? `<span class="mp-note"> · by ${fmtDay(e.due)}</span>` : ''}</div>
-                ${(e.state === 'open' || e.state === 'snoozed') && canAct(e) ? `<p class="mp-why">${esc(e.why)}</p>
-                <details class="mp-how"><summary>Show me how${e.time ? ` · ${e.time.toLowerCase()}` : ''}</summary><ol>${e.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></details>` : ''}
-              </div>
-              <div class="mp-side">${badge(e)}<div class="mp-actions">${actions(e, i)}</div></div>
-            </div>`
-          )
-          .join('')}</div>
+    parts.forEach((p, n) => {
+      const rows = p.open.map((it, k) => openRow(it, k === 0 && actionable(it)));
+      const more = rows.length - SHOW;
+      html += `<section class="t-card t-s12 mp-group" id="mp-${p.step}">
+        <h2><span class="mp-num">${n + 1}</span>${SYSTEM_STEP_LABELS[p.step]}<span class="mp-h-info">${PART_INFO[p.step]}</span><span class="t-aside">${p.mine ? `${p.mine} to do` : p.theirs ? "We're on it" : 'Nothing to do right now'}</span></h2>
+        <div class="mp-list">${rows.slice(0, SHOW).join('') || `<p class="mp-empty">Nothing to do here right now. Finished steps are under "See done and set-aside steps".</p>`}</div>
+        ${more > 0 ? `<div class="mp-list mp-rest"${expanded.has(p.step) ? '' : ' hidden'}>${rows.slice(SHOW).join('')}</div><button type="button" class="mp-more-btn" data-more="${p.step}" aria-expanded="${expanded.has(p.step)}">${expanded.has(p.step) ? 'Show fewer steps' : `Show ${more} more ${more === 1 ? 'step' : 'steps'} in ${SYSTEM_STEP_LABELS[p.step]}`}</button>` : ''}
       </section>`;
+    });
+
+    // Done and set aside: everything finished, set aside or not for them.
+    const doneParts = parts
+      .map((p) => ({ p, list: p.list.filter((it) => !itemOpen(it)) }))
+      .filter((x) => x.list.length);
+    if (doneParts.length) {
+      html += `<details class="t-card t-s12 mp-done-card" id="mp-done"><summary><h2>Done and set aside<span class="t-aside">${finished} ${finished === 1 ? 'step' : 'steps'}</span></h2></summary>
+        ${doneParts.map(({ p, list }) => ({ p, list: [...list].sort((a, b) => doneOrder(a) - doneOrder(b)) })).map(({ p, list }) => `<h3 class="mp-done-h">${SYSTEM_STEP_LABELS[p.step]}</h3><div class="mp-list">${list.map(doneRow).join('')}</div>`).join('')}
+      </details>`;
     }
     $('mp-root').innerHTML = html;
 
     const root = $('mp-root');
-    const fresh = root.cloneNode(true) as HTMLElement; // drop old click handlers
+    const fresh = root.cloneNode(true) as HTMLElement; // drop old handlers
     root.replaceWith(fresh);
+
+    async function run(act: string, list: PlanEntry[]) {
+      for (const e of list) {
+        const err =
+          act === 'done' || act === 'check'
+            ? await saveStepStatus(supabase, user, e, 'done')
+            : act === 'snooze'
+              ? await saveStepStatus(supabase, user, e, 'snoozed')
+              : act === 'skip'
+                ? await saveStepStatus(supabase, user, e, 'not_applicable')
+                : await clearStepStatus(supabase, e.key);
+        if (err) {
+          toast("That didn't save", err, true);
+          return false;
+        }
+      }
+      return true;
+    }
+    const groupOf = (k: string) => items.find((it) => it.key === k)!;
+
+    fresh.addEventListener('change', async (ev) => {
+      const box = ev.target as HTMLInputElement;
+      if (box.dataset.act !== 'check') return;
+      box.disabled = true;
+      const e = entries[Number(box.dataset.i)];
+      if (!(await run(box.checked ? 'check' : 'undo', [e]))) return load(user);
+      const it = items.find((x) => x.members.some((m) => m.e === e));
+      const left = it ? openOf(it).filter((m) => m.e !== e).length : 0;
+      toast(box.checked ? (left ? 'Checked off' : 'Step done') : 'Unchecked', box.checked ? (left ? `${left} left in this step.` : 'Every counselor is done. Nice work.') : "It's back on your plan.");
+      await load(user);
+    });
+
     fresh.addEventListener('click', async (ev) => {
-      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
+      const t = ev.target as HTMLElement;
+      // One "More choices" menu open at a time.
+      fresh.querySelectorAll<HTMLDetailsElement>('.mp-more[open]').forEach((d) => {
+        if (!d.contains(t)) d.open = false;
+      });
+      if (t.closest('#mp-done-open')) {
+        const d = document.getElementById('mp-done') as HTMLDetailsElement | null;
+        if (d) {
+          d.open = true;
+          d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+      const moreBtn = t.closest<HTMLButtonElement>('[data-more]');
+      if (moreBtn) {
+        const rest = moreBtn.previousElementSibling as HTMLElement;
+        const open = rest.hidden;
+        rest.hidden = !open;
+        if (open) expanded.add(moreBtn.dataset.more!);
+        else expanded.delete(moreBtn.dataset.more!);
+        moreBtn.setAttribute('aria-expanded', String(open));
+        const n = rest.querySelectorAll('.mp-item').length;
+        const label = SYSTEM_STEP_LABELS[moreBtn.dataset.more as SystemStep];
+        moreBtn.textContent = open ? 'Show fewer steps' : `Show ${n} more ${n === 1 ? 'step' : 'steps'} in ${label}`;
+        return;
+      }
+      const btn = t.closest<HTMLButtonElement>('button[data-act]');
       if (!btn || btn.disabled) return;
-      const e = entries[Number(btn.dataset.i)];
-      btn.closest('.mp-row')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
-      const act = btn.dataset.act;
+      const act = btn.dataset.act!;
+      btn.closest('.mp-item')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
       if (act === 'remove') {
-        const id = e.key.replace(/^custom:/, '');
-        const { error } = await supabase.from('marketing_custom_steps').update({ status: 'archived', reviewed_at: new Date().toISOString() }).eq('id', id);
+        const e = entries[Number(btn.dataset.i)];
+        const { error } = await supabase.from('marketing_custom_steps').update({ status: 'archived', reviewed_at: new Date().toISOString() }).eq('id', e.key.replace(/^custom:/, ''));
         if (error) return toast("That didn't save", error.message, true);
         toast('Step removed', 'It no longer shows on Today or here.');
         return load(user);
       }
-      const err =
-        act === 'done'
-          ? await saveStepStatus(supabase, user, e, 'done')
-          : act === 'snooze'
-            ? await saveStepStatus(supabase, user, e, 'snoozed')
-            : act === 'skip'
-              ? await saveStepStatus(supabase, user, e, 'not_applicable')
-              : await clearStepStatus(supabase, e.key);
-      if (err) {
-        toast("That didn't save", err, true);
-        btn.closest('.mp-row')?.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = false));
-        return;
-      }
+      const base = act.replace(/-all$/, '');
+      const list = btn.dataset.g ? openOf(groupOf(btn.dataset.g)).map((m) => m.e) : [entries[Number(btn.dataset.i)]];
+      if (!(await run(base, list))) return load(user);
       toast(
-        act === 'done' ? 'Step done' : act === 'snooze' ? 'Set aside for a week' : act === 'skip' ? 'Marked as not for you' : 'Brought back',
-        act === 'done' ? 'Nice work.' : act === 'snooze' ? 'It comes back in 7 days.' : act === 'skip' ? 'You can bring it back here anytime.' : "It's back on your plan."
+        base === 'done' ? 'Step done' : base === 'snooze' ? 'Set aside for a week' : base === 'skip' ? 'Marked as not for you' : 'Brought back',
+        base === 'done' ? 'Nice work. It moved to "Done and set aside".' : base === 'snooze' ? 'It comes back in 7 days.' : base === 'skip' ? 'You can bring it back from "Done and set aside".' : "It's back on your plan."
       );
       await load(user);
     });
