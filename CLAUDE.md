@@ -5201,7 +5201,7 @@ the counselor's own answers become the first draft of an article.
 - **Two kinds:** "Answer a question" (picked when the item has a
   `target_question`; the title starts as the question, the opening answer goes
   straight under the title with no heading) and "Teach about a topic" (title
-  starts empty with a hint). Five questions each plus an opening; headings,
+  starts as the content plan topic, with a hint). Five questions each plus an opening; headings,
   questions and wording live in `src/lib/articleHelper.ts`
   (`KIND_QUESTIONS`); `npm run test:articles`.
 - **Saved** as typed (debounced) in `content_plan_items.writing_answers`

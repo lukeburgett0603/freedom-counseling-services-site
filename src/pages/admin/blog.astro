@@ -551,14 +551,13 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   }
 
   // A new post's title follows the kind until the counselor types in it:
-  // the question for "Answer a question", empty (with a hint) for "Teach".
+  // the question for "Answer a question", the content plan topic for "Teach".
   function setKind(kind: ArticleKind, save = true) {
     if (!helper) return;
     helper.kind = kind;
     document.querySelectorAll<HTMLInputElement>('input[name="ah-kind"]').forEach((r) => (r.checked = r.value === kind));
     if (!editingId && !titleTouched) {
-      titleField.value = kind === 'answer' ? helper.question : '';
-      titleField.placeholder = kind === 'teach' ? 'Grief in teens: what it looks like and what helps' : 'Post title';
+      titleField.value = kind === 'answer' ? helper.question : helper.title;
       if (!slugTouchedManually) slugField.value = slugify(titleField.value);
       renderSerp();
     }

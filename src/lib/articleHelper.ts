@@ -98,7 +98,7 @@ export const OPENING_TOO_LONG =
   'Keep this to two or three sentences. Short, direct answers are the ones Google and AI assistants pick up. Say more in the sections below.';
 export const TITLE_KEEP_QUESTION = "Keep the question's main words in the title. It's what people type into Google.";
 export const TEACH_TITLE_HINT =
-  "Use the topic's main words, then what the reader will learn. For example: Grief in teens: what it looks like and what helps.";
+  `Use the topic's main words, then what the reader will learn. For example: "[Your topic]: what it looks like and what helps."`;
 export const TITLE_TOO_LONG = 'Google cuts off long titles. Try to keep it under 60 characters.';
 
 const STOP = new Set(
