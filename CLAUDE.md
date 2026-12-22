@@ -5227,7 +5227,12 @@ page (`applyNavAccess`).
   as drafts with Use this / Use and edit / Discard; nothing changes until one
   is picked. **Secrets:** `ANTHROPIC_API_KEY` (Luke sets it in Supabase;
   without it the screen says writing help isn't available) and optional
-  `TALK_ASSIST_DAILY_CAP` (default 100).
+  `TALK_ASSIST_DAILY_CAP` (default 100). **Writing help is hidden until the key
+  is set:** Talks asks `talk-assist` for `{action: 'status'}` when it opens
+  (needs a login, uses no allowance) and shows the buttons and their notes
+  only when it answers `ready: true` (`html.tb-ai-ready`). Adding the key
+  turns it on with no redeploy. Freedom waits on the key until TMC has
+  revenue (Luke, 2026-12-22).
 - **Deploy order:** apply 0106, then deploy `talk-assist`, then the site.
   `send-partner-digest` changes only because the `next-talk` step's third line
   now points to Talks. Talks is in the "Your data" export.

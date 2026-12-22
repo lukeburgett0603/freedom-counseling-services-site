@@ -213,6 +213,10 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: 'Invalid request body' }, 400);
   }
+  // Talks asks this when it opens: writing help shows only once the
+  // practice's API key is set. Uses none of the daily allowance.
+  if (body.action === 'status') return json({ ready: !!Deno.env.get('ANTHROPIC_API_KEY') });
+
   const action = ACTIONS.find((a) => a === body.action);
   const talkId = typeof body.talk_id === 'string' ? body.talk_id : '';
   if (!action || !talkId) return json({ error: 'action and talk_id are required' }, 400);

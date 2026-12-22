@@ -172,7 +172,7 @@ import {
 
         <div class="tb-actions">
           <button id="tb-suggest-outline" type="button" class="a-btn i-btn tb-ai">Suggest an outline</button>
-          <span class="i-hint">Uses what the host asked for and your answers.</span>
+          <span class="i-hint tb-ai-line">Uses what the host asked for and your answers.</span>
           <button id="tb-build" type="button" class="a-btn a-btn-primary i-btn">Build my outline</button>
         </div>
         <p id="tb-plan-msg" class="i-hint" role="status"></p>
@@ -401,6 +401,12 @@ import {
   }
   .tb-actions #tb-build {
     margin-left: auto;
+  }
+  /* Writing help stays hidden until the talk-assist function says the
+     practice's API key is set (html.tb-ai-ready). */
+  html:not(.tb-ai-ready) .tb-ai,
+  html:not(.tb-ai-ready) .tb-ai-line {
+    display: none !important;
   }
   .tb-ai-line {
     margin: 6px 0 0;
@@ -1730,5 +1736,18 @@ import {
     }
   }
 
-  initAdminAuth(load, { allowedRoles: ['owner', 'agency', 'staff'] });
+  // Writing help shows only once the practice's API key is set.
+  async function checkWritingHelp() {
+    try {
+      const { data } = await supabase.functions.invoke('talk-assist', { body: { action: 'status' } });
+      document.documentElement.classList.toggle('tb-ai-ready', (data as { ready?: boolean } | null)?.ready === true);
+    } catch {
+      // Not set up or not reachable: leave it hidden.
+    }
+  }
+
+  initAdminAuth(async (user) => {
+    void checkWritingHelp();
+    await load(user);
+  }, { allowedRoles: ['owner', 'agency', 'staff'] });
 </script>
