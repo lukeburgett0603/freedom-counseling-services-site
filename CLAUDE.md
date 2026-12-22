@@ -5188,6 +5188,41 @@ the Talk Builder, its own project (`Counselor Marking Co./talk-builder/plan.md`)
   read `talk_cadence_months`, and a missing column would empty the business
   facts.
 
+## Article helper (half-done steps, piece 4, 2026-12-22, migration 0107)
+
+Wording approved by Luke 2026-12-22
+(`Counselor Marking Co./half-done-steps/copy/04-article-helper.md`). No AI:
+the counselor's own answers become the first draft of an article.
+- **Where:** the post editor (`admin/blog.astro`), only on posts started from
+  the content plan ("Draft blog post"), in the `#ah-card` box under "Drafting
+  from your Content plan". It follows `renderPlanContextPanel()`: when that
+  panel shows, `openArticleHelper()` loads the plan item's answers. Open on an
+  empty post, folded once the post has words.
+- **Two kinds:** "Answer a question" (picked when the item has a
+  `target_question`; the title starts as the question, the opening answer goes
+  straight under the title with no heading) and "Teach about a topic" (title
+  starts empty with a hint). Five questions each plus an opening; headings,
+  questions and wording live in `src/lib/articleHelper.ts`
+  (`KIND_QUESTIONS`); `npm run test:articles`.
+- **Saved** as typed (debounced) in `content_plan_items.writing_answers`
+  (`{kind, answer:{opening,q1..q5}, teach:{...}}`, 0107). 0107 also adds
+  `writing_answers` to `enforce_content_plan_staff_update()`, so an assigned
+  counselor can save answers on their own item and nothing else changes for
+  them. `agent_snapshot()` names its content plan fields, so answers never
+  reach the growth agents.
+- **"Put my answers in the post"** writes Markdown into the editor (opening
+  first, then `## heading` per answered question; blanks skipped); if the post
+  has words it asks Add below / Replace / Cancel. No closing line: article
+  pages already end with the request box.
+- **Search checks are notes, not locks** (`titleNotes()`): an "Answer a
+  question" title that drops the question's main words (two-thirds rule on
+  the first five letters of each main word), any title over 60 characters,
+  and a live word count with a note past 70 words on the opening.
+- **Also fixed:** `.t-card h2` (card titles) was shrinking every Heading 2
+  inside the post editor to 13px grey; `.t-card .prose h2` restores it.
+- Step `next-article`'s how-to now points to the helper (redeploy
+  send-partner-digest after changing `marketingSteps.ts`).
+
 ## Talk Builder, phase 1: plan and outline (2026-12-21, migration 0106)
 
 Plan `Counselor Marking Co./talk-builder/plan.md`, wording approved by Luke

@@ -2,6 +2,7 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import RichTextEditor from '../../components/RichTextEditor.astro';
 import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
+import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, PUT_IN_NOTE } from '../../lib/articleHelper';
 ---
 
 <AdminLayout title="Blog posts | Admin" current="blog">
@@ -69,6 +70,47 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
         </ul>
       </details>
     </div>
+    <!--
+      Article helper (half-done steps, piece 4; wording approved by Luke
+      2026-12-22, half-done-steps/copy/04-article-helper.md). Shown only on
+      posts started from the content plan. Answers save on the plan item
+      (content_plan_items.writing_answers, 0107). Logic in
+      src/lib/articleHelper.ts.
+    -->
+    <details id="ah-card" class="t-card ah-card hidden" open>
+      <summary><span class="ah-sum">Start with five questions</span><span id="ah-saved" class="i-hint" role="status"></span></summary>
+      <fieldset id="ah-edit" class="ah-edit">
+        <div class="ah-kinds" role="radiogroup" aria-labelledby="ah-kinds-label">
+          <p id="ah-kinds-label" class="ah-label">What kind of article is this?</p>
+          {
+            ARTICLE_KINDS.map((k) => (
+              <label class="ah-kind">
+                <input type="radio" name="ah-kind" value={k.value} />
+                <span>
+                  <b>{k.label}.</b> {k.hint}
+                </span>
+              </label>
+            ))
+          }
+        </div>
+        <p class="i-hint">{HELPER_INTRO}</p>
+        <p class="r-privacy"><b>Never use a client's story,</b> even with details changed. {CLIENT_STORY_REMINDER}</p>
+        <div id="ah-questions" class="ah-questions"></div>
+        <div class="i-inline">
+          <button id="ah-put" type="button" class="a-btn a-btn-primary i-btn">Put my answers in the post</button>
+          <span id="ah-put-status" class="i-hint" role="status"></span>
+        </div>
+        <p class="i-hint">{PUT_IN_NOTE}</p>
+        <div id="ah-confirm" class="ah-confirm" hidden>
+          <p>{ALREADY_HAS_WORDS}</p>
+          <div class="i-inline">
+            <button type="button" class="a-btn i-btn" data-ah-put="below">Add below</button>
+            <button type="button" class="a-btn i-btn" data-ah-put="replace">Replace</button>
+            <button type="button" class="a-link" data-ah-put="cancel">Cancel</button>
+          </div>
+        </div>
+      </fieldset>
+    </details>
     <form id="post-form" class="bp-form">
       <div class="bp-main">
         <section class="t-card bp-write">
@@ -77,6 +119,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
             <span>Web address: /</span>
             <input id="field-slug" name="slug" type="text" required aria-label="Web address" />
           </div>
+          <div id="bp-title-notes" class="ah-title-notes" aria-live="polite"></div>
           <div class="bp-copy">
             <RichTextEditor
               id="field-copy"
@@ -157,6 +200,21 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
   import { triggerRebuild } from '../../lib/publishFunction';
   import { initUnsplashSearchModal, type UnsplashPhoto } from '../../lib/unsplashSearch';
   import { withBase } from '../../lib/url';
+  import {
+    KIND_QUESTIONS,
+    OPENING_MAX_WORDS,
+    OPENING_TOO_LONG,
+    TEACH_TITLE_HINT,
+    answersToMarkdown,
+    defaultKind,
+    hasAnyAnswer,
+    questionFor,
+    titleNotes,
+    wordCount,
+    type ArticleKind,
+    type KindAnswers,
+    type WritingAnswers,
+  } from '../../lib/articleHelper';
 
   type BlogPost = {
     id: string;
@@ -243,6 +301,7 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
   }
 
   function renderPlanContextPanel(ctx: { title: string; keyword: string | null; targetQuestion: string | null } | null) {
+    void openArticleHelper(ctx && currentPlanItemId ? { ...ctx, planItemId: currentPlanItemId } : null);
     if (!ctx) {
       planContextPanel.classList.add('hidden');
       return;
@@ -439,6 +498,154 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
     count.className = 'bp-count' + (meta.length > 160 ? ' r-warn' : '');
   }
   [titleField, slugField, metaField].forEach((f) => f.addEventListener('input', renderSerp));
+
+  // ---------- Article helper (piece 4, 0107) ----------
+  const ahCard = document.getElementById('ah-card') as HTMLDetailsElement;
+  const ahEdit = document.getElementById('ah-edit') as HTMLFieldSetElement;
+  const ahQuestions = document.getElementById('ah-questions')!;
+  const ahSaved = document.getElementById('ah-saved')!;
+  const ahPutStatus = document.getElementById('ah-put-status')!;
+  const ahConfirm = document.getElementById('ah-confirm')!;
+  const titleNotesEl = document.getElementById('bp-title-notes')!;
+  let practiceName = '';
+  // The content plan item this post came from, and what's been answered.
+  let helper: { planItemId: string; title: string; question: string; answers: WritingAnswers; kind: ArticleKind } | null = null;
+  let titleTouched = false;
+  titleField.addEventListener('input', () => {
+    titleTouched = true;
+    renderTitleNotes();
+  });
+
+  function renderTitleNotes() {
+    const notes = titleNotes(helper?.kind ?? null, titleField.value, helper?.question ?? '');
+    const hint = helper?.kind === 'teach' ? `<p class="i-hint">${escapeHtml(TEACH_TITLE_HINT)}</p>` : '';
+    titleNotesEl.innerHTML = notes.map((n) => `<p class="ah-note">${escapeHtml(n)}</p>`).join('') + hint;
+  }
+
+  async function openArticleHelper(ctx: { planItemId: string; title: string; targetQuestion: string | null } | null) {
+    helper = null;
+    ahConfirm.hidden = true;
+    ahPutStatus.textContent = '';
+    ahSaved.textContent = '';
+    if (!ctx) {
+      ahCard.classList.add('hidden');
+      renderTitleNotes();
+      return;
+    }
+    const { data } = await supabase.from('content_plan_items').select('writing_answers').eq('id', ctx.planItemId).maybeSingle();
+    if (currentPlanItemId !== ctx.planItemId) return;
+    const answers = ((data as { writing_answers?: WritingAnswers } | null)?.writing_answers ?? {}) as WritingAnswers;
+    helper = {
+      planItemId: ctx.planItemId,
+      title: ctx.title,
+      question: questionFor(ctx.targetQuestion, ctx.title),
+      answers,
+      kind: defaultKind(answers, ctx.targetQuestion),
+    };
+    titleTouched = !!editingId;
+    ahEdit.disabled = notYourPostNote.classList.contains('hidden') === false;
+    // Open on an empty draft; folded once the post has words in it.
+    ahCard.open = !copyEditor.getMarkdown().trim();
+    ahCard.classList.remove('hidden');
+    setKind(helper.kind, false);
+  }
+
+  // A new post's title follows the kind until the counselor types in it:
+  // the question for "Answer a question", empty (with a hint) for "Teach".
+  function setKind(kind: ArticleKind, save = true) {
+    if (!helper) return;
+    helper.kind = kind;
+    document.querySelectorAll<HTMLInputElement>('input[name="ah-kind"]').forEach((r) => (r.checked = r.value === kind));
+    if (!editingId && !titleTouched) {
+      titleField.value = kind === 'answer' ? helper.question : '';
+      titleField.placeholder = kind === 'teach' ? 'Grief in teens: what it looks like and what helps' : 'Post title';
+      if (!slugTouchedManually) slugField.value = slugify(titleField.value);
+      renderSerp();
+    }
+    renderQuestions();
+    renderTitleNotes();
+    if (save) saveAnswers();
+  }
+  document.querySelectorAll<HTMLInputElement>('input[name="ah-kind"]').forEach((r) =>
+    r.addEventListener('change', () => setKind(r.value as ArticleKind))
+  );
+
+  function renderQuestions() {
+    if (!helper) return;
+    const kind = helper.kind;
+    const a = helper.answers[kind] ?? {};
+    const k = KIND_QUESTIONS[kind];
+    const openingLabel =
+      kind === 'answer'
+        ? `<p class="ah-label"><b>The question this article answers:</b> "${escapeHtml(helper.question)}"</p><label for="ah-opening">${escapeHtml(k.opening)}</label>`
+        : `<label for="ah-opening" class="ah-label">${escapeHtml(k.opening)}</label>`;
+    ahQuestions.innerHTML =
+      `<div class="i-field ah-q">${openingLabel}<textarea id="ah-opening" data-ah="opening" rows="3">${escapeHtml(a.opening ?? '')}</textarea><p class="ah-count" id="ah-open-count"></p></div>` +
+      k.questions
+        .map(
+          (q, i) =>
+            `<div class="i-field ah-q"><label for="ah-${q.key}">${i + 1}. ${escapeHtml(q.question)}</label><textarea id="ah-${q.key}" data-ah="${q.key}" rows="3">${escapeHtml(a[q.key] ?? '')}</textarea></div>`
+        )
+        .join('');
+    renderOpeningCount();
+  }
+
+  function renderOpeningCount() {
+    const el = document.getElementById('ah-open-count');
+    const box = document.getElementById('ah-opening') as HTMLTextAreaElement | null;
+    if (!el || !box) return;
+    const n = wordCount(box.value);
+    const long = n > OPENING_MAX_WORDS;
+    el.innerHTML = `<span class="a-num">${n} word${n === 1 ? '' : 's'}</span>${long ? ` <span class="ah-note">${escapeHtml(OPENING_TOO_LONG)}</span>` : ''}`;
+  }
+
+  let ahTimer: number | undefined;
+  function saveAnswers() {
+    if (!helper || ahEdit.disabled) return;
+    const { planItemId } = helper;
+    const payload: WritingAnswers = { ...helper.answers, kind: helper.kind };
+    ahSaved.textContent = '';
+    window.clearTimeout(ahTimer);
+    ahTimer = window.setTimeout(async () => {
+      const { error } = await supabase.from('content_plan_items').update({ writing_answers: payload }).eq('id', planItemId);
+      ahSaved.textContent = error ? "Couldn't save your answers: " + error.message : 'Answers saved';
+    }, 700);
+  }
+  ahQuestions.addEventListener('input', (e) => {
+    const box = e.target as HTMLTextAreaElement;
+    const key = box.dataset.ah as keyof KindAnswers | undefined;
+    if (!helper || !key) return;
+    helper.answers = { ...helper.answers, [helper.kind]: { ...(helper.answers[helper.kind] ?? {}), [key]: box.value } };
+    if (key === 'opening') renderOpeningCount();
+    saveAnswers();
+  });
+
+  function putAnswers(mode: 'below' | 'replace') {
+    if (!helper) return;
+    const md = answersToMarkdown(helper.kind, helper.answers[helper.kind], practiceName);
+    const current = copyEditor.getMarkdown().trim();
+    copyEditor.setMarkdown(mode === 'below' && current ? `${current}\n\n${md}` : md);
+    ahConfirm.hidden = true;
+    ahPutStatus.textContent = 'Added to your post. Read it through and add anything you would say out loud.';
+    document.querySelector('.bp-copy')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  document.getElementById('ah-put')!.addEventListener('click', () => {
+    if (!helper) return;
+    if (!hasAnyAnswer(helper.answers[helper.kind])) {
+      ahPutStatus.textContent = 'Answer at least one question first.';
+      return;
+    }
+    if (copyEditor.getMarkdown().trim()) {
+      ahConfirm.hidden = false;
+      return;
+    }
+    putAnswers('replace');
+  });
+  ahConfirm.addEventListener('click', (e) => {
+    const mode = (e.target as HTMLElement).closest<HTMLElement>('[data-ah-put]')?.dataset.ahPut;
+    if (mode === 'cancel') ahConfirm.hidden = true;
+    else if (mode === 'below' || mode === 'replace') putAnswers(mode);
+  });
 
   function showList() {
     editView.classList.add('hidden');
@@ -786,7 +993,8 @@ import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
 
   async function onAuthed(adminUser: AdminUser) {
     currentAdminUser = adminUser;
-    await Promise.all([loadCategories(), loadPosts()]);
+    const [, , biz] = await Promise.all([loadCategories(), loadPosts(), supabase.from('business').select('display_name').maybeSingle()]);
+    practiceName = ((biz.data as { display_name?: string } | null)?.display_name ?? '').trim();
     loadViews(adminUser.role);
     resetForm();
     applyDraftHandoffIfPresent();

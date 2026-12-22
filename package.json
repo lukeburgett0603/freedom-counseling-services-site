@@ -18,7 +18,8 @@
     "check:usage": "node scripts/check-supabase-usage.mjs",
     "test:finder": "node --experimental-strip-types --no-warnings scripts/test-partner-finder.mjs",
     "test:posts": "node --experimental-strip-types --no-warnings scripts/test-post-library.mjs",
-    "test:talks": "node --experimental-strip-types --no-warnings scripts/test-talk-builder.mjs"
+    "test:talks": "node --experimental-strip-types --no-warnings scripts/test-talk-builder.mjs",
+    "test:articles": "node --experimental-strip-types --no-warnings scripts/test-article-helper.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

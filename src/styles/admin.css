@@ -776,6 +776,18 @@ html.cmc-admin [hidden] {
 .t-card h2 a.t-aside:hover {
   color: var(--a-fg);
 }
+/* Headings written inside a post (the rich-text editor) are the post's own
+   headings, not card titles: keep them looking like headings. */
+.t-card .prose h2 {
+  display: block;
+  margin: 1.4em 0 0.5em;
+  color: var(--a-fg);
+  font-size: 1.25em;
+  font-weight: 600;
+}
+.t-card .prose h3 {
+  color: var(--a-fg);
+}
 
 /* Caseload meter: the original, simple style (approved). The SVG may
    overflow so its one soft glow fades out instead of clipping square. */
@@ -4491,6 +4503,110 @@ html.cmc-admin [hidden] {
 }
 .bp-plan-q {
   font-style: italic;
+}
+/* Article helper (half-done steps, piece 4, 0107): five questions above the
+   post editor, on posts started from the content plan. */
+.ah-card {
+  margin-bottom: 14px;
+}
+.ah-card > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.ah-card > summary::-webkit-details-marker {
+  display: none;
+}
+.ah-sum {
+  color: var(--a-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.ah-sum::before {
+  content: '▸';
+  display: inline-block;
+  width: 16px;
+  color: var(--a-muted);
+  transition: transform 0.15s;
+}
+.ah-card[open] .ah-sum::before {
+  transform: rotate(90deg);
+}
+.ah-edit {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.ah-label {
+  margin: 0 0 6px;
+  color: var(--a-fg);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ah-kinds {
+  display: grid;
+  gap: 8px;
+}
+.ah-kind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--a-line);
+  border-radius: 10px;
+  color: var(--a-fg2);
+  font-size: 14px;
+  cursor: pointer;
+}
+.ah-kind:has(input:checked) {
+  border-color: var(--a-fg2);
+  background: var(--a-sel);
+}
+.ah-kind input {
+  margin-top: 3px;
+}
+.ah-kind b {
+  color: var(--a-fg);
+  font-weight: 600;
+}
+.ah-questions {
+  display: grid;
+  gap: 14px;
+}
+.ah-q label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--a-fg);
+  font-size: 14px;
+}
+.ah-count {
+  margin: 6px 0 0;
+  color: var(--a-muted);
+  font-size: 12px;
+}
+.ah-note {
+  color: var(--a-warn);
+}
+.ah-title-notes p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.ah-confirm {
+  padding: 10px 12px;
+  border: 1px solid var(--a-warn-line);
+  border-radius: 8px;
+  background: var(--a-warn-soft);
+  font-size: 14px;
+}
+.ah-confirm p {
+  margin: 0 0 8px;
 }
 .bp-form {
   display: grid;
