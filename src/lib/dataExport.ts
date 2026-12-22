@@ -21,6 +21,7 @@ export const EXPORT_TABLES: { table: string; label: string }[] = [
   { table: 'referral_partner_activities', label: 'Referral partner activity' },
   { table: 'referral_partner_contacts', label: 'Referral partner contacts' },
   { table: 'link_opportunities', label: 'Link building tracker' },
+  { table: 'talks', label: 'Talks (plans, outlines, handouts)' },
   { table: 'marketing_step_status', label: 'Marketing steps (done, set aside)' },
   { table: 'marketing_custom_steps', label: 'Marketing steps added for you' },
   { table: 'counselor_caseload', label: 'Caseload settings' },

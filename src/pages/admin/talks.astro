@@ -1,0 +1,1727 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import {
+  HANDOUT_CRISIS,
+  HANDOUT_REACH_OUT,
+  HOST_REQUEST_REMINDER,
+  TALK_AUDIENCES,
+  TALK_LENGTHS,
+  TALK_QUESTIONS,
+  TALK_STATUSES,
+} from '../../lib/talkBuilder';
+---
+
+<!--
+  Talk Builder, phase 1: plan and outline (approved by Luke 2026-12-21;
+  Counselor Marking Co./talk-builder/plan.md, wording in
+  talk-builder/copy/01-plan-and-outline.md). A counselor goes from what a
+  host asked for to a timed outline, three takeaways and a printed
+  handout. Logic in src/lib/talkBuilder.ts, writing help in the
+  talk-assist function, table in 0106_talks.sql. Every counselor builds
+  their own talks; owners and the agency see and copy every talk but edit
+  only their own.
+-->
+<AdminLayout title="Talks | Admin" current="talks">
+  <div id="tb-list-view">
+    <p class="i-intro">Build a talk from what the host asked for to a timed outline and a handout.</p>
+
+    <div class="i-filters">
+      <div class="i-pipeline" id="tb-pipeline" role="group" aria-label="Filter by status"></div>
+      <p id="tb-count" class="i-count"></p>
+      <button id="tb-new" type="button" class="a-btn a-btn-primary i-btn">New talk</button>
+    </div>
+
+    <div class="i-list t-card">
+      <table class="i-table">
+        <thead>
+          <tr>
+            <th>Talk</th>
+            <th class="i-hide-sm">Host</th>
+            <th class="i-hide-sm">Date</th>
+            <th class="i-hide-md">Length</th>
+            <th>Status</th>
+            <th class="i-hide-md tb-owner-col" hidden>Counselor</th>
+          </tr>
+        </thead>
+        <tbody id="tb-table-body"></tbody>
+      </table>
+      <div id="tb-empty" class="t-empty" hidden></div>
+    </div>
+  </div>
+
+  <div id="tb-detail-view" class="hidden">
+    <div class="i-detail-top">
+      <button id="tb-back" type="button" class="a-link">&larr; All talks</button>
+      <div class="i-detail-tools">
+        <span id="tb-saved" class="i-hint" role="status"></span>
+        <button id="tb-version" type="button" class="a-btn i-btn">Make another version</button>
+        <button id="tb-copy" type="button" class="a-btn i-btn" hidden>Copy to my talks</button>
+        <button id="tb-delete" type="button" class="a-btn i-btn i-danger">Delete talk</button>
+      </div>
+    </div>
+
+    <p id="tb-readonly" class="tb-note" hidden></p>
+
+    <div class="tb-head">
+      <input id="tb-title" class="tb-title" type="text" maxlength="200" placeholder="Helping kids with anxiety: for elementary teachers" aria-label="Title" />
+      <span id="tb-status-badge" class="r-stage"></span>
+    </div>
+
+    <nav class="a-tabs" aria-label="Talk steps">
+      <button type="button" class="a-tab tb-tab" data-tab="plan">Plan</button>
+      <button type="button" class="a-tab tb-tab" data-tab="outline">Outline</button>
+      <button type="button" class="a-tab tb-tab" data-tab="handout">Handout</button>
+      <button type="button" class="a-tab tb-tab" data-tab="after">After the talk</button>
+    </nav>
+
+    <fieldset id="tb-edit" class="tb-edit">
+      <!-- Plan -->
+      <section id="tb-panel-plan" class="tb-panel">
+        <div class="t-card">
+          <h2>What did the host ask for?</h2>
+          <p class="r-privacy"><b>{HOST_REQUEST_REMINDER}</b></p>
+          <div class="i-field">
+            <textarea id="tb-host-request" data-field="host_request" rows="5" maxlength="10000" aria-label="What did the host ask for?" placeholder="Paste their email or write what they asked for. For example: a 45-minute in-service for elementary teachers on anxiety in the classroom."></textarea>
+          </div>
+        </div>
+
+        <div class="t-card">
+          <h2>The basics</h2>
+          <div class="tb-grid">
+            <div class="i-field">
+              <label for="tb-partner">Host</label>
+              <select id="tb-partner"></select>
+            </div>
+            <div class="i-field">
+              <label for="tb-date">Date</label>
+              <input id="tb-date" data-field="talk_date" type="date" />
+            </div>
+            <div class="i-field">
+              <label for="tb-place">Place</label>
+              <input id="tb-place" data-field="place" type="text" maxlength="300" />
+            </div>
+            <div class="i-field">
+              <label for="tb-length">Length</label>
+              <div class="tb-inline">
+                <select id="tb-length">
+                  {TALK_LENGTHS.map((m) => <option value={String(m)}>{m} minutes</option>)}
+                  <option value="other">Other</option>
+                </select>
+                <input id="tb-length-other" type="number" min="5" max="240" aria-label="Minutes" hidden />
+              </div>
+            </div>
+            <div class="i-field">
+              <label for="tb-audience">Who's in the room</label>
+              <select id="tb-audience" data-field="audience">
+                {TALK_AUDIENCES.map((a) => <option value={a.value}>{a.label}</option>)}
+              </select>
+              <input id="tb-audience-other" data-field="audience_other" type="text" maxlength="120" aria-label="Who's in the room" placeholder="Type who they are" hidden />
+            </div>
+            <div class="i-field">
+              <label for="tb-status">Status</label>
+              <select id="tb-status" data-field="status">
+                {TALK_STATUSES.map((s) => <option value={s.value}>{s.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <form id="tb-new-partner" class="tb-new-partner" hidden>
+            <p class="tb-sub">Add as a new partner</p>
+            <div class="tb-inline">
+              <input id="tb-np-name" type="text" required maxlength="200" placeholder="e.g. Lincoln Elementary School" aria-label="Partner name" class="a-input" />
+              <select id="tb-np-category" aria-label="Type" class="a-input">
+                <option value="school">School</option>
+                <option value="church">Church / pastor</option>
+                <option value="employer">Employer / EAP</option>
+                <option value="other_professional">Other professional</option>
+                <option value="other">Other</option>
+              </select>
+              <button type="submit" class="a-btn a-btn-primary i-btn">Add partner</button>
+              <button type="button" id="tb-np-cancel" class="a-link">Cancel</button>
+            </div>
+            <span id="tb-np-status" class="i-hint" role="status"></span>
+          </form>
+        </div>
+
+        <div class="t-card">
+          <h2>Five questions<span class="t-aside">Each one optional; the outline uses your answers</span></h2>
+          {
+            TALK_QUESTIONS.map((q, i) => (
+              <div class="i-field tb-q">
+                <label for={`tb-q-${q.key}`}>{i + 1}. {q.label}</label>
+                <textarea id={`tb-q-${q.key}`} data-answer={q.key} rows="2" maxlength="2000" />
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="t-card" id="tb-objectives-card">
+          <h2>Learning objectives</h2>
+          <label id="tb-obj-switch" class="tb-switch"><input id="tb-obj-on" type="checkbox" /> Add learning objectives</label>
+          <div id="tb-obj-body">
+            <p class="i-hint">Schools and agencies often ask for these, and continuing education approval requires them.</p>
+            <p class="tb-sub">By the end, participants will be able to...</p>
+            <div id="tb-obj-list"></div>
+            <div class="i-inline">
+              <button id="tb-obj-add" type="button" class="a-link">+ Add an objective</button>
+              <button id="tb-obj-suggest" type="button" class="a-btn i-btn tb-ai">Suggest objectives</button>
+            </div>
+            <p class="tb-ai-line">Writing help drafts from what you've written here. Check every line before you use it.</p>
+            <div id="tb-obj-draft"></div>
+          </div>
+        </div>
+
+        <div class="tb-actions">
+          <button id="tb-suggest-outline" type="button" class="a-btn i-btn tb-ai">Suggest an outline</button>
+          <span class="i-hint">Uses what the host asked for and your answers.</span>
+          <button id="tb-build" type="button" class="a-btn a-btn-primary i-btn">Build my outline</button>
+        </div>
+        <p id="tb-plan-msg" class="i-hint" role="status"></p>
+      </section>
+
+      <!-- Outline -->
+      <section id="tb-panel-outline" class="tb-panel" hidden>
+        <div id="tb-picker" class="t-card" hidden>
+          <h2>Pick a structure<span class="t-aside"><button id="tb-picker-cancel" type="button" class="a-link" hidden>Cancel</button></span></h2>
+          <div id="tb-structures" class="tb-structures"></div>
+        </div>
+
+        <div id="tb-outline-draft"></div>
+
+        <div id="tb-outline-body" hidden>
+          <div class="tb-timebar" id="tb-timebar">
+            <b id="tb-time-total" class="a-num"></b>
+            <span id="tb-time-msg"></span>
+            <button id="tb-change-structure" type="button" class="a-link">Change structure</button>
+          </div>
+          <div class="tb-outline">
+            <div id="tb-sections" class="tb-sections"></div>
+            <aside class="t-card tb-takeaways">
+              <h2>Takeaways</h2>
+              <p class="i-hint">These come from each section's "Say it in one line". Pick the ones you want people to leave with.</p>
+              <div id="tb-tk-list"></div>
+              <p id="tb-tk-warn" class="tb-warn" hidden></p>
+              <button id="tb-tk-suggest" type="button" class="a-btn i-btn tb-ai">Suggest takeaways</button>
+              <p class="tb-ai-line">Writing help drafts from what you've written here. Check every line before you use it.</p>
+              <div id="tb-tk-draft"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- Handout -->
+      <section id="tb-panel-handout" class="tb-panel" hidden>
+        <div class="tb-handout">
+          <div class="t-card tb-handout-edit">
+            <h2>Handout</h2>
+            <p class="i-hint">One page to hand out at the end. Built from your talk; change anything here.</p>
+            <div class="i-field"><label for="th-title">Title</label><input id="th-title" data-h="title" type="text" maxlength="200" /></div>
+            <div class="i-field"><label for="th-byline">Presenter and practice</label><input id="th-byline" data-h="byline" type="text" maxlength="300" /></div>
+            <div class="i-field"><label for="th-takeaways">Three things to remember (one per line)</label><textarea id="th-takeaways" data-h="takeaways" rows="4"></textarea></div>
+            <div class="i-field"><label for="th-try">Try this week</label><textarea id="th-try" data-h="try_this" rows="2"></textarea></div>
+            <div class="i-field"><label for="th-page">Website page to point to</label><select id="th-page" data-h="page_slug"></select></div>
+            <div class="i-field"><label for="th-refs">References (one per line)</label><textarea id="th-refs" data-h="references" rows="4"></textarea></div>
+            <div class="i-inline">
+              <button id="th-print" type="button" class="a-btn a-btn-primary i-btn">Print</button>
+              <button id="th-pdf" type="button" class="a-btn i-btn">Save as PDF</button>
+              <button id="th-refresh" type="button" class="a-link">Refresh from my talk</button>
+            </div>
+            <p id="th-over" class="tb-warn" hidden>Your handout runs onto a second page. Trim a takeaway or the references to fit one.</p>
+          </div>
+          <div class="tb-sheet-wrap">
+            <article id="th-sheet" class="tb-sheet" aria-label="Handout preview">
+              <h1 id="ths-title"></h1>
+              <p id="ths-byline" class="ths-byline"></p>
+              <h2>Three things to remember</h2>
+              <ol id="ths-takeaways"></ol>
+              <div id="ths-try-wrap">
+                <h2>Try this week</h2>
+                <p id="ths-try"></p>
+              </div>
+              <h2>When to reach out to a counselor</h2>
+              <ul>{HANDOUT_REACH_OUT.map((l) => <li>{l}</li>)}</ul>
+              <h2>If it's a crisis</h2>
+              <p>{HANDOUT_CRISIS}</p>
+              <p id="ths-contact" class="ths-contact"></p>
+              <div id="ths-refs-wrap">
+                <h2>References</h2>
+                <ul id="ths-refs" class="ths-refs"></ul>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- After the talk -->
+      <section id="tb-panel-after" class="tb-panel" hidden>
+        <div class="t-card tb-after">
+          <h2>After the talk</h2>
+          <div class="tb-grid">
+            <div class="i-field">
+              <label for="tb-attendance">How many came? (about)</label>
+              <input id="tb-attendance" type="number" min="0" max="100000" />
+            </div>
+          </div>
+          <div class="i-field">
+            <label for="tb-after-notes">How did it go?</label>
+            <textarea id="tb-after-notes" data-field="after_notes" rows="4" maxlength="5000" placeholder="What worked, what you'd change next time"></textarea>
+          </div>
+          <div class="i-inline">
+            <button id="tb-mark-given" type="button" class="a-btn a-btn-primary i-btn">Mark as given</button>
+            <span id="tb-after-status" class="i-hint" role="status"></span>
+          </div>
+          <div id="tb-after-next" class="tb-after-next"></div>
+        </div>
+      </section>
+    </fieldset>
+  </div>
+
+  <div id="tb-version-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="tb-version-title">
+    <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+      <div class="mb-2 flex items-center justify-between">
+        <p id="tb-version-title" class="font-semibold text-brand-ink">Make another version</p>
+        <button id="tb-version-close" type="button" class="text-sm text-slate-500 hover:text-slate-800">Cancel</button>
+      </div>
+      <p class="mb-4 text-sm text-slate-600">Copies this talk, outline and handout included, as a new talk you can change for a different audience or length. This one stays as it is.</p>
+      <form id="tb-version-form" class="space-y-3">
+        <div>
+          <label for="tv-title" class="block text-xs font-semibold text-slate-500">New title</label>
+          <input id="tv-title" type="text" required maxlength="200" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="tv-audience" class="block text-xs font-semibold text-slate-500">Who's in the room</label>
+          <select id="tv-audience" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+            {TALK_AUDIENCES.map((a) => <option value={a.value}>{a.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label for="tv-length" class="block text-xs font-semibold text-slate-500">Length (changing it rescales every section's minutes)</label>
+          <input id="tv-length" type="number" min="5" max="240" required class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <p class="text-xs text-slate-500">For example: one talk for elementary teachers, another for middle school.</p>
+        <p id="tv-status" class="text-sm text-red-600"></p>
+        <button type="submit" class="a-btn a-btn-primary w-full">Make the copy</button>
+      </form>
+    </div>
+  </div>
+</AdminLayout>
+
+<style is:global>
+  .tb-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 18px;
+  }
+  .tb-title {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    color: var(--a-fg);
+    font: 600 22px var(--a-font);
+  }
+  .tb-title:hover,
+  .tb-title:focus {
+    border-bottom-color: var(--a-line2);
+    outline: none;
+  }
+  .tb-edit {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .tb-panel {
+    display: grid;
+    gap: 16px;
+  }
+  .tb-panel[hidden] {
+    display: none;
+  }
+  .tb-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .tb-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .tb-inline input[type='number'] {
+    width: 90px;
+  }
+  .tb-sub {
+    margin: 10px 0 6px;
+    color: var(--a-fg2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .tb-new-partner {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--a-line);
+  }
+  .tb-new-partner .a-input {
+    width: auto;
+    min-width: 200px;
+  }
+  .tb-q {
+    margin-bottom: 12px;
+  }
+  .tb-switch {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--a-fg2);
+    font-size: 14px;
+  }
+  .tb-obj-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .tb-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .tb-actions #tb-build {
+    margin-left: auto;
+  }
+  .tb-ai-line {
+    margin: 6px 0 0;
+    color: var(--a-faint);
+    font-size: 12px;
+  }
+  .tb-note,
+  .tb-warn {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--a-warn-line);
+    border-radius: 8px;
+    background: var(--a-warn-soft);
+    color: var(--a-fg);
+    font-size: 13px;
+  }
+  .tb-warn {
+    margin: 10px 0 0;
+  }
+  .tb-structures {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+  .tb-structure {
+    display: grid;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid var(--a-line);
+    border-radius: 10px;
+    background: var(--a-panel);
+    color: var(--a-fg);
+    font: 14px var(--a-font);
+    text-align: left;
+    cursor: pointer;
+  }
+  .tb-structure:hover {
+    border-color: var(--a-fg2);
+  }
+  .tb-structure b {
+    font-weight: 600;
+  }
+  .tb-structure span {
+    color: var(--a-muted);
+    font-size: 13px;
+  }
+  .tb-structure small {
+    color: var(--a-faint);
+    font-size: 12px;
+  }
+  .tb-tag {
+    justify-self: start;
+    padding: 1px 8px;
+    border: 1px solid var(--a-line2);
+    border-radius: 999px;
+    color: var(--a-fg2);
+    font-size: 11px;
+  }
+  .tb-timebar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--a-line);
+    border-radius: 10px;
+    background: var(--a-panel);
+    font-size: 14px;
+  }
+  .tb-timebar[data-state='over'] {
+    border-color: var(--a-bad-line);
+    background: var(--a-bad-soft);
+  }
+  .tb-timebar[data-state='under'] {
+    border-color: var(--a-warn-line);
+    background: var(--a-warn-soft);
+  }
+  .tb-timebar #tb-change-structure {
+    margin-left: auto;
+  }
+  .tb-outline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px;
+    align-items: start;
+  }
+  .tb-sections {
+    display: grid;
+    gap: 12px;
+  }
+  .tb-sec {
+    display: grid;
+    gap: 10px;
+  }
+  .tb-sec.tb-dragging {
+    opacity: 0.5;
+  }
+  .tb-sec.tb-drop {
+    outline: 2px dashed var(--a-line2);
+  }
+  .tb-sec-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 110px;
+    gap: 8px;
+    align-items: center;
+  }
+  .tb-handle {
+    padding: 4px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--a-faint);
+    cursor: grab;
+    font-size: 16px;
+    line-height: 1;
+  }
+  .tb-sec-title {
+    font-weight: 600 !important;
+  }
+  .tb-min {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--a-muted);
+    font-size: 13px;
+  }
+  .tb-min input,
+  .tb-inline input[type='number'],
+  #tb-attendance {
+    width: 72px;
+    padding: 7px 10px;
+    border: 1px solid var(--a-line2);
+    border-radius: 8px;
+    background: var(--a-field);
+    color: var(--a-fg);
+    font: 13.5px/1.5 var(--a-font);
+  }
+  #tb-attendance {
+    width: 120px;
+  }
+  .tb-sec-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+  }
+  .tb-sec-tools .tb-del {
+    margin-left: auto;
+    color: var(--a-bad);
+    white-space: nowrap;
+  }
+  .tb-takeaways {
+    position: sticky;
+    top: 64px;
+  }
+  .tb-tk {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+    margin-bottom: 8px;
+  }
+  .tb-tk input[type='text'] {
+    width: 100%;
+  }
+  .tb-draft {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 12px 14px;
+    border: 1px dashed var(--a-line2);
+    border-radius: 10px;
+    background: var(--a-raise);
+    font-size: 14px;
+  }
+  .tb-draft-label {
+    justify-self: start;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--a-sel);
+    color: var(--a-fg);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .tb-draft pre {
+    margin: 0;
+    white-space: pre-wrap;
+    font: 14px/1.5 var(--a-font);
+    color: var(--a-fg2);
+  }
+  .tb-draft ol,
+  .tb-draft ul {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--a-fg2);
+  }
+  .tb-needs {
+    color: var(--a-warn);
+    font-weight: 600;
+  }
+  .tb-handout {
+    display: grid;
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .tb-handout-edit .i-field,
+  .tb-after .i-field {
+    margin-bottom: 12px;
+  }
+  .tb-sheet-wrap {
+    overflow-x: auto;
+  }
+  .tb-sheet {
+    box-sizing: border-box;
+    width: 8.5in;
+    min-height: 11in;
+    padding: 0.6in;
+    background: #fff;
+    color: #1c1917;
+    font: 11pt/1.45 Georgia, 'Times New Roman', serif;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  }
+  .tb-sheet h1 {
+    margin: 0 0 4px;
+    font: 700 20pt/1.2 var(--a-font);
+  }
+  .tb-sheet h2 {
+    margin: 16px 0 6px;
+    font: 600 12pt var(--a-font);
+  }
+  .tb-sheet ul,
+  .tb-sheet ol {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .tb-sheet p {
+    margin: 0;
+  }
+  .ths-byline {
+    color: #57534e;
+  }
+  .ths-contact {
+    margin-top: 16px !important;
+    padding-top: 10px;
+    border-top: 1px solid #d6d3d1;
+  }
+  .ths-refs {
+    font-size: 9.5pt;
+  }
+  .tb-after-next {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  @media (max-width: 1100px) {
+    .tb-outline,
+    .tb-handout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tb-takeaways {
+      position: static;
+    }
+  }
+  @media (max-width: 760px) {
+    .tb-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tb-sec-head {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .tb-min {
+      grid-column: 2;
+    }
+  }
+  @page {
+    size: letter;
+    margin: 0;
+  }
+  @media print {
+    html.tb-printing body * {
+      visibility: hidden !important;
+    }
+    html.tb-printing #th-sheet,
+    html.tb-printing #th-sheet * {
+      visibility: visible !important;
+    }
+    html.tb-printing #th-sheet {
+      position: absolute;
+      inset: 0 auto auto 0;
+      box-shadow: none;
+    }
+  }
+</style>
+
+<script>
+  import { supabase, initAdminAuth, type AdminUser } from '../../lib/adminAuth';
+  import { withBase } from '../../lib/url';
+  import {
+    ANSWER_FIRST_AUDIENCES,
+    MAX_OBJECTIVES,
+    MADE_UP_EXAMPLE_NOTE,
+    NEEDS_SOURCE,
+    OBJECTIVE_AUDIENCES,
+    TALK_LENGTHS,
+    TALK_QUESTIONS,
+    TALK_STATUSES,
+    TALK_STRUCTURES,
+    audienceLabel,
+    blankSection,
+    buildClosing,
+    buildOpening,
+    handoutFromTalk,
+    rescaleSections,
+    sectionsFromStructure,
+    takeawayWarning,
+    talkStatusLabel,
+    timeCheck,
+    vagueObjectiveMessage,
+    vagueObjectiveVerb,
+    type HandoutData,
+    type TalkAnswers,
+    type TalkSection,
+  } from '../../lib/talkBuilder';
+
+  type Talk = {
+    id: string;
+    owner_user_id: string | null;
+    partner_id: string | null;
+    version_of: string | null;
+    title: string;
+    status: string;
+    talk_date: string | null;
+    place: string | null;
+    length_minutes: number;
+    audience: string;
+    audience_other: string | null;
+    host_request: string | null;
+    answers: TalkAnswers;
+    objectives_on: boolean;
+    objectives: string[];
+    structure: string | null;
+    sections: TalkSection[];
+    presenter_name: string | null;
+    presenter_credentials: string | null;
+    handout: HandoutData | null;
+    attendance: number | null;
+    after_notes: string | null;
+    given_logged_at: string | null;
+    created_at: string;
+  };
+  type Partner = { id: string; name: string; status: string };
+  type Tab = 'plan' | 'outline' | 'handout' | 'after';
+
+  let me: AdminUser;
+  let isAdmin = false;
+  let talks: Talk[] = [];
+  let partners: Partner[] = [];
+  let people = new Map<string, string>();
+  let practice = { name: '', phone: '', site: '' };
+  let presenter = { name: '', credentials: '' };
+  let servicePages: { title: string; slug: string }[] = [];
+  let current: Talk | null = null;
+  let filter = '';
+  let tab: Tab = 'plan';
+  // Writing help drafts on screen: 'outline', 'takeaways', 'objectives', 'sec:<id>'.
+  const drafts = new Map<string, unknown>();
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const listView = $('tb-list-view');
+  const detailView = $('tb-detail-view');
+  const savedEl = $('tb-saved');
+
+  function escapeHtml(value: string): string {
+    const div = document.createElement('div');
+    div.textContent = value;
+    return div.innerHTML;
+  }
+  const escapeAttr = (value: string) => escapeHtml(value).replace(/"/g, '&quot;');
+  // Shows "[Needs a source]" marks so they stand out.
+  const showDraft = (text: string) => escapeHtml(text).split(escapeHtml(NEEDS_SOURCE)).join(`<span class="tb-needs">${escapeHtml(NEEDS_SOURCE)}</span>`);
+  function todayIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function formatShort(ymd: string): string {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  const partnerName = (id: string | null) => partners.find((p) => p.id === id)?.name ?? '';
+  const mine = (t: Talk | null) => !!t && t.owner_user_id === me.id;
+
+  // ---------- Saving: changes are saved as you type ----------
+  let pending: Partial<Talk> = {};
+  let saveTimer: number | undefined;
+  let saving: Promise<void> | null = null;
+  function change(update: Partial<Talk>) {
+    if (!current || !mine(current)) return;
+    Object.assign(current, update);
+    Object.assign(pending, update);
+    savedEl.textContent = '';
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => void flush(), 700);
+  }
+  async function flush(): Promise<void> {
+    window.clearTimeout(saveTimer);
+    if (saving) await saving;
+    if (!current || !Object.keys(pending).length) return;
+    const update = pending;
+    pending = {};
+    const id = current.id;
+    saving = (async () => {
+      const { error } = await supabase.from('talks').update(update).eq('id', id);
+      if (error) {
+        savedEl.textContent = 'Could not save: ' + error.message;
+        pending = { ...update, ...pending };
+      } else savedEl.textContent = 'Saved';
+    })();
+    await saving;
+    saving = null;
+  }
+  window.addEventListener('beforeunload', () => void flush());
+
+  // ---------- List ----------
+  function renderList() {
+    const count = (s: string) => talks.filter((t) => !s || t.status === s).length;
+    const chip = (value: string, label: string) =>
+      `<button type="button" class="i-chip" data-filter="${value}" aria-pressed="${filter === value}"><span>${label}</span><b class="a-num">${count(value)}</b></button>`;
+    $('tb-pipeline').innerHTML = chip('', 'All') + TALK_STATUSES.map((s) => chip(s.value, s.filter)).join('');
+    const rows = talks.filter((t) => !filter || t.status === filter);
+    $('tb-count').textContent = `${rows.length} talk${rows.length === 1 ? '' : 's'}`;
+    document.querySelectorAll<HTMLElement>('.tb-owner-col').forEach((el) => (el.hidden = !isAdmin));
+    const empty = $('tb-empty');
+    empty.hidden = rows.length > 0;
+    empty.innerHTML = talks.length
+      ? '<b>No talks with this status.</b>Pick another filter above.'
+      : `<b>No talks yet.</b>Start with what a host asked for, or with a topic you know well. You'll get an outline that fits your time, three takeaways and a handout.<button type="button" class="a-btn a-btn-primary i-btn lk-empty-btn" data-new-talk>New talk</button>`;
+    $('tb-table-body').innerHTML = rows
+      .map(
+        (t) => `<tr data-talk-id="${t.id}" class="tb-open">
+        <td><div class="i-who"><div><b>${escapeHtml(t.title || 'Untitled talk')}</b><small>${escapeHtml(audienceLabel(t.audience, t.audience_other))}</small></div></div></td>
+        <td class="i-hide-sm i-muted">${escapeHtml(partnerName(t.partner_id))}</td>
+        <td class="i-hide-sm i-muted">${t.talk_date ? formatShort(t.talk_date) : ''}</td>
+        <td class="i-hide-md i-muted">${t.length_minutes} min</td>
+        <td><span class="r-stage">${escapeHtml(talkStatusLabel(t.status))}</span></td>
+        ${isAdmin ? `<td class="i-hide-md i-muted">${escapeHtml(t.owner_user_id === me.id ? 'You' : people.get(t.owner_user_id ?? '') ?? '')}</td>` : ''}
+      </tr>`
+      )
+      .join('');
+  }
+  $('tb-pipeline').addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-filter]');
+    if (!chip) return;
+    filter = chip.dataset.filter ?? '';
+    renderList();
+  });
+  $('tb-table-body').addEventListener('click', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-talk-id]');
+    if (row) openTalk(row.dataset.talkId!);
+  });
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-new-talk]')) void newTalk(null);
+  });
+  $('tb-new').addEventListener('click', () => void newTalk(null));
+
+  function setUrl(id: string | null) {
+    const url = new URL(window.location.href);
+    url.search = id ? `?id=${id}` : '';
+    history.replaceState(null, '', url);
+  }
+
+  async function newTalk(partnerId: string | null) {
+    const { data, error } = await supabase
+      .from('talks')
+      .insert({ owner_user_id: me.id, partner_id: partnerId, presenter_name: presenter.name || null, presenter_credentials: presenter.credentials || null })
+      .select()
+      .single();
+    if (error) {
+      window.alert('Could not start a talk: ' + error.message);
+      return;
+    }
+    talks.unshift(data as Talk);
+    openTalk((data as Talk).id, 'plan');
+    $('tb-title').focus();
+  }
+
+  // ---------- Detail ----------
+  function openTalk(id: string, startTab: Tab = 'plan') {
+    const t = talks.find((x) => x.id === id);
+    if (!t) return;
+    current = t;
+    t.sections = Array.isArray(t.sections) ? t.sections : [];
+    t.objectives = Array.isArray(t.objectives) ? t.objectives : [];
+    t.answers = t.answers ?? {};
+    drafts.clear();
+    savedEl.textContent = '';
+    const own = mine(t);
+    ($('tb-edit') as HTMLFieldSetElement).disabled = !own;
+    ($('tb-title') as HTMLInputElement).disabled = !own;
+    $('tb-version').hidden = !own;
+    $('tb-delete').hidden = !own;
+    $('tb-copy').hidden = own;
+    const who = people.get(t.owner_user_id ?? '') ?? 'another counselor';
+    $('tb-readonly').hidden = own;
+    $('tb-readonly').textContent = own ? '' : `This is ${who}'s talk. You can copy it, but only ${who} can edit it.`;
+    document.querySelectorAll<HTMLElement>('.tb-ai').forEach((b) => (b.hidden = !own));
+    ($('tb-title') as HTMLInputElement).value = t.title;
+    renderHead();
+    renderPlan();
+    setUrl(id);
+    listView.classList.add('hidden');
+    detailView.classList.remove('hidden');
+    showTab(startTab);
+    window.scrollTo(0, 0);
+  }
+
+  function renderHead() {
+    if (!current) return;
+    $('tb-status-badge').textContent = talkStatusLabel(current.status);
+  }
+
+  function showTab(next: Tab) {
+    tab = next;
+    document.querySelectorAll<HTMLElement>('.tb-tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === next ? 'page' : 'false'));
+    (['plan', 'outline', 'handout', 'after'] as Tab[]).forEach((k) => ($(`tb-panel-${k}`).hidden = k !== next));
+    if (next === 'outline') renderOutline();
+    if (next === 'handout') renderHandout();
+    if (next === 'after') renderAfter();
+  }
+  document.querySelectorAll<HTMLElement>('.tb-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab as Tab)));
+
+  $('tb-back').addEventListener('click', async () => {
+    await flush();
+    current = null;
+    setUrl(null);
+    detailView.classList.add('hidden');
+    listView.classList.remove('hidden');
+    renderList();
+  });
+
+  $('tb-title').addEventListener('input', (e) => change({ title: (e.target as HTMLInputElement).value }));
+
+  // ---------- Plan ----------
+  function renderPartnerSelect() {
+    if (!current) return;
+    const sel = $<HTMLSelectElement>('tb-partner');
+    const known = partners.some((p) => p.id === current!.partner_id);
+    sel.innerHTML =
+      `<option value="">No host yet</option>` +
+      partners.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('') +
+      (current.partner_id && !known ? `<option value="${current.partner_id}">A partner you can't see</option>` : '') +
+      `<option value="__new">Add as a new partner</option>`;
+    sel.value = current.partner_id ?? '';
+  }
+
+  function renderPlan() {
+    const t = current!;
+    renderPartnerSelect();
+    const set = (id: string, v: string | null | undefined) => (($(id) as HTMLInputElement).value = v ?? '');
+    set('tb-host-request', t.host_request);
+    set('tb-date', t.talk_date);
+    set('tb-place', t.place);
+    set('tb-audience', t.audience);
+    set('tb-audience-other', t.audience_other);
+    $('tb-audience-other').hidden = t.audience !== 'other';
+    set('tb-status', t.status);
+    const preset = TALK_LENGTHS.includes(t.length_minutes);
+    set('tb-length', preset ? String(t.length_minutes) : 'other');
+    set('tb-length-other', String(t.length_minutes));
+    $('tb-length-other').hidden = preset;
+    for (const q of TALK_QUESTIONS) set(`tb-q-${q.key}`, t.answers[q.key]);
+    $('tb-new-partner').hidden = true;
+    $('tb-plan-msg').textContent = '';
+    renderObjectives();
+  }
+
+  // Plain fields: data-field="column".
+  document.querySelectorAll<HTMLInputElement>('#tb-panel-plan [data-field], #tb-panel-after [data-field]').forEach((el) => {
+    const handler = () => {
+      const field = el.dataset.field as keyof Talk;
+      const value = el.value.trim() === '' && field !== 'audience' && field !== 'status' ? null : el.value;
+      change({ [field]: value } as Partial<Talk>);
+      if (field === 'audience') {
+        $('tb-audience-other').hidden = el.value !== 'other';
+        renderObjectives();
+      }
+      if (field === 'status') renderHead();
+    };
+    el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', handler);
+  });
+  document.querySelectorAll<HTMLTextAreaElement>('[data-answer]').forEach((el) =>
+    el.addEventListener('input', () => {
+      if (!current) return;
+      change({ answers: { ...current.answers, [el.dataset.answer!]: el.value } });
+    })
+  );
+
+  function setLength(minutes: number) {
+    if (!current || !Number.isFinite(minutes) || minutes < 5 || minutes > 240) return;
+    change({ length_minutes: Math.round(minutes) });
+  }
+  $('tb-length').addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value;
+    $('tb-length-other').hidden = v !== 'other';
+    if (v === 'other') $('tb-length-other').focus();
+    else setLength(Number(v));
+  });
+  $('tb-length-other').addEventListener('input', (e) => setLength(Number((e.target as HTMLInputElement).value)));
+
+  $('tb-partner').addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value;
+    if (v === '__new') {
+      $('tb-new-partner').hidden = false;
+      ($('tb-np-name') as HTMLInputElement).focus();
+      return;
+    }
+    change({ partner_id: v || null });
+  });
+  $('tb-np-cancel').addEventListener('click', () => {
+    $('tb-new-partner').hidden = true;
+    renderPartnerSelect();
+  });
+  $('tb-new-partner').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = ($('tb-np-name') as HTMLInputElement).value.trim();
+    if (!name) return;
+    const counselor = me.role === 'staff';
+    const { data, error } = await supabase
+      .from('referral_partners')
+      .insert({ name, category: ($('tb-np-category') as HTMLSelectElement).value, ...(counselor ? { owner_user_id: me.id } : {}) })
+      .select('id, name, status')
+      .single();
+    if (error) {
+      $('tb-np-status').textContent = 'Could not add partner: ' + error.message;
+      return;
+    }
+    partners.push(data as Partner);
+    partners.sort((a, b) => a.name.localeCompare(b.name));
+    change({ partner_id: (data as Partner).id });
+    ($('tb-np-name') as HTMLInputElement).value = '';
+    $('tb-new-partner').hidden = true;
+    renderPartnerSelect();
+  });
+
+  // Learning objectives
+  function objectivesShown() {
+    return !!current && (OBJECTIVE_AUDIENCES.has(current.audience) || current.objectives_on);
+  }
+  function renderObjectives() {
+    if (!current) return;
+    const auto = OBJECTIVE_AUDIENCES.has(current.audience);
+    $('tb-obj-switch').hidden = auto;
+    ($('tb-obj-on') as HTMLInputElement).checked = current.objectives_on;
+    $('tb-obj-body').hidden = !objectivesShown();
+    const list = current.objectives.length ? current.objectives : [''];
+    $('tb-obj-list').innerHTML = list
+      .map((o, i) => {
+        const vague = vagueObjectiveVerb(o);
+        return `<div class="tb-obj-row"><div class="i-field"><input type="text" data-obj="${i}" maxlength="300" value="${escapeAttr(o)}" aria-label="Objective ${i + 1}" placeholder="name three signs of anxiety in a student" /><p class="i-hint tb-obj-hint" data-obj-hint="${i}">${vague ? escapeHtml(vagueObjectiveMessage(vague)) : ''}</p></div><button type="button" class="a-link" data-obj-del="${i}" aria-label="Remove objective ${i + 1}">Remove</button></div>`;
+      })
+      .join('');
+    $('tb-obj-add').hidden = current.objectives.length >= MAX_OBJECTIVES;
+    renderDraft('objectives');
+  }
+  $('tb-obj-on').addEventListener('change', (e) => {
+    change({ objectives_on: (e.target as HTMLInputElement).checked });
+    renderObjectives();
+  });
+  $('tb-obj-list').addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!current || el.dataset.obj === undefined) return;
+    const list = current.objectives.length ? [...current.objectives] : [''];
+    list[Number(el.dataset.obj)] = el.value;
+    change({ objectives: list });
+    const vague = vagueObjectiveVerb(el.value);
+    const hint = document.querySelector<HTMLElement>(`[data-obj-hint="${el.dataset.obj}"]`);
+    if (hint) hint.textContent = vague ? vagueObjectiveMessage(vague) : '';
+  });
+  $('tb-obj-list').addEventListener('click', (e) => {
+    const del = (e.target as HTMLElement).closest<HTMLElement>('[data-obj-del]');
+    if (!del || !current) return;
+    const list = [...current.objectives];
+    list.splice(Number(del.dataset.objDel), 1);
+    change({ objectives: list });
+    renderObjectives();
+  });
+  $('tb-obj-add').addEventListener('click', () => {
+    if (!current || current.objectives.length >= MAX_OBJECTIVES) return;
+    change({ objectives: [...(current.objectives.length ? current.objectives : ['']), ''] });
+    renderObjectives();
+    document.querySelector<HTMLInputElement>(`[data-obj="${current.objectives.length - 1}"]`)?.focus();
+  });
+
+  $('tb-build').addEventListener('click', () => showTab('outline'));
+
+  // ---------- Outline ----------
+  const openingWords = () => ({
+    counselorName: current?.presenter_name,
+    practice: practice.name,
+    host: partnerName(current?.partner_id ?? null),
+    title: current?.title,
+    answers: current?.answers,
+  });
+
+  function renderPicker(changing = false) {
+    if (!current) return;
+    const suggested = ANSWER_FIRST_AUDIENCES.has(current.audience);
+    $('tb-structures').innerHTML = TALK_STRUCTURES.map((s) => {
+      const shares = s.sections.map((x) => `${x.title} ${x.share}%`).join(' · ');
+      return `<button type="button" class="tb-structure" data-structure="${s.key}">
+        ${suggested && s.key === 'answer-first' ? '<span class="tb-tag">Suggested</span>' : ''}
+        <b>${escapeHtml(s.name)}</b><span>${escapeHtml(s.description)}</span><small>${escapeHtml(shares)}</small></button>`;
+    }).join('');
+    $('tb-picker-cancel').hidden = !changing;
+  }
+
+  function renderOutline() {
+    if (!current) return;
+    const has = current.sections.length > 0;
+    $('tb-picker').hidden = has;
+    if (!has) renderPicker();
+    $('tb-outline-body').hidden = !has;
+    renderDraft('outline');
+    if (!has) return;
+    renderSections();
+    renderTime();
+    renderTakeaways();
+  }
+
+  $('tb-structures').addEventListener('click', (e) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-structure]');
+    if (!card || !current) return;
+    if (current.sections.length && !window.confirm('Your sections will be replaced. Your Plan answers stay.')) return;
+    change({ structure: card.dataset.structure!, sections: sectionsFromStructure(card.dataset.structure!, current.length_minutes, openingWords()) });
+    renderOutline();
+  });
+  $('tb-change-structure').addEventListener('click', () => {
+    renderPicker(true);
+    $('tb-picker').hidden = false;
+    $('tb-picker').scrollIntoView({ block: 'start' });
+  });
+  $('tb-picker-cancel').addEventListener('click', () => ($('tb-picker').hidden = true));
+
+  function sectionCard(s: TalkSection): string {
+    const own = mine(current);
+    const fill = s.kind === 'opening' || s.kind === 'closing';
+    return `<div class="t-card tb-sec" data-sec="${s.id}">
+      <div class="tb-sec-head">
+        <button type="button" class="tb-handle" draggable="true" data-handle="${s.id}" aria-label="Move ${escapeAttr(s.title || 'section')} (drag, or use the up and down arrow keys)">⠿</button>
+        <div class="i-field"><input type="text" class="tb-sec-title" data-sf="title" value="${escapeAttr(s.title)}" maxlength="200" aria-label="Section title" /></div>
+        <label class="tb-min"><input type="number" min="1" max="240" data-sf="minutes" value="${s.minutes}" aria-label="Minutes" /> min</label>
+      </div>
+      ${s.kind === 'example' ? `<p class="tb-note">${escapeHtml(MADE_UP_EXAMPLE_NOTE)}</p>` : ''}
+      <div class="i-field"><label>Talking points</label><textarea data-sf="points" rows="${Math.min(10, Math.max(3, s.points.split('\n').length + 1))}" placeholder="What you'll say, in short notes">${escapeHtml(s.points)}</textarea></div>
+      <div class="i-field"><label>Say it in one line</label><input type="text" data-sf="one_line" value="${escapeAttr(s.one_line)}" maxlength="300" placeholder="If they remember one sentence from this part, what is it?" /></div>
+      <div class="i-field"><label>Sources</label><textarea data-sf="sources" rows="2" placeholder="Author, year, title. For example: Smith, 2021, Anxiety in the classroom.">${escapeHtml(s.sources)}</textarea></div>
+      <div class="tb-sec-tools">
+        ${own ? `<button type="button" class="a-btn i-btn tb-ai" data-assist="tighten">Tighten this section</button><button type="button" class="a-btn i-btn tb-ai" data-assist="points">Turn my notes into talking points</button>` : ''}
+        ${own && fill ? `<button type="button" class="a-link" data-fill>Fill in from Plan</button>` : ''}
+        ${own ? `<button type="button" class="a-link" data-add-below>Add a section below</button><button type="button" class="a-link tb-del" data-del>Delete section</button>` : ''}
+      </div>
+      ${own ? '<p class="tb-ai-line">Writing help drafts from what you\'ve written here. Check every line before you use it.</p>' : ''}
+      <div data-sec-draft="${s.id}"></div>
+    </div>`;
+  }
+
+  function renderSections() {
+    if (!current) return;
+    $('tb-sections').innerHTML = current.sections.map((s) => sectionCard(s)).join('');
+    for (const s of current.sections) renderDraft(`sec:${s.id}`);
+  }
+
+  function renderTime() {
+    if (!current) return;
+    const c = timeCheck(current.sections, current.length_minutes);
+    $('tb-timebar').dataset.state = c.state;
+    $('tb-time-total').textContent = `${c.total} of ${current.length_minutes} minutes`;
+    $('tb-time-msg').textContent = c.message;
+  }
+
+  function renderTakeaways() {
+    if (!current) return;
+    const rows = current.sections.filter((s) => s.one_line.trim());
+    $('tb-tk-list').innerHTML = rows.length
+      ? rows
+          .map(
+            (s) => `<div class="tb-tk"><input type="checkbox" data-tk="${s.id}" ${s.takeaway ? 'checked' : ''} aria-label="Use as a takeaway" title="Use as a takeaway" /><div class="i-field"><input type="text" data-tk-line="${s.id}" value="${escapeAttr(s.one_line)}" maxlength="300" aria-label="Takeaway from ${escapeAttr(s.title)}" /></div></div>`
+          )
+          .join('')
+      : `<p class="i-hint">Fill in "Say it in one line" on a section and it shows up here.</p>`;
+    const warn = takeawayWarning(current.sections);
+    $('tb-tk-warn').hidden = !warn;
+    $('tb-tk-warn').textContent = warn ?? '';
+    renderDraft('takeaways');
+  }
+
+  const sectionOf = (el: HTMLElement) => {
+    const id = el.closest<HTMLElement>('[data-sec]')?.dataset.sec;
+    return current?.sections.find((s) => s.id === id) ?? null;
+  };
+  const saveSections = () => current && change({ sections: current.sections.map((s) => ({ ...s })) });
+
+  $('tb-sections').addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    const s = sectionOf(el);
+    const field = el.dataset.sf as keyof TalkSection | undefined;
+    if (!s || !field) return;
+    const wasEmpty = !s.one_line.trim();
+    if (field === 'minutes') s.minutes = Math.max(0, Math.min(240, Math.round(Number(el.value) || 0)));
+    else (s as unknown as Record<string, string>)[field] = el.value;
+    // A section's first one-liner is ticked as a takeaway while fewer than
+    // three are chosen; after that, the counselor picks.
+    if (field === 'one_line' && wasEmpty && el.value.trim() && current!.sections.filter((x) => x.takeaway && x.one_line.trim()).length < 3) s.takeaway = true;
+    saveSections();
+    if (field === 'minutes') renderTime();
+    if (field === 'one_line') renderTakeaways();
+  });
+
+  $('tb-sections').addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const s = sectionOf(target);
+    if (!s || !current) return;
+    const index = current.sections.indexOf(s);
+    if (target.closest('[data-add-below]')) {
+      current.sections.splice(index + 1, 0, blankSection());
+      saveSections();
+      renderOutline();
+      document.querySelector<HTMLInputElement>(`[data-sec="${current.sections[index + 1].id}"] .tb-sec-title`)?.select();
+    } else if (target.closest('[data-del]')) {
+      const hasWords = [s.points, s.one_line, s.sources].some((v) => v.trim());
+      if (hasWords && !window.confirm(`Delete "${s.title || 'this section'}" and its talking points?`)) return;
+      current.sections.splice(index, 1);
+      saveSections();
+      renderOutline();
+    } else if (target.closest('[data-fill]')) {
+      s.points = s.kind === 'opening' ? buildOpening(openingWords()) : buildClosing(openingWords());
+      saveSections();
+      const ta = document.querySelector<HTMLTextAreaElement>(`[data-sec="${s.id}"] [data-sf="points"]`);
+      if (ta) ta.value = s.points;
+    } else {
+      const assist = target.closest<HTMLElement>('[data-assist]');
+      if (assist) void runAssist(assist.dataset.assist as 'tighten' | 'points', assist, s.id);
+    }
+  });
+
+  // Reorder: drag a section's handle, or focus it and use the arrow keys.
+  let dragId: string | null = null;
+  function moveSection(id: string, to: number) {
+    if (!current) return;
+    const from = current.sections.findIndex((s) => s.id === id);
+    if (from < 0 || to < 0 || to >= current.sections.length || from === to) return;
+    const [s] = current.sections.splice(from, 1);
+    current.sections.splice(to, 0, s);
+    saveSections();
+    renderSections();
+  }
+  $('tb-sections').addEventListener('dragstart', (e) => {
+    const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-handle]');
+    if (!handle) return;
+    dragId = handle.dataset.handle!;
+    e.dataTransfer?.setData('text/plain', dragId);
+    handle.closest('.tb-sec')?.classList.add('tb-dragging');
+  });
+  $('tb-sections').addEventListener('dragover', (e) => {
+    if (!dragId) return;
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-sec]');
+    if (!card) return;
+    e.preventDefault();
+    document.querySelectorAll('.tb-drop').forEach((el) => el.classList.remove('tb-drop'));
+    card.classList.add('tb-drop');
+  });
+  $('tb-sections').addEventListener('drop', (e) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-sec]');
+    if (!dragId || !card || !current) return;
+    e.preventDefault();
+    moveSection(dragId, current.sections.findIndex((s) => s.id === card.dataset.sec));
+    dragId = null;
+  });
+  $('tb-sections').addEventListener('dragend', () => {
+    dragId = null;
+    document.querySelectorAll('.tb-dragging, .tb-drop').forEach((el) => el.classList.remove('tb-dragging', 'tb-drop'));
+  });
+  $('tb-sections').addEventListener('keydown', (e) => {
+    const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-handle]');
+    if (!handle || !current || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const id = handle.dataset.handle!;
+    const from = current.sections.findIndex((s) => s.id === id);
+    moveSection(id, from + (e.key === 'ArrowUp' ? -1 : 1));
+    document.querySelector<HTMLElement>(`[data-handle="${id}"]`)?.focus();
+  });
+
+  $('tb-tk-list').addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    const s = current?.sections.find((x) => x.id === el.dataset.tk);
+    if (!s) return;
+    s.takeaway = el.checked;
+    saveSections();
+    renderTakeaways();
+  });
+  $('tb-tk-list').addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    const s = current?.sections.find((x) => x.id === el.dataset.tkLine);
+    if (!s) return;
+    s.one_line = el.value;
+    saveSections();
+    const mirror = document.querySelector<HTMLInputElement>(`[data-sec="${s.id}"] [data-sf="one_line"]`);
+    if (mirror) mirror.value = el.value;
+    const warn = takeawayWarning(current!.sections);
+    $('tb-tk-warn').hidden = !warn;
+    $('tb-tk-warn').textContent = warn ?? '';
+  });
+
+  // ---------- Writing help ----------
+  type AssistAction = 'outline' | 'tighten' | 'points' | 'takeaways' | 'objectives';
+  const LIMIT_MSG = "You've used today's writing help. It's back tomorrow. Everything you've written is saved.";
+  const ERROR_MSG = 'Writing help isn\'t available right now. Try again in a minute. Your work is saved.';
+
+  function draftTarget(key: string): HTMLElement | null {
+    if (key === 'outline') return $('tb-outline-draft');
+    if (key === 'takeaways') return $('tb-tk-draft');
+    if (key === 'objectives') return $('tb-obj-draft');
+    return document.querySelector<HTMLElement>(`[data-sec-draft="${key.slice(4)}"]`);
+  }
+  const draftButtons = (key: string) =>
+    `<div class="i-inline"><button type="button" class="a-btn a-btn-primary i-btn" data-draft-use="${key}">Use this</button><button type="button" class="a-btn i-btn" data-draft-edit="${key}">Use and edit</button><button type="button" class="a-link" data-draft-discard="${key}">Discard</button></div>`;
+
+  function renderDraft(key: string) {
+    const el = draftTarget(key);
+    if (!el) return;
+    const d = drafts.get(key) as Record<string, unknown> | string | undefined;
+    if (!d) {
+      el.innerHTML = '';
+      return;
+    }
+    if (typeof d === 'string') {
+      el.innerHTML = `<p class="${d === 'Drafting...' ? 'i-hint' : 'tb-warn'}" role="status">${escapeHtml(d)}</p>`;
+      return;
+    }
+    let body = '';
+    if (key === 'outline') {
+      const rows = d.sections as { title: string; minutes: number; points: string; one_line: string }[];
+      body = `<ol>${rows.map((r) => `<li><b>${escapeHtml(r.title)}</b> (${r.minutes} min)<pre>${showDraft(r.points)}</pre>${r.one_line ? `<p><i>${showDraft(r.one_line)}</i></p>` : ''}</li>`).join('')}</ol>`;
+    } else if (key === 'takeaways') {
+      const rows = d.takeaways as { section_id: string; line: string }[];
+      body = `<ol>${rows.map((r) => `<li>${showDraft(r.line)} <span class="i-muted">(${escapeHtml(current?.sections.find((s) => s.id === r.section_id)?.title ?? '')})</span></li>`).join('')}</ol>`;
+    } else if (key === 'objectives') {
+      body = `<ol>${(d.objectives as string[]).map((o) => `<li>${showDraft(o)}</li>`).join('')}</ol>`;
+    } else {
+      body = `<pre>${showDraft(String(d.points ?? ''))}</pre>${d.one_line ? `<p><i>${showDraft(String(d.one_line))}</i></p>` : ''}`;
+    }
+    el.innerHTML = `<div class="tb-draft"><span class="tb-draft-label">Suggested</span>${body}${draftButtons(key)}</div>`;
+  }
+
+  async function runAssist(action: AssistAction, button: HTMLElement, sectionId?: string) {
+    if (!current || !mine(current)) return;
+    const key = action === 'tighten' || action === 'points' ? `sec:${sectionId}` : action;
+    if (action === 'outline') {
+      const a = current.answers;
+      const empty = !current.host_request?.trim() && !Object.values(a).some((v) => (v ?? '').trim());
+      if (empty) {
+        $('tb-plan-msg').textContent = 'Add what the host asked for, or answer a question or two on Plan, so the draft has something to go on.';
+        return;
+      }
+    }
+    drafts.set(key, 'Drafting...');
+    if (action === 'outline') showTab('outline');
+    renderDraft(key);
+    (button as HTMLButtonElement).disabled = true;
+    try {
+      await flush();
+      const { data, error } = await supabase.functions.invoke('talk-assist', { body: { action, talk_id: current.id, section_id: sectionId ?? null } });
+      if (error) {
+        const status = (error as { context?: { status?: number } }).context?.status;
+        drafts.set(key, status === 429 ? LIMIT_MSG : ERROR_MSG);
+      } else drafts.set(key, (data as { result: unknown }).result);
+    } catch {
+      drafts.set(key, ERROR_MSG);
+    }
+    (button as HTMLButtonElement).disabled = false;
+    if (action === 'outline' && tab !== 'outline') showTab('outline');
+    renderDraft(key);
+  }
+
+  $('tb-suggest-outline').addEventListener('click', (e) => void runAssist('outline', e.currentTarget as HTMLElement));
+  $('tb-tk-suggest').addEventListener('click', (e) => void runAssist('takeaways', e.currentTarget as HTMLElement));
+  $('tb-obj-suggest').addEventListener('click', (e) => void runAssist('objectives', e.currentTarget as HTMLElement));
+
+  // Use this / Use and edit / Discard (nothing changes until one is picked).
+  function applyDraft(key: string): string | null {
+    if (!current) return null;
+    const d = drafts.get(key) as Record<string, unknown>;
+    if (!d || typeof d !== 'object') return null;
+    let focus: string | null = null;
+    if (key === 'outline') {
+      if (current.sections.length && !window.confirm('Your sections will be replaced. Your Plan answers stay.')) return null;
+      const rows = d.sections as { title: string; minutes: number; points: string; one_line: string }[];
+      const lastClosing = rows.map((r) => /clos|wrap|recap/i.test(r.title)).lastIndexOf(true);
+      const sections = rows.map((r, i) => ({
+        ...blankSection(r.title, r.minutes),
+        kind: (i === 0 ? 'opening' : i === lastClosing ? 'closing' : 'body') as TalkSection['kind'],
+        points: r.points,
+        one_line: r.one_line,
+      }));
+      let picked = 0;
+      for (const s of sections) if (s.one_line && picked < 3) (s.takeaway = true), picked++;
+      change({ sections, structure: current.structure ?? 'suggested' });
+      focus = sections[0] ? `[data-sec="${sections[0].id}"] [data-sf="points"]` : null;
+    } else if (key === 'takeaways') {
+      const rows = d.takeaways as { section_id: string; line: string }[];
+      for (const s of current.sections) s.takeaway = false;
+      for (const r of rows) {
+        const s = current.sections.find((x) => x.id === r.section_id);
+        if (s) Object.assign(s, { one_line: r.line, takeaway: true });
+      }
+      saveSections();
+      focus = '[data-tk-line]';
+    } else if (key === 'objectives') {
+      change({ objectives: (d.objectives as string[]).slice(0, MAX_OBJECTIVES), objectives_on: true });
+      focus = '[data-obj="0"]';
+    } else {
+      const s = current.sections.find((x) => x.id === key.slice(4));
+      if (!s) return null;
+      s.points = String(d.points ?? s.points);
+      if (typeof d.one_line === 'string' && d.one_line) s.one_line = d.one_line;
+      saveSections();
+      focus = `[data-sec="${s.id}"] [data-sf="points"]`;
+    }
+    drafts.delete(key);
+    if (key === 'objectives') renderObjectives();
+    else renderOutline();
+    return focus;
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const use = t.closest<HTMLElement>('[data-draft-use]');
+    const edit = t.closest<HTMLElement>('[data-draft-edit]');
+    const discard = t.closest<HTMLElement>('[data-draft-discard]');
+    if (use) applyDraft(use.dataset.draftUse!);
+    if (edit) {
+      const focus = applyDraft(edit.dataset.draftEdit!);
+      if (focus) document.querySelector<HTMLElement>(focus)?.focus();
+    }
+    if (discard) {
+      drafts.delete(discard.dataset.draftDiscard!);
+      renderDraft(discard.dataset.draftDiscard!);
+    }
+  });
+
+  // ---------- Handout ----------
+  const builtHandout = (): HandoutData =>
+    handoutFromTalk({
+      title: current!.title,
+      presenter_name: current!.presenter_name,
+      presenter_credentials: current!.presenter_credentials,
+      practice: practice.name,
+      sections: current!.sections,
+      answers: current!.answers,
+    });
+  const handout = (): HandoutData => current!.handout ?? builtHandout();
+
+  function renderHandout() {
+    if (!current) return;
+    const h = handout();
+    const set = (id: string, v: string) => (($(id) as HTMLInputElement).value = v);
+    set('th-title', h.title);
+    set('th-byline', h.byline);
+    set('th-takeaways', h.takeaways.join('\n'));
+    set('th-try', h.try_this);
+    set('th-refs', h.references.join('\n'));
+    $('th-page').innerHTML = `<option value="">None</option>` + servicePages.map((p) => `<option value="${escapeAttr(p.slug)}">${escapeHtml(p.title)}</option>`).join('');
+    ($('th-page') as HTMLSelectElement).value = h.page_slug ?? '';
+    renderSheet(h);
+  }
+
+  function renderSheet(h: HandoutData) {
+    $('ths-title').textContent = h.title;
+    $('ths-byline').textContent = h.byline;
+    $('ths-takeaways').innerHTML = h.takeaways.map((l) => `<li>${escapeHtml(l)}</li>`).join('') || '<li>[Pick your takeaways on Outline]</li>';
+    $('ths-try').textContent = h.try_this;
+    $('ths-try-wrap').hidden = !h.try_this.trim();
+    const page = servicePages.find((p) => p.slug === h.page_slug);
+    const base = practice.site.replace(/\/+$/, '');
+    const contact = [practice.name, practice.phone, base.replace(/^https?:\/\//, '')].filter(Boolean).join(' · ');
+    $('ths-contact').textContent = contact + (page && base ? `\nMore on ${page.title}: ${base.replace(/^https?:\/\//, '')}/${page.slug}/` : '');
+    $('ths-contact').style.whiteSpace = 'pre-line';
+    $('ths-refs').innerHTML = h.references.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+    $('ths-refs-wrap').hidden = h.references.length === 0;
+    // Letter paper at 96 px per inch: anything past 11 inches is a second page.
+    window.setTimeout(() => ($('th-over').hidden = $('th-sheet').scrollHeight <= 11 * 96 + 2), 0);
+  }
+
+  document.querySelectorAll<HTMLInputElement>('[data-h]').forEach((el) =>
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      if (!current) return;
+      const h = { ...handout() };
+      const key = el.dataset.h as keyof HandoutData;
+      if (key === 'takeaways' || key === 'references') h[key] = el.value.split('\n').map((l) => l.trim()).filter(Boolean);
+      else if (key === 'page_slug') h.page_slug = el.value || null;
+      else h[key] = el.value;
+      change({ handout: h });
+      renderSheet(h);
+    })
+  );
+  $('th-refresh').addEventListener('click', () => {
+    if (!current) return;
+    const page = handout().page_slug;
+    change({ handout: page ? { ...builtHandout(), page_slug: page } : null });
+    renderHandout();
+  });
+  function printHandout() {
+    document.documentElement.classList.add('tb-printing');
+    window.print();
+  }
+  window.addEventListener('afterprint', () => document.documentElement.classList.remove('tb-printing'));
+  $('th-print').addEventListener('click', printHandout);
+  $('th-pdf').addEventListener('click', printHandout);
+
+  // ---------- After the talk ----------
+  function renderAfter() {
+    if (!current) return;
+    ($('tb-attendance') as HTMLInputElement).value = current.attendance === null ? '' : String(current.attendance);
+    ($('tb-after-notes') as HTMLTextAreaElement).value = current.after_notes ?? '';
+    $('tb-after-status').textContent = '';
+    renderAfterNext();
+  }
+  $('tb-attendance').addEventListener('input', (e) => {
+    const v = (e.target as HTMLInputElement).value;
+    change({ attendance: v === '' ? null : Math.max(0, Math.round(Number(v) || 0)) });
+  });
+
+  function renderAfterNext() {
+    const t = current!;
+    const el = $('tb-after-next');
+    if (t.status !== 'given') {
+      el.innerHTML = '';
+      return;
+    }
+    if (!t.partner_id) {
+      el.innerHTML = `<p class="i-hint">Pick the host on Plan to log this on their timeline.</p>`;
+      return;
+    }
+    const p = partners.find((x) => x.id === t.partner_id);
+    const host = p?.name ?? 'the host';
+    const parts = [];
+    if (t.given_logged_at) parts.push(`<p class="i-hint">On ${escapeHtml(host)}'s timeline: Gave a talk.</p>`);
+    parts.push(`<a class="a-btn i-btn" href="${escapeAttr(withBase(`/admin/referral-partners/?partner=${t.partner_id}&template=talk_thanks`))}">Send ${escapeHtml(host)} a thank-you</a>`);
+    if (p && p.status !== 'active')
+      parts.push(`<div class="tb-note" id="tb-active-nudge">${escapeHtml(host)} had you in to speak. Move them to Active partner? <span class="i-inline"><button type="button" class="a-btn i-btn" id="tb-make-active">Move them</button><button type="button" class="a-link" id="tb-not-now">Not now</button></span></div>`);
+    el.innerHTML = parts.join('');
+  }
+  $('tb-after-next').addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'tb-not-now') $('tb-active-nudge')?.remove();
+    if (t.id === 'tb-make-active' && current?.partner_id) {
+      const { error } = await supabase.from('referral_partners').update({ status: 'active' }).eq('id', current.partner_id);
+      if (error) {
+        $('tb-after-status').textContent = 'Could not update the partner: ' + error.message;
+        return;
+      }
+      const p = partners.find((x) => x.id === current!.partner_id);
+      if (p) p.status = 'active';
+      renderAfterNext();
+    }
+  });
+
+  $('tb-mark-given').addEventListener('click', async () => {
+    if (!current) return;
+    const t = current;
+    change({ status: 'given' });
+    await flush();
+    renderHead();
+    ($('tb-status') as HTMLSelectElement).value = 'given';
+    if (t.partner_id && !t.given_logged_at) {
+      const people = t.attendance ? ` (${t.attendance} ${t.attendance === 1 ? 'person' : 'people'})` : '';
+      const { error } = await supabase.from('referral_partner_activities').insert({
+        partner_id: t.partner_id,
+        activity_type: 'talk',
+        occurred_on: t.talk_date && t.talk_date <= todayIso() ? t.talk_date : todayIso(),
+        note: `Gave a talk: ${t.title || 'Untitled talk'}${people}`,
+      });
+      if (error) $('tb-after-status').textContent = "Marked as given, but it couldn't go on the host's timeline: " + error.message;
+      else {
+        change({ given_logged_at: new Date().toISOString() });
+        await flush();
+        $('tb-after-status').textContent = 'Marked as given.';
+      }
+    } else $('tb-after-status').textContent = 'Marked as given.';
+    renderAfterNext();
+  });
+
+  // ---------- Versions, copies, delete ----------
+  async function copyTalk(from: Talk, overrides: Partial<Talk>) {
+    await flush();
+    const row = {
+      owner_user_id: me.id,
+      partner_id: from.partner_id && partners.some((p) => p.id === from.partner_id) ? from.partner_id : null,
+      version_of: from.id,
+      title: from.title,
+      length_minutes: from.length_minutes,
+      audience: from.audience,
+      audience_other: from.audience_other,
+      host_request: from.host_request,
+      answers: from.answers,
+      objectives_on: from.objectives_on,
+      objectives: from.objectives,
+      structure: from.structure,
+      sections: from.sections,
+      presenter_name: mine(from) ? from.presenter_name : presenter.name || null,
+      presenter_credentials: mine(from) ? from.presenter_credentials : presenter.credentials || null,
+      handout: from.handout,
+      ...overrides,
+    };
+    const { data, error } = await supabase.from('talks').insert(row).select().single();
+    if (error) {
+      window.alert('Could not make the copy: ' + error.message);
+      return null;
+    }
+    talks.unshift(data as Talk);
+    return data as Talk;
+  }
+
+  const versionModal = $('tb-version-modal');
+  $('tb-version').addEventListener('click', () => {
+    if (!current) return;
+    ($('tv-title') as HTMLInputElement).value = `${current.title || 'Untitled talk'} (copy)`;
+    ($('tv-audience') as HTMLSelectElement).value = current.audience;
+    ($('tv-length') as HTMLInputElement).value = String(current.length_minutes);
+    $('tv-status').textContent = '';
+    versionModal.classList.remove('hidden');
+    versionModal.classList.add('flex');
+  });
+  const closeVersion = () => {
+    versionModal.classList.add('hidden');
+    versionModal.classList.remove('flex');
+  };
+  $('tb-version-close').addEventListener('click', closeVersion);
+  $('tb-version-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!current) return;
+    const length = Math.round(Number(($('tv-length') as HTMLInputElement).value));
+    if (!(length >= 5 && length <= 240)) {
+      $('tv-status').textContent = 'Pick a length from 5 to 240 minutes.';
+      return;
+    }
+    const audience = ($('tv-audience') as HTMLSelectElement).value;
+    const copy = await copyTalk(current, {
+      title: ($('tv-title') as HTMLInputElement).value.trim(),
+      audience,
+      audience_other: audience === 'other' ? current.audience_other : null,
+      length_minutes: length,
+      sections: rescaleSections(current.sections, current.length_minutes, length),
+    });
+    if (!copy) return;
+    closeVersion();
+    openTalk(copy.id, 'plan');
+  });
+  $('tb-copy').addEventListener('click', async () => {
+    if (!current) return;
+    const copy = await copyTalk(current, { title: `${current.title || 'Untitled talk'} (copy)` });
+    if (copy) openTalk(copy.id, 'plan');
+  });
+  $('tb-delete').addEventListener('click', async () => {
+    if (!current || !mine(current)) return;
+    if (!window.confirm(`Delete "${current.title || 'Untitled talk'}"? This can't be undone.`)) return;
+    window.clearTimeout(saveTimer);
+    pending = {};
+    const { error } = await supabase.from('talks').delete().eq('id', current.id);
+    if (error) {
+      window.alert('Could not delete: ' + error.message);
+      return;
+    }
+    talks = talks.filter((t) => t.id !== current!.id);
+    current = null;
+    setUrl(null);
+    detailView.classList.add('hidden');
+    listView.classList.remove('hidden');
+    renderList();
+  });
+
+  // ---------- Load ----------
+  async function load(adminUser: AdminUser) {
+    me = adminUser;
+    isAdmin = me.role === 'owner' || me.role === 'agency';
+    // Talks are for counselors, owners and the agency (0106); a blog-only
+    // staff login has none.
+    if (me.role === 'staff' && !me.linked_counselor_page_id) {
+      $('tb-new').hidden = true;
+      $('tb-count').textContent = 'Talks are for counselors. Ask the practice owner to link your login to your counselor page.';
+      return;
+    }
+    const [t, p, b, s, c, u] = await Promise.all([
+      supabase.from('talks').select('*').order('created_at', { ascending: false }),
+      supabase.from('referral_partners').select('id, name, status').is('archived_at', null).order('name'),
+      supabase.from('business').select('display_name, telephone, website_domain, site_mode, connected_site_url').single(),
+      supabase.from('pages').select('title, slug, status').eq('page_type', 'Service Page').order('title'),
+      me.linked_counselor_page_id ? supabase.from('pages').select('title, credentials').eq('id', me.linked_counselor_page_id).maybeSingle() : Promise.resolve({ data: null }),
+      isAdmin ? supabase.from('admin_users').select('id, display_name, email') : Promise.resolve({ data: [] }),
+    ]);
+    if (t.error) {
+      $('tb-count').textContent = 'Could not load talks: ' + t.error.message;
+      return;
+    }
+    talks = (t.data ?? []) as Talk[];
+    partners = (p.data ?? []) as Partner[];
+    const biz = (b.data ?? {}) as { display_name?: string; telephone?: string; website_domain?: string; site_mode?: string; connected_site_url?: string };
+    const domain = biz.site_mode === 'connected' && biz.connected_site_url ? biz.connected_site_url : biz.website_domain ? `https://${biz.website_domain.replace(/^https?:\/\//, '')}` : '';
+    practice = { name: biz.display_name ?? '', phone: biz.telephone ?? '', site: domain };
+    servicePages = ((s.data ?? []) as { title: string; slug: string; status: string }[]).filter((x) => x.status !== 'placeholder');
+    const page = (c.data ?? null) as { title?: string; credentials?: string | null } | null;
+    // "Dana Ellis, LPC" on a counselor page is a name and credentials.
+    const [pageName, ...rest] = (page?.title ?? '').split(',');
+    presenter = {
+      name: pageName?.trim() || me.display_name?.trim() || '',
+      credentials: page?.credentials?.trim() || rest.join(',').trim(),
+    };
+    people = new Map(((u.data ?? []) as { id: string; display_name: string | null; email: string }[]).map((x) => [x.id, x.display_name?.trim() || x.email]));
+    renderList();
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    if (id && talks.some((x) => x.id === id)) openTalk(id);
+    else if (params.get('new') === '1') {
+      const partner = params.get('partner');
+      await newTalk(partner && partners.some((x) => x.id === partner) ? partner : null);
+    }
+  }
+
+  initAdminAuth(load, { allowedRoles: ['owner', 'agency', 'staff'] });
+</script>

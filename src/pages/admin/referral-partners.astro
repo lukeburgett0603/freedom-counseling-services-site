@@ -367,6 +367,15 @@ import { withBase } from '../../lib/url';
           <ul id="detail-referral-list" class="r-ref-list"></ul>
           <p class="i-hint">Link an inquiry to this partner from its page in Inquiries.</p>
         </section>
+
+        <!-- Talk Builder (0106): talks with this host, and a new one with
+             the host filled in. -->
+        <section class="t-card">
+          <h2>Talks with this host</h2>
+          <ul id="detail-talk-list" class="r-ref-list"></ul>
+          <p id="detail-talk-empty" class="i-hint">No talks with this host yet.</p>
+          <a id="detail-talk-new" class="a-link" href="#"></a>
+        </section>
       </aside>
     </div>
   </div>
@@ -466,6 +475,7 @@ import { withBase } from '../../lib/url';
         <p class="mb-1 font-semibold text-slate-700">After the talk</p>
         <ul id="talk-after" class="list-disc space-y-1 pl-5"></ul>
         <a id="talk-event-link" class="a-link mt-2 inline-block text-sm" href="#">Open the event card in Reviews</a>
+        <p class="mt-3 text-sm">Booked? <a id="talk-builder-link" class="a-link" href="#">Build the talk in Talks.</a></p>
       </div>
       <div class="mt-5 flex flex-wrap items-center gap-2 text-sm" id="talk-cadence-wrap" data-practice-only>
         <label for="talk-cadence" class="font-semibold text-slate-700">How often would you like to give a talk?</label>
@@ -1004,9 +1014,29 @@ import { withBase } from '../../lib/url';
     contactAddOpen.hidden = false;
     contactsStatus.textContent = '';
     renderContacts();
+    renderTalks(p);
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
     window.scrollTo(0, 0);
+  }
+
+  // Talks with this host (Talk Builder, 0106). Counselors see their own.
+  async function renderTalks(p: { id: string; name: string }) {
+    const newLink = document.getElementById('detail-talk-new') as HTMLAnchorElement;
+    newLink.textContent = `Plan a talk for ${p.name}`;
+    newLink.href = withBase(`/admin/talks/?new=1&partner=${encodeURIComponent(p.id)}`);
+    const list = document.getElementById('detail-talk-list')!;
+    const empty = document.getElementById('detail-talk-empty')!;
+    list.innerHTML = '';
+    empty.hidden = true;
+    const { data } = await supabase.from('talks').select('id, title, status, talk_date').eq('partner_id', p.id).order('created_at', { ascending: false });
+    if (currentId !== p.id) return;
+    const rows = (data ?? []) as { id: string; title: string; status: string; talk_date: string | null }[];
+    empty.hidden = rows.length > 0;
+    const STATUS: Record<string, string> = { idea: 'Idea', asked: 'Asked the host', booked: 'Booked', given: 'Given' };
+    list.innerHTML = rows
+      .map((t) => `<li><a class="a-link" href="${escapeAttr(withBase(`/admin/talks/?id=${t.id}`))}">${escapeHtml(t.title || 'Untitled talk')}</a> <span class="i-muted">· ${escapeHtml(STATUS[t.status] ?? t.status)}${t.talk_date ? ` · ${escapeHtml(formatDate(t.talk_date))}` : ''}</span></li>`)
+      .join('');
   }
 
   document.getElementById('back-button')!.addEventListener('click', () => {
@@ -1675,6 +1705,7 @@ import { withBase } from '../../lib/url';
     talkModal.classList.add('hidden');
     talkModal.classList.remove('flex');
   }
+  (document.getElementById('talk-builder-link') as HTMLAnchorElement).href = withBase('/admin/talks/');
   document.getElementById('talk-button')!.addEventListener('click', openTalkKit);
   document.getElementById('talk-close')!.addEventListener('click', closeTalkKit);
   talkModal.addEventListener('click', (event) => {
@@ -2204,7 +2235,16 @@ import { withBase } from '../../lib/url';
     if (new URLSearchParams(window.location.search).get('talk') === '1') openTalkKit();
     // Deep link from the Referral report: /admin/referral-partners?partner=<id>
     const linked = new URLSearchParams(window.location.search).get('partner');
-    if (linked && partners.some((p) => p.id === linked)) openDetail(linked);
+    if (linked && partners.some((p) => p.id === linked)) {
+      openDetail(linked);
+      // From Talks: "Send <host> a thank-you" opens that email (&template=talk_thanks).
+      const template = new URLSearchParams(window.location.search).get('template');
+      if (template && Array.from(kitTemplate.options).some((o) => o.value === template)) {
+        kitTemplate.value = template;
+        renderKit();
+        document.querySelector('.r-kit')!.scrollIntoView({ block: 'start' });
+      }
+    }
   }
 
   // Counselors see only partners they own (RLS, migration 0090).

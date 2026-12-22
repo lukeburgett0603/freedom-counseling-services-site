@@ -591,7 +591,7 @@ export const STEP_LIBRARY: LibraryStep[] = [
     howTo: [
       'Pick a topic you know well or care about. Many hosts will tell you what they want covered.',
       'Pick a host from the list of places that welcome free talks, and send the ready request email from their partner page.',
-      "Once it's booked, plan what you'll say and a one-page handout to give out.",
+      "Once it's booked, build it in Talks: an outline that fits your time, three takeaways and a handout.",
       'After the talk, send the thank-you email to the host, and log the talk on their timeline.',
     ],
     link: { href: '/admin/referral-partners/?talk=1', text: 'Open the talk kit' },

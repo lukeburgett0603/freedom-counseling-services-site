@@ -5187,3 +5187,51 @@ the Talk Builder, its own project (`Counselor Marking Co./talk-builder/plan.md`)
   `send-partner-digest`. **Apply 0105 before deploying**: the step facts
   read `talk_cadence_months`, and a missing column would empty the business
   facts.
+
+## Talk Builder, phase 1: plan and outline (2026-12-21, migration 0106)
+
+Plan `Counselor Marking Co./talk-builder/plan.md`, wording approved by Luke
+2026-12-21 (`talk-builder/copy/01-plan-and-outline.md`). Get referred →
+**Talks** (`src/pages/admin/talks.astro`): every counselor builds their own
+talks; owners and the agency see every talk (Counselor column) and can copy
+one, but edit only their own. Staff see Talks only when linked to a counselor
+page (`applyNavAccess`).
+
+- **Logic** in `src/lib/talkBuilder.ts` (`npm run test:talks`): statuses,
+  lengths, audiences, the five Plan questions, 7 structures with section
+  shares (one follows the Pyramid Principle; never name Minto on screen),
+  `allocateMinutes` (largest remainder, so sections always add up to the
+  length exactly), the time check, the written opening and closing (the
+  "believe or do" answer goes in as a bracketed speaker note, since answers
+  rarely fit a fixed sentence), takeaways (a section's "Say it in one line",
+  ticked; more than three warns), vague objective verbs, and the handout.
+- **Table `talks`** (0106): RLS = admins read all; everyone reads, adds,
+  changes and deletes only their own (`owner_user_id = auth.uid()`);
+  `enforce_talk_partner` stops linking a partner the user can't see.
+  Sections, answers, objectives and the handout are jsonb. The handout is
+  built live from the talk until edited (`talks.handout`); "Refresh from my
+  talk" sets it back to null (keeping the website page).
+- **After the talk:** "Mark as given" adds one `talk` activity ("Gave a talk")
+  to the host's timeline (`given_logged_at` stops a second one), links the
+  thank-you email (`/admin/referral-partners/?partner=<id>&template=talk_thanks`)
+  and offers to move the host to Active partner. The partner page has a
+  "Talks with this host" section and "Plan a talk for {partner}"
+  (`/admin/talks/?new=1&partner=<id>`); the talk kit links to Talks.
+- **Writing help** = Edge Function `talk-assist` (Claude, `claude-opus-5-5`,
+  server-side refusal fallbacks on). Actions outline, tighten, points,
+  takeaways, objectives. It loads the talk through the caller's session (only
+  the talk's owner), never cites or invents a source (`stripCitations` in
+  `_shared/talkRules.ts` turns any "(Author, 2021)" into "[Needs a source]"),
+  never logs talk text, and caps requests per New York day for the whole
+  practice (`take_talk_assist`, table `talk_assist_usage`). Suggestions show
+  as drafts with Use this / Use and edit / Discard; nothing changes until one
+  is picked. **Secrets:** `ANTHROPIC_API_KEY` (Luke sets it in Supabase;
+  without it the screen says writing help isn't available) and optional
+  `TALK_ASSIST_DAILY_CAP` (default 100).
+- **Deploy order:** apply 0106, then deploy `talk-assist`, then the site.
+  `send-partner-digest` changes only because the `next-talk` step's third line
+  now points to Talks. Talks is in the "Your data" export.
+- **Sample practice:** the mock server answers `talk-assist` with fixed
+  drafts (`MOCK_TALK_ASSIST=limit|error` shows the two error messages).
+
+On Freedom: synced from template `b8ab627` 2026-12-21. Freedom's referral partners page differs from the template's on purpose, so the Talks changes were applied as a patch rather than copied.

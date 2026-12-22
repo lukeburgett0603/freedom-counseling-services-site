@@ -41,6 +41,8 @@ const ACTIVITY_LABELS = new Map<string, string>([
   ...ACTIVITY_TYPES.map((a) => [a.value, a.label] as [string, string]),
   ['reply', 'They replied'],
   ['stage', 'Stage changed'],
+  // Logged from Talks when a talk is marked given (0106).
+  ['talk', 'Gave a talk'],
 ]);
 
 export const categoryLabel = (v: string) => CATEGORY_LABELS.get(v) ?? v;

@@ -49,6 +49,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
     'analytics-seo',
     'crm',
     'referral-partners',
+    'talks',
     'links',
     'psychology-today',
     'review-program',
@@ -79,6 +80,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
     'analytics-seo',
     'crm',
     'referral-partners',
+    'talks',
     'links',
     'psychology-today',
     'review-program',
@@ -172,6 +174,8 @@ export function initAdminAuth(
       allowed.add('analytics-caseload');
       // "My referral partners": only the partners they own (0090).
       allowed.add('referral-partners');
+      // Their own talks (Talk Builder, 0106).
+      allowed.add('talks');
       // Their own marketing steps (0096) and the Psychology Today guide
       // their profile step links to.
       allowed.add('marketing-plan');

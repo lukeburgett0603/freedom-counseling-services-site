@@ -32,6 +32,7 @@ interface Props {
     | 'analytics-seo'
     | 'crm'
     | 'referral-partners'
+    | 'talks'
     | 'links'
     | 'psychology-today'
     | 'review-program'
@@ -93,6 +94,7 @@ const ICONS: Record<string, string> = {
   data: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/>',
   counselor: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   suggest: '<path d="M4 5h16v11H8l-4 4z"/>',
+  talk: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M7 9h6M7 12h10"/>',
 };
 
 // The menu follows the Full Caseload System: plain task names under
@@ -150,7 +152,14 @@ const groups: { label?: string; items: NavItem[] }[] = [
       { key: 'review-program', label: 'Reviews', href: '/admin/review-program', icon: 'reviews' },
     ],
   },
-  { label: 'Get referred', items: [{ key: 'referral-partners', label: 'Referral partners', href: '/admin/referral-partners', icon: 'partners' }] },
+  {
+    label: 'Get referred',
+    items: [
+      { key: 'referral-partners', label: 'Referral partners', href: '/admin/referral-partners', icon: 'partners' },
+      // Talk Builder (0106): every counselor builds their own talks.
+      { key: 'talks', label: 'Talks', href: '/admin/talks', icon: 'talk' },
+    ],
+  },
   {
     label: 'Get booked',
     items: [{ key: 'crm', label: 'Inquiries', href: '/admin/crm', icon: 'inbox', badge: 'inquiries' }],
