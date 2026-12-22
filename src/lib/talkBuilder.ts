@@ -122,7 +122,7 @@ export const TALK_STRUCTURES: TalkStructure[] = [
   },
   {
     key: 'made-up-example',
-    name: 'Walk through a made-up example',
+    name: 'Case study',
     description: 'Follow one made-up person from first signs to getting help.',
     sections: [
       { title: 'Opening', share: 10, kind: 'opening' },
