@@ -673,6 +673,9 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     Object.assign(facts, { city, state, practice: bd.display_name || 'your practice', phone: bd.telephone ?? null });
     facts.owner = user?.display_name || user?.email?.split('@')[0] || '';
     renderAll();
+    // Today's "In progress" card links straight to one link: ?id=<id>.
+    const want = new URLSearchParams(window.location.search).get('id');
+    if (want && links.some((x) => x.id === want)) openDetail(want);
   }
 
   initAdminAuth(load, { allowedRoles: ['owner', 'agency'] });

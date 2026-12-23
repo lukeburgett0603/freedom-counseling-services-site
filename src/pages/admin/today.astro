@@ -172,16 +172,86 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     if (!isFull && !isCounselor) return renderStaff(user);
 
-    const data = await loadToday(supabase, user);
+    const [data, progress] = await Promise.all([loadToday(supabase, user), isFull ? loadInProgress(user) : Promise.resolve([])]);
     if (!data) {
       $('t-headline').textContent = "Couldn't load your numbers. Try reloading the page.";
       $('t-loading').hidden = true;
       return;
     }
-    render(data, verify);
+    render(data, verify, progress);
   }
 
-  function render(ctx: TodayData, verify?: Verify) {
+  // ------------------------------------------------------ in progress
+  // Everything started but not finished, oldest first, each linking back in
+  // (Luke, 12/23/2026: "see the things they've started on but haven't
+  // completed"). Links and listings, articles being written, talks asked for
+  // or booked. A practice sees its own work; our team's is in "What we're
+  // doing". The agency login sees all of it.
+  type Progress = { tag: string; title: string; line: string; since: string; href: string; due?: boolean };
+  const mdy = (ymd: string) => `${ymd.slice(5, 7)}/${ymd.slice(8, 10)}/${ymd.slice(0, 4)}`;
+  async function loadInProgress(user: AdminUser): Promise<Progress[]> {
+    const todayYmd = localDay(new Date());
+    let linksQ = supabase.from('link_opportunities').select('id, name, status, owner_party, started_on, submitted_on, next_step_date, created_at').in('status', ['in_progress', 'submitted']).limit(100);
+    if (user.role !== 'agency') linksQ = linksQ.eq('owner_party', 'practice');
+    const [l, c, t] = await Promise.all([
+      linksQ,
+      supabase.from('content_plan_items').select('id, title, status, updated_at, due_date').in('status', ['assigned', 'drafted']).limit(100),
+      supabase.from('talks').select('id, title, status, talk_date, place, created_at').in('status', ['asked', 'booked']).limit(100),
+    ]);
+    const out: Progress[] = [];
+    for (const r of (l.data ?? []) as { id: string; name: string; status: string; started_on: string | null; submitted_on: string | null; next_step_date: string | null; created_at: string }[]) {
+      const since = r.submitted_on ?? r.started_on ?? r.created_at.slice(0, 10);
+      const due = r.status === 'submitted' && !!r.next_step_date && r.next_step_date <= todayYmd;
+      out.push({
+        tag: 'Link',
+        title: r.name,
+        // Links started before 0109 have no stage dates: say the stage only.
+        line: r.status === 'submitted'
+          ? `Submitted${r.submitted_on ? ` ${mdy(r.submitted_on)}` : ''}${r.next_step_date ? (due ? '. Time to check if it went live.' : `. Check back ${mdy(r.next_step_date)}.`) : '.'}`
+          : `${r.started_on ? `Started ${mdy(r.started_on)}` : 'Working on it'}. Next: submit it.`,
+        since,
+        href: withBase(`/admin/links/?id=${r.id}`),
+        due,
+      });
+    }
+    for (const r of (c.data ?? []) as { id: string; title: string; status: string; updated_at: string; due_date: string | null }[]) {
+      const since = (r.updated_at ?? new Date().toISOString()).slice(0, 10);
+      out.push({
+        tag: 'Article',
+        title: r.title,
+        line: r.status === 'drafted' ? `Draft ready since ${mdy(since)}. Next: publish it.` : `Being written${r.due_date ? `, due ${mdy(r.due_date)}` : ''}.`,
+        since,
+        href: withBase('/admin/content-plan'),
+        due: !!r.due_date && r.due_date < todayYmd,
+      });
+    }
+    for (const r of (t.data ?? []) as { id: string; title: string; status: string; talk_date: string | null; place: string | null; created_at: string }[]) {
+      if (r.status === 'booked' && r.talk_date && r.talk_date < todayYmd) continue; // past talks belong to "log how it went"
+      out.push({
+        tag: 'Talk',
+        title: r.title || (r.place ? `Talk at ${r.place}` : 'Untitled talk'),
+        line: r.status === 'booked' ? `Booked${r.talk_date ? ` for ${mdy(r.talk_date)}` : ''}${r.place ? ` at ${r.place}` : ''}. Next: build the slides.` : `Asked the host ${mdy(r.created_at.slice(0, 10))}. Next: hear back.`,
+        since: r.created_at.slice(0, 10),
+        href: withBase('/admin/talks'),
+      });
+    }
+    // Anything that needs a look today first, then oldest first.
+    return out.sort((a, b) => Number(!!b.due) - Number(!!a.due) || a.since.localeCompare(b.since));
+  }
+
+  function progressHtml(items: Progress[]): string {
+    if (!items.length) return '';
+    const SHOW = 5;
+    const row = (p: Progress, hidden: boolean) =>
+      `<a class="t-ip-row${hidden ? ' t-ip-more' : ''}" href="${p.href}"${hidden ? ' hidden' : ''}><span class="t-tag${p.due ? ' warn' : ''}">${p.tag}</span><span class="t-ip-t">${esc(p.title)}<small>${esc(p.line)}</small></span><span class="t-ip-go" aria-hidden="true">→</span></a>`;
+    return `<div class="t-card t-s12 t-ip" id="t-ip">
+      <h2>In progress<span class="t-aside">${items.length} started, not finished</span></h2>
+      <div class="t-ip-list">${items.map((p, i) => row(p, i >= SHOW)).join('')}</div>
+      ${items.length > SHOW ? `<button type="button" class="a-link t-ip-toggle" id="t-ip-toggle">Show ${items.length - SHOW} more</button>` : ''}
+    </div>`;
+  }
+
+  function render(ctx: TodayData, verify?: Verify, started: Progress[] = []) {
     const { user, isCounselor, leads, counselors, caseloads, practice, me, stepStatus } = ctx;
     const picked = pickNext(ctx);
     const { facts, ranked, ourRanked, agencyView, next } = picked;
@@ -372,13 +442,24 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     const sources = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const sourceTotal = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
 
     // The Fill Plan's line under the caseload ring (the plan is on Caseload).
     const fillLine = full && picked.plan ? monthLine(picked.plan, isCounselor ? clientsNow : inqNow.length, isCounselor ? 'counselor' : 'owner') : '';
 
     // ---------------------------------------------------------- markup
     const pct = full ? Math.round((cur / full) * 100) : 0;
-    let html = nextHtml + weHtml + `
+    // Order (Luke, 12/23/2026): where things stand first (caseload and the
+    // month's numbers), then the next step, then what's in progress.
+    // Two tabs (Luke, 12/23/2026): Overview (default) is where things stand;
+    // To do is the next step, what's time-sensitive today, then what's in
+    // progress. The choice is remembered on this device.
+    const todoCount = (nextHtml ? 1 : 0) + listMoves.length;
+    const tab = verify || localStorage.getItem('t-tab') === 'todo' ? 'todo' : 'overview';
+    const tabBtn = (key: string, label: string) => `<button type="button" role="tab" data-ttab="${key}" aria-selected="${tab === key}">${label}</button>`;
+    let html = `
+      <div class="t-s12 t-tabs-row"><div class="i-seg v-tabs t-tabs" role="tablist" aria-label="Today">${tabBtn('overview', 'Overview')}${tabBtn('todo', `To do${todoCount ? ` <span class="t-tab-n">${todoCount}</span>` : ''}`)}</div></div>
+      <div class="t-s12 t-grid t-pane" data-tpane="overview"${tab === 'overview' ? '' : ' hidden'}>
       <div class="t-card t-s4 t-ringcard">
         <h2>${isCounselor ? 'Your caseload' : 'Practice caseload'}</h2>
         ${full
@@ -390,20 +471,21 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       <div class="t-s8 t-kpis">
         ${kpis.map((k, i) => `<div class="t-kpi"><span class="t-lbl">${k.l}</span><div class="t-row"><span class="t-v a-num" data-k="${i}">${k.v == null ? 'Not enough data' : '0'}</span>${spark(k.s, (k as { invert?: boolean }).invert)}</div><span class="t-delta ${k.d.cls}">${k.d.text}</span></div>`).join('')}
       </div>
-      <div class="t-card t-s7">
-        <h2>Also today<span class="t-aside">${listMoves.length ? `${listMoves.length} more` : ''}</span></h2>
+      <div class="t-card t-s12 t-sources">
+        <h2>${isCounselor ? 'Where your clients came from' : 'Where new clients came from'}<span class="t-aside">Last 90 days</span></h2>
+        ${sources.length
+          ? `<div class="t-bars t-bars-wide">${sources.map(([l, n]) => `<div class="t-bar"><span class="t-lbl">${esc(l)}</span><div class="t-track"><div class="t-fill" data-w="${Math.round((n / sources[0][1]) * 100)}"></div></div><span class="a-num">${n}<small> · ${Math.round((n / sourceTotal) * 100)}%</small></span></div>`).join('')}</div>`
+          : `<div class="t-empty"><b>No new clients in the last 90 days yet.</b>Each one's source shows here once an inquiry is marked scheduled.</div>`}
+      </div>`;
+    let todoHtml = nextHtml + `
+      <div class="t-card t-s12">
+        <h2>Also today<span class="t-aside">${listMoves.length ? `${listMoves.length} waiting` : ''}</span></h2>
         <div class="t-moves" id="t-moves">
           ${listMoves.length
             ? listMoves.map((m) => [m, moves.indexOf(m)] as const).map(([m, i]) => `<div class="t-move" data-m="${i}">${m.check ? `<button type="button" class="t-chk" data-chk="${i}" aria-label="Done: ${esc(m.title)}">${ICON.check}</button>` : `<span class="t-dot">${m.icon ?? ''}</span>`}<div class="t-t">${esc(m.title)}<small>${esc(m.sub)}</small></div><span class="t-tag${m.warn ? ' warn' : ''}">${m.tag}</span>${m.link ? `<a class="t-act" href="${m.link}">${m.linkText}</a>` : ''}</div>`).join('')
             : `<div class="t-empty"><b>Nothing else for today.</b>No other inquiries waiting and no follow-ups due. New ones will show up here.</div>`}
         </div>
-      </div>
-      <div class="t-card t-s5">
-        <h2>${isCounselor ? 'Where your clients came from' : 'Where new clients came from'}<span class="t-aside">Last 90 days</span></h2>
-        ${sources.length
-          ? `<div class="t-bars">${sources.map(([l, n]) => `<div class="t-bar"><span class="t-lbl">${esc(l)}</span><div class="t-track"><div class="t-fill" data-w="${Math.round((n / sources[0][1]) * 100)}"></div></div><span class="a-num">${n}</span></div>`).join('')}</div>`
-          : `<div class="t-empty"><b>No new clients in the last 90 days yet.</b>Each one's source shows here once an inquiry is marked scheduled.</div>`}
-      </div>`;
+      </div>` + progressHtml(started) + weHtml;
     if (team) {
       html += `<div class="t-card t-s12"><h2>Caseload by counselor<a class="t-aside" href="${withBase('/admin/analytics/caseload')}">Details</a></h2><div class="t-team">${rows
         .sort((a, b) => a.counselor.title.localeCompare(b.counselor.title))
@@ -427,12 +509,29 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         .join('')}</div></div>`;
     }
 
+    html += `</div><div class="t-s12 t-grid t-pane" data-tpane="todo"${tab === 'todo' ? '' : ' hidden'}>${todoHtml}</div>`;
+
     // A fresh element each render, so a re-render after a step doesn't stack
     // click handlers.
     const oldBody = $('t-body');
     const body = oldBody.cloneNode(false) as HTMLElement;
     oldBody.replaceWith(body);
     body.innerHTML = html;
+    body.querySelectorAll<HTMLButtonElement>('[data-ttab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const key = b.dataset.ttab!;
+        localStorage.setItem('t-tab', key);
+        body.querySelectorAll<HTMLButtonElement>('[data-ttab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+        body.querySelectorAll<HTMLElement>('[data-tpane]').forEach((p) => (p.hidden = p.dataset.tpane !== key));
+      })
+    );
+    document.getElementById('t-ip-toggle')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const open = btn.dataset.open !== '1';
+      document.querySelectorAll<HTMLElement>('.t-ip-more').forEach((r) => (r.hidden = !open));
+      btn.dataset.open = open ? '1' : '';
+      btn.textContent = open ? 'Show fewer' : `Show ${document.querySelectorAll('.t-ip-more').length} more`;
+    });
     $('t-loading').hidden = true;
     body.hidden = false;
 

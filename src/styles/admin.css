@@ -6545,6 +6545,52 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 .t-we-row.done .t-we-when {
   color: var(--a-good);
 }
+/* Today: "In progress" (Luke, 12/23/2026), started but not finished. */
+.t-ip-list {
+  display: flex;
+  flex-direction: column;
+}
+.t-ip-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-top: 1px solid var(--a-line);
+  border-radius: 8px;
+  color: var(--a-fg);
+  text-decoration: none;
+}
+.t-ip-row:first-child {
+  border-top: 0;
+}
+.t-ip-row:hover {
+  background: var(--a-hover, var(--a-accent-soft));
+}
+.t-ip-row .t-tag {
+  flex: none;
+  min-width: 58px;
+  text-align: center;
+}
+.t-ip-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.t-ip-t small {
+  display: block;
+  margin-top: 2px;
+  color: var(--a-muted);
+  font-size: 12.5px;
+}
+.t-ip-go {
+  flex: none;
+  color: var(--a-faint);
+}
+.t-ip-toggle {
+  margin-top: 8px;
+  font-size: 13px;
+}
 .mp-summary.mp-five {
   grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
 }
@@ -7080,4 +7126,42 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 .a-view select:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* Today tabs (Luke, 12/23/2026): Overview (where things stand) and To do. */
+.t-tabs-row {
+  display: flex;
+}
+.t-pane {
+  margin-top: 0;
+}
+.t-pane[hidden] {
+  display: none;
+}
+.t-tabs button {
+  padding: 7px 16px;
+  font-size: 13.5px;
+}
+.t-tab-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.t-bars-wide .t-bar {
+  grid-template-columns: minmax(140px, 220px) 1fr 84px;
+}
+.t-bars-wide .t-bar .a-num {
+  text-align: right;
+}
+.t-bars-wide .t-bar .a-num small {
+  color: var(--a-muted);
+  font-size: 12px;
 }
