@@ -140,7 +140,7 @@ export const LINK_SUGGESTIONS: LinkSuggestion[] = [
     time: 'about 30 minutes',
     why: "GoodTherapy is a well-known therapist directory, and its profiles link to your website. It's one more place people compare counselors before they reach out.",
     steps: [
-      { text: 'Check the current monthly price before you sign up. Use "For Therapists" or "Join" at the top of their site.', link: { label: 'Open GoodTherapy', url: 'https://www.goodtherapy.org/' } },
+      { text: 'Sign up. Check the monthly price on the page before you finish.', link: { label: 'Join GoodTherapy', url: 'https://www.goodtherapy.org/member-register/account?selected_plan=pr&selected_billing=m' } },
       { text: 'Create your profile with the same practice name, address and phone as your website.' },
       { text: 'Add your website link and your specialties.' },
       PASTE,
