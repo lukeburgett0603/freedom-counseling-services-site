@@ -2673,24 +2673,182 @@ html.cmc-admin [hidden] {
 .lk-rules li + li {
   margin-top: 6px;
 }
-.lk-cost {
-  margin: 0 0 10px;
-  color: var(--a-fg2);
+.lk-howto-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 4px;
 }
-.lk-steps {
+.lk-howto-head h2 {
   margin: 0;
-  padding-left: 20px;
+}
+.lk-cost {
+  margin: 0;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.lk-label {
+  margin: 18px 0 6px;
+  color: var(--a-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lk-why {
+  margin: 0;
   color: var(--a-fg);
   line-height: 1.6;
 }
-.lk-steps li + li {
-  margin-top: 6px;
+.lk-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lk;
 }
-.lk-quick {
-  flex-wrap: wrap;
-  margin-top: 16px;
-  padding-top: 14px;
+.lk-steps li {
+  counter-increment: lk;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 6px 10px;
+  padding: 10px 0;
   border-top: 1px solid var(--a-line);
+  color: var(--a-fg);
+  line-height: 1.55;
+}
+.lk-steps li:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.lk-steps li::before {
+  content: counter(lk);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lk-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 2;
+}
+.lk-email {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--a-line);
+  border-radius: 10px;
+}
+.lk-email summary {
+  cursor: pointer;
+  color: var(--a-fg2);
+  font-size: 13px;
+}
+.lk-email-subject {
+  margin: 10px 0 6px;
+  font-weight: 500;
+}
+.lk-email pre {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  font: 13.5px/1.6 var(--a-font);
+  color: var(--a-fg);
+}
+.lk-progress {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--a-line);
+}
+.lk-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.lk-stages li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 18px;
+  color: var(--a-faint);
+  font-size: 12.5px;
+}
+.lk-stages li::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--a-line2);
+}
+.lk-stages li:first-child::before {
+  left: 6px;
+}
+.lk-stages li:last-child::before {
+  right: auto;
+  width: 6px;
+}
+.lk-stages li.is-past::before {
+  background: var(--a-accent);
+}
+.lk-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--a-line2);
+  border-radius: 999px;
+  background: var(--a-raise);
+}
+.lk-stages li.is-past .lk-dot,
+.lk-stages li.is-now .lk-dot {
+  border-color: var(--a-accent);
+  background: var(--a-accent);
+}
+.lk-stages li.is-now .lk-dot {
+  box-shadow: 0 0 0 4px var(--a-accent-soft);
+}
+.lk-stage-name {
+  color: inherit;
+  font-weight: 500;
+}
+.lk-stages li.is-past,
+.lk-stages li.is-now {
+  color: var(--a-fg);
+}
+.lk-when {
+  color: var(--a-muted);
+  font-size: 12px;
+}
+.lk-stages li.is-skipped {
+  grid-column: 1 / -1;
+  padding: 0;
+  color: var(--a-muted);
+}
+.lk-stages li.is-skipped::before {
+  display: none;
+}
+.lk-next-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.lk-jump {
+  font-size: 13px;
 }
 .lk-empty-btn {
   display: inline-flex;
@@ -6898,4 +7056,28 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   .mp-h-info {
     display: none;
   }
+}
+
+/* Dropdowns: our own arrow, set in from the edge (Luke, 12/23/2026: the
+   browser's arrow sat against the border on every screen). Last in the
+   file so it wins over each screen's own padding. */
+.a-view select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d8f97' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px 14px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.a-view select.status-select {
+  padding-right: 28px;
+  background-position: right 9px center;
+  background-size: 12px 12px;
+}
+.a-view select:disabled {
+  cursor: default;
+  opacity: 0.6;
 }

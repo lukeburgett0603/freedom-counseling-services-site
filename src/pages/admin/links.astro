@@ -112,15 +112,21 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
         </section>
 
         <section class="t-card">
-          <h2>How to get it</h2>
-          <p id="lk-cost" class="lk-cost"></p>
-          <ol id="lk-steps" class="lk-steps"></ol>
-          <p id="lk-no-steps" class="i-hint" hidden>Your own addition. Keep your plan and progress in the notes.</p>
-          <div class="i-inline lk-quick">
-            <button id="lk-start" type="button" class="a-btn i-btn">I'm working on it</button>
-            <button id="lk-submitted" type="button" class="a-btn i-btn">I applied / submitted</button>
-            <button id="lk-live" type="button" class="a-btn a-btn-primary i-btn">It's live</button>
-            <span id="lk-quick-status" class="i-hint" role="status"></span>
+          <div class="lk-howto-head">
+            <h2>How to get it</h2>
+            <p id="lk-cost" class="lk-cost"></p>
+          </div>
+          <div id="lk-howto"></div>
+          <p id="lk-no-steps" class="i-hint" hidden>Your own addition. Write your plan and progress in the notes.</p>
+          <!-- Where it stands: four stages and one button for the next one
+               (platform-ux rules, Luke 12/23/2026). -->
+          <div class="lk-progress">
+            <ol class="lk-stages" id="lk-stages"></ol>
+            <div class="lk-next-row">
+              <button id="lk-next" type="button" class="a-btn a-btn-primary i-btn"></button>
+              <button id="lk-jump" type="button" class="a-link lk-jump">It's already live</button>
+              <span id="lk-quick-status" class="i-hint" role="status"></span>
+            </div>
           </div>
         </section>
       </div>
@@ -207,10 +213,13 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
 </AdminLayout>
 
 <script>
-  import { supabase, initAdminAuth } from '../../lib/adminAuth';
+  import { supabase, initAdminAuth, type AdminUser } from '../../lib/adminAuth';
   import {
     LINK_STATUSES,
     LINK_SUGGESTIONS,
+    fillFacts,
+    stepUrl,
+    type PracticeFacts,
     fillPlace,
     linkCategoryLabel,
     linkStatusLabel,
@@ -222,6 +231,8 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
   let currentId: string | null = null;
   let city: string | null = null;
   let state: string | null = null;
+  // The practice's details, filled into each how-to and ready email.
+  const facts: PracticeFacts = { city: null, state: null, practice: 'your practice', website: window.location.origin, owner: '', phone: null };
 
   const listView = document.getElementById('links-list-view')!;
   const detailView = document.getElementById('lk-detail-view')!;
@@ -403,15 +414,68 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     linksEl.hidden = out.length === 0;
   }
 
+  // Stage line: To do -> Working on it -> Submitted -> Live, with the day
+  // each was reached, and one button for the next stage.
+  const STAGES = [
+    { value: 'todo', label: 'To do' },
+    { value: 'in_progress', label: 'Working on it' },
+    { value: 'submitted', label: 'Submitted' },
+    { value: 'live', label: 'Live' },
+  ];
+  const NEXT: Record<string, { to: string; label: string } | null> = {
+    todo: { to: 'in_progress', label: "I'm starting on it" },
+    in_progress: { to: 'submitted', label: 'I submitted it' },
+    submitted: { to: 'live', label: "It's live" },
+    live: null,
+    skipped: { to: 'todo', label: 'Bring it back' },
+  };
+  const mdy = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : '');
+  function renderStages() {
+    const l = links.find((x) => x.id === currentId);
+    if (!l) return;
+    const at = STAGES.findIndex((st) => st.value === l.status);
+    const when: Record<string, string> = {
+      in_progress: l.started_on ? `Started ${mdy(l.started_on)}` : '',
+      submitted: l.submitted_on ? `Submitted ${mdy(l.submitted_on)}` : '',
+      live: l.live_on ? `Live since ${mdy(l.live_on)}` : '',
+    };
+    document.getElementById('lk-stages')!.innerHTML =
+      l.status === 'skipped'
+        ? `<li class="is-skipped">You decided to skip this one.</li>`
+        : STAGES.map((st, i) => `<li class="${i < at ? 'is-past' : i === at ? 'is-now' : ''}"><span class="lk-dot" aria-hidden="true"></span><span class="lk-stage-name">${st.label}</span>${i <= at && when[st.value] ? `<span class="lk-when">${when[st.value]}</span>` : ''}</li>`).join('');
+    const next = NEXT[l.status];
+    const btn = document.getElementById('lk-next') as HTMLButtonElement;
+    btn.hidden = !next;
+    if (next) btn.textContent = next.label;
+    (document.getElementById('lk-jump') as HTMLButtonElement).hidden = l.status === 'live' || l.status === 'submitted' || l.status === 'skipped';
+  }
+
   function renderSteps() {
+    renderStages();
     const l = links.find((x) => x.id === currentId);
     if (!l) return;
     const s = suggestionFor(l);
     const cost = l.cost_note ?? s?.cost ?? '';
     const costEl = document.getElementById('lk-cost')!;
-    costEl.textContent = cost ? `What it takes: ${cost}` : '';
-    costEl.hidden = !cost;
-    document.getElementById('lk-steps')!.innerHTML = (s?.steps ?? []).map((step) => `<li>${escapeHtml(fillPlace(step, city, state))}</li>`).join('');
+    costEl.textContent = [cost, s?.time].filter(Boolean).join(' · ');
+    costEl.hidden = !costEl.textContent;
+    const fill = (t: string) => escapeHtml(fillFacts(t, facts));
+    document.getElementById('lk-howto')!.innerHTML = s
+      ? `<p class="lk-label">Why it helps</p><p class="lk-why">${fill(s.why)}</p>` +
+        `<p class="lk-label">What to do</p><ol class="lk-steps">${s.steps
+          .map(
+            (st) =>
+              `<li><span class="lk-step-text">${fill(st.text)}</span>${
+                st.link || (st.copyEmail && s.email)
+                  ? `<span class="lk-step-actions">${st.link ? `<a class="a-btn i-btn" href="${escapeAttr(stepUrl(st.link.url, facts, import.meta.env.BASE_URL))}"${st.link.url.startsWith('/') ? '' : ' target="_blank" rel="noopener"'}>${fill(st.link.label)}${st.link.url.startsWith('/') ? '' : ' <span aria-hidden="true">↗</span>'}</a>` : ''}${st.copyEmail && s.email ? `<button type="button" class="a-btn i-btn" data-copy-email>Copy the email</button>` : ''}</span>`
+                  : ''
+              }</li>`
+          )
+          .join('')}</ol>` +
+        (s.email ? `<details class="lk-email"><summary>See the email</summary><p class="lk-email-subject">Subject: ${fill(s.email.subject)}</p><pre>${fill(s.email.body)}</pre><p class="i-hint">Words in {braces} are yours to fill in. Never mention a client.</p></details>` : '') +
+        `<p class="lk-label">You'll know it's done when</p><p class="lk-why">${fill(s.doneWhen)}</p>` +
+        (s.never ? `<p class="lk-label">Never</p><p class="lk-why">${fill(s.never)}</p>` : '')
+      : '';
     document.getElementById('lk-no-steps')!.hidden = !!s;
   }
 
@@ -472,6 +536,8 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
       cost_note: text('cost_note'),
       live_url: text('live_url'),
       notes: text('notes'),
+      started_on: ['in_progress', 'submitted', 'live'].includes(status) ? current.started_on ?? todayIso() : current.started_on ?? null,
+      submitted_on: ['submitted', 'live'].includes(status) ? current.submitted_on ?? (status === 'submitted' ? todayIso() : null) : current.submitted_on ?? null,
       // Stamp the day it went live the first time; clear it if it's moved back.
       live_on: status === 'live' ? current.live_on ?? todayIso() : null,
     };
@@ -479,14 +545,27 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     await save(update, formStatus);
   });
 
-  // One-tap status changes from the "How to get it" card.
+  // One button for the next stage. Submitting sets a check-back date two
+  // weeks out (if none is set), so Today reminds you to see if it went live.
   const quick = (status: string) => async () => {
     const current = links.find((l) => l.id === currentId);
     if (!current) return;
     const update: Partial<LinkOpportunity> = { status, live_on: status === 'live' ? current.live_on ?? todayIso() : null };
+    if (status === 'in_progress' && !current.started_on) update.started_on = todayIso();
+    if (status === 'submitted') {
+      update.submitted_on = current.submitted_on ?? todayIso();
+      if (!current.started_on) update.started_on = todayIso();
+      if (!current.next_step_date) {
+        const d = new Date();
+        d.setDate(d.getDate() + 14);
+        update.next_step_date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+    }
     if (status === 'live') update.next_step_date = null;
     if (await save(update, quickStatus)) {
       (form.elements.namedItem('status') as HTMLSelectElement).value = status;
+      if (update.next_step_date) (form.elements.namedItem('next_step_date') as HTMLInputElement).value = update.next_step_date;
+      if (status === 'submitted') quickStatus.textContent = `We'll remind you on ${mdy(update.next_step_date ?? current.next_step_date)} to check whether it went live.`;
       if (status === 'live') {
         (form.elements.namedItem('next_step_date') as HTMLInputElement).value = '';
         quickStatus.textContent = 'Nice work. Add the page where your link appears, if you have it.';
@@ -494,9 +573,27 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
       }
     }
   };
-  document.getElementById('lk-start')!.addEventListener('click', quick('in_progress'));
-  document.getElementById('lk-submitted')!.addEventListener('click', quick('submitted'));
-  document.getElementById('lk-live')!.addEventListener('click', quick('live'));
+  document.getElementById('lk-howto')!.addEventListener('click', async (event) => {
+    const btn = (event.target as HTMLElement).closest('[data-copy-email]') as HTMLButtonElement | null;
+    const l = links.find((x) => x.id === currentId);
+    const s = l && suggestionFor(l);
+    if (!btn || !s?.email) return;
+    const text = `Subject: ${fillFacts(s.email.subject, facts)}\n\n${fillFacts(s.email.body, facts)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'Copied';
+    } catch {
+      btn.textContent = 'Open "See the email" to copy it';
+    }
+    setTimeout(() => (btn.textContent = 'Copy the email'), 2500);
+  });
+
+  document.getElementById('lk-next')!.addEventListener('click', () => {
+    const l = links.find((x) => x.id === currentId);
+    const next = l && NEXT[l.status];
+    if (next) quick(next.to)();
+  });
+  document.getElementById('lk-jump')!.addEventListener('click', quick('live'));
 
   document.getElementById('lk-delete')!.addEventListener('click', async () => {
     const l = links.find((x) => x.id === currentId);
@@ -560,10 +657,10 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     openDetail((inserted as LinkOpportunity).id);
   });
 
-  async function load() {
+  async function load(user?: AdminUser) {
     const [l, b] = await Promise.all([
       supabase.from('link_opportunities').select('*').order('name'),
-      supabase.from('business').select('address_locality, address_region').single(),
+      supabase.from('business').select('display_name, address_locality, address_region, telephone').single(),
     ]);
     if (l.error) {
       document.getElementById('lk-count')!.textContent = 'Could not load links: ' + l.error.message;
@@ -572,6 +669,9 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     links = (l.data ?? []) as LinkOpportunity[];
     city = (b.data as { address_locality: string | null } | null)?.address_locality ?? null;
     state = (b.data as { address_region: string | null } | null)?.address_region ?? null;
+    const bd = (b.data ?? {}) as { display_name?: string; telephone?: string | null };
+    Object.assign(facts, { city, state, practice: bd.display_name || 'your practice', phone: bd.telephone ?? null });
+    facts.owner = user?.display_name || user?.email?.split('@')[0] || '';
     renderAll();
   }
 
