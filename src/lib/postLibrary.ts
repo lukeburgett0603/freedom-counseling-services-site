@@ -347,9 +347,10 @@ export function postsForYear(f: PostFacts): { label: string; year: number; month
   });
 }
 
+// Each rule says why (platform-ux rules: the platform teaches marketing).
 export const POST_RULES = [
-  'Never mention a client or anything that could identify one.',
-  'No promises about results, and no testimonials.',
+  'Never mention a client or anything that could identify one. Privacy comes first, even in a kind story.',
+  'No promises about results, and no testimonials. Counseling ethics codes rule out both.',
   'Don\'t put a phone number in the text. Google may reject the post. Use the "Call now" button instead.',
-  "Add a real photo: your office, your building, or a counselor's headshot. Never a photo of a client.",
+  "Add a real photo: your office, your building, or a counselor's headshot. A real place and face feel safer than a stock photo. Never a photo of a client.",
 ];

@@ -20,19 +20,37 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   a plain total, never as a percent change.
 -->
 <AdminLayout title="Google profile | Admin" current="analytics-gbp">
-  <p class="i-intro">Your listing in Google Maps and search: how many people see it, and how many call, visit your website, or get directions.</p>
+  <p class="i-intro">Your listing in Google Maps and search: this month's ready posts, and how many people see your profile and call, visit your website, or get directions.</p>
+
+  <!-- Post library (half-done steps, piece 2, src/lib/postLibrary.ts): two
+       ready posts a month from the practice's own details. The monthly
+       "Post an update" step links here (#posts). Nothing is posted from the
+       platform; they copy it into their Google profile, then mark it as
+       posted (google_post_log, 0108), which also marks that step done.
+       Posts come first: they're the thing to do on this page (platform-ux
+       rules, Luke 12/23/2026). -->
+  <section class="t-card q-section" id="posts">
+    <h2>Your Google posts<span class="t-aside" id="posts-month"></span></h2>
+    <p class="p-progress" id="posts-progress"></p>
+    <ol class="p-steps">
+      <li><span class="p-n">1</span><span><b>Copy a post.</b> Edit it if you like.</span></li>
+      <li><span class="p-n">2</span><span><b>Paste it in Google.</b> Open <a class="a-link" href="https://business.google.com" target="_blank" rel="noopener noreferrer">your Google profile</a>, choose Add update, paste it, and add a photo.</span></li>
+      <li><span class="p-n">3</span><span><b>Mark it as posted</b> here, so you always know what's up.</span></li>
+    </ol>
+    <details class="p-rules"><summary>Before you post: 4 rules</summary><ul id="posts-rules"></ul></details>
+    <div class="p-grid" id="posts-now"></div>
+    <details class="p-year">
+      <summary>See the posts for the rest of the year</summary>
+      <div id="posts-year"></div>
+    </details>
+  </section>
 
   <div class="t-grid m-loading" id="g-loading" aria-hidden="true">
     <div class="t-skel t-s12" style="height:110px"></div>
     <div class="t-skel t-s12" style="height:260px"></div>
   </div>
 
-  <section id="gbp-empty" class="t-card" hidden>
-    <div class="t-empty">
-      <b>Google profile insights aren't connected yet</b>
-      These numbers come straight from your Google Business Profile. Ask your agency to connect it.
-    </div>
-  </section>
+  <p id="gbp-empty" class="i-hint g-off" hidden>Your profile's numbers (views, calls, website clicks, directions) aren't connected yet. Ask Therapy Marketing Co. to connect them.</p>
 
   <div id="gbp-section" hidden>
     <div class="t-grid g-top">
@@ -78,37 +96,39 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     </section>
   </div>
 
-  <!-- Post library (half-done steps, piece 2, src/lib/postLibrary.ts): two
-       ready posts a month from the practice's own details. The monthly
-       "Post an update" step links here (#posts). Nothing is posted from the
-       platform; they copy it into their Google profile. -->
-  <section class="t-card q-section" id="posts">
-    <h2>Your Google posts<span class="t-aside" id="posts-month"></span></h2>
-    <p class="i-hint">Two ready posts for this month. Copy one, edit it if you like, then in your Google profile choose <b>Add update</b> and paste it.</p>
-    <ul class="p-rules" id="posts-rules"></ul>
-    <div class="p-grid" id="posts-now"></div>
-    <p class="p-open"><a class="a-link" href="https://business.google.com" target="_blank" rel="noopener noreferrer">Open Google Business Profile</a></p>
-    <details class="p-year">
-      <summary>See the posts for the year</summary>
-      <div id="posts-year"></div>
-    </details>
-  </section>
 </AdminLayout>
 
 <style is:global>
-  .p-rules { margin: 10px 0 14px; padding-left: 18px; list-style: disc; color: var(--a-muted); font-size: 12.5px; }
-  .p-rules li { margin: 2px 0; }
+  .p-progress { margin: -6px 0 14px; color: var(--a-fg2); font-size: 13.5px; }
+  .p-progress b { color: var(--a-good); font-weight: 600; }
+  .p-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .p-steps li { display: flex; gap: 10px; color: var(--a-fg2); font-size: 13px; line-height: 1.5; }
+  .p-steps b { color: var(--a-fg); font-weight: 600; }
+  .p-n { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 999px; background: var(--a-accent-soft); color: var(--a-accent); font-size: 11.5px; font-weight: 600; }
+  .p-rules { margin: 0 0 16px; }
+  .p-rules summary, .p-year summary { width: fit-content; color: var(--a-accent); font-size: 13px; cursor: pointer; }
+  .p-rules ul { margin: 8px 0 0; padding-left: 18px; max-width: 80ch; list-style: disc; color: var(--a-fg2); font-size: 13px; line-height: 1.5; }
+  .p-rules li { margin: 3px 0; }
   .p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .p-post { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-raise); }
-  .p-post h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--a-fg); }
+  .p-post { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-raise); }
+  .p-post.is-posted { background: transparent; border-style: dashed; }
+  .p-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
   .p-kind { color: var(--a-muted); font-size: 11.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
-  .p-body { margin: 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; color: var(--a-fg); }
-  .p-meta { margin: 0; color: var(--a-muted); font-size: 12.5px; overflow-wrap: anywhere; }
-  .p-actions { display: flex; align-items: center; gap: 10px; margin-top: auto; }
-  .p-open { margin: 12px 0 0; font-size: 13px; }
-  .p-year { margin-top: 14px; }
-  .p-year summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--a-fg); }
+  .p-posted { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border: 1px solid var(--a-good-line); border-radius: 999px; background: var(--a-good-soft); color: var(--a-good); font-size: 12px; font-weight: 500; }
+  .p-posted svg { width: 12px; height: 12px; }
+  .p-post h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--a-fg); }
+  .is-posted h3 { color: var(--a-muted); }
+  .p-body { margin: 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; color: var(--a-fg); }
+  .p-show summary { width: fit-content; color: var(--a-accent); font-size: 12.5px; cursor: pointer; }
+  .p-show .p-body { margin-top: 8px; color: var(--a-fg2); }
+  .p-meta { margin: 0; color: var(--a-muted); font-size: 12.5px; }
+  .p-next { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--a-accent-soft); color: var(--a-fg); font-size: 12.5px; }
+  .p-actions { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 6px; }
+  .p-actions .p-mark { margin-left: auto; }
+  .p-year { margin-top: 16px; }
   .p-year h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--a-muted); }
+  .g-off { margin: 0 0 16px; }
+  @media (max-width: 760px) { .p-steps { grid-template-columns: 1fr; } }
 </style>
 
 <script>
@@ -116,6 +136,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   import { localDay, renderAreaChart, shortDay } from '../../../lib/areaChart';
   import { withBase } from '../../../lib/url';
   import { postsForYear, POST_RULES, type Post, type PostFacts } from '../../../lib/postLibrary';
+  import type { AdminUser } from '../../../lib/adminAuth';
+  import { saveStepStatus, clearStepStatus } from '../../../lib/stepFacts';
 
   type GbpMonthSummary = {
     mapViews: number;
@@ -205,15 +227,45 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   const pageUrl = (slug: string) => (slug ? `${siteUrl}/${slug}/` : `${siteUrl}/`);
   let postText = new Map<string, string>();
 
-  function postCard(post: Post): string {
+  type Logged = { post_key: string; posted_at: string; posted_by_name: string | null };
+  let logged = new Map<string, Logged>(); // this month's posted posts, by key
+  let nowYM = { year: 0, month: 0, label: '', nextLabel: '', nextStart: '' };
+  let me: AdminUser | null = null;
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+  const mdy = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+
+  function postCard(post: Post, current = false): string {
     postText.set(post.key, post.body);
-    return `<article class="p-post">
-      <span class="p-kind">${post.kind === 'seasonal' ? 'Seasonal' : 'About your practice'}</span>
+    const done = current ? logged.get(post.key) : undefined;
+    const link = pageUrl(post.link);
+    const meta = `<p class="p-meta">Button: <b>${post.button}</b> → ${esc(post.linkLabel.replace(/^Your /, 'your '))}</p>`;
+    if (done) {
+      return `<article class="p-post is-posted" data-key="${esc(post.key)}">
+        <div class="p-top"><span class="p-kind">${post.kind === 'seasonal' ? 'Seasonal' : 'About your practice'}</span><span class="p-posted">${CHECK}Posted ${mdy(done.posted_at)}${done.posted_by_name ? ` by ${esc(done.posted_by_name)}` : ''}</span></div>
+        <h3>${esc(post.title)}</h3>
+        <details class="p-show"><summary>Show post</summary><p class="p-body">${esc(post.body)}</p></details>
+        <div class="p-actions"><button type="button" class="a-link p-mark" data-unmark="${esc(post.key)}">Undo</button></div>
+      </article>`;
+    }
+    return `<article class="p-post" data-key="${esc(post.key)}">
+      <div class="p-top"><span class="p-kind">${post.kind === 'seasonal' ? 'Seasonal' : 'About your practice'}</span></div>
       <h3>${esc(post.title)}</h3>
       <p class="p-body">${esc(post.body)}</p>
-      <p class="p-meta">Button: <b>${post.button}</b>, linked to ${esc(post.linkLabel)} (${esc(pageUrl(post.link))})</p>
-      <div class="p-actions"><button type="button" class="a-btn i-btn" data-copy-post="${esc(post.key)}">Copy post</button><button type="button" class="a-link" data-copy-link="${esc(pageUrl(post.link))}">Copy link</button></div>
+      ${meta}
+      <p class="p-next" hidden>Next: paste it in your Google profile, then mark it as posted.</p>
+      <div class="p-actions"><button type="button" class="a-btn i-btn" data-copy-post="${esc(post.key)}">Copy post</button><button type="button" class="a-link" data-copy-link="${esc(link)}">Copy button link</button>${current ? `<button type="button" class="a-btn a-btn-primary i-btn p-mark" data-mark="${esc(post.key)}">Mark as posted</button>` : ''}</div>
     </article>`;
+  }
+
+  function renderNow(posts: Post[]) {
+    postText = new Map();
+    document.getElementById('posts-now')!.innerHTML = posts.map((p) => postCard(p, true)).join('');
+    const n = posts.filter((p) => logged.has(p.key)).length;
+    const month = nowYM.label.split(' ')[0];
+    document.getElementById('posts-progress')!.innerHTML =
+      n === posts.length && n > 0
+        ? `<b>All ${month} posts are up.</b> ${esc(nowYM.nextLabel.split(' ')[0])}'s posts are ready ${nowYM.nextStart}.`
+        : `${n} of ${posts.length} posted for ${esc(month)}.`;
   }
 
   async function loadPosts() {
@@ -278,25 +330,90 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       today,
     };
     const year = postsForYear(facts);
-    postText = new Map();
+    const next = year[1];
+    nowYM = {
+      year: year[0].year,
+      month: year[0].month,
+      label: year[0].label,
+      nextLabel: next.label,
+      nextStart: `${String(next.month + 1).padStart(2, '0')}/01/${next.year}`,
+    };
+    const log = await supabase.from('google_post_log').select('post_key, posted_at, posted_by_name').eq('post_year', nowYM.year).eq('post_month', nowYM.month);
+    logged = new Map(((log.data ?? []) as Logged[]).map((r) => [r.post_key, r]));
+    currentPosts = year[0].posts;
     document.getElementById('posts-month')!.textContent = year[0].label;
     document.getElementById('posts-rules')!.innerHTML = POST_RULES.map((r) => `<li>${esc(r)}</li>`).join('');
-    document.getElementById('posts-now')!.innerHTML = year[0].posts.map(postCard).join('');
+    renderNow(currentPosts);
     document.getElementById('posts-year')!.innerHTML = year
       .slice(1)
-      .map((m) => `<h4>${esc(m.label)}</h4><div class="p-grid">${m.posts.map(postCard).join('')}</div>`)
+      .map((m) => `<h4>${esc(m.label)}</h4><div class="p-grid">${m.posts.map((p) => postCard(p)).join('')}</div>`)
       .join('');
     if (location.hash === '#posts') document.getElementById('posts')!.scrollIntoView();
   }
 
+  let currentPosts: Post[] = [];
+
+  // Marking a post also marks the monthly "Post an update" step done
+  // (marketingSteps.ts gbp-post), so Today and the Marketing plan agree.
+  async function markPosted(key: string, btn: HTMLButtonElement) {
+    btn.disabled = true;
+    const name = me?.role === 'agency' ? 'Therapy Marketing Co.' : (me?.display_name?.trim() || me?.email.split('@')[0] || null);
+    const { error } = await supabase.from('google_post_log').insert({
+      post_year: nowYM.year,
+      post_month: nowYM.month,
+      post_key: key,
+      posted_at: new Date().toISOString(),
+      posted_by_name: name,
+    });
+    if (error) {
+      btn.disabled = false;
+      btn.textContent = "Didn't save. Try again";
+      return;
+    }
+    if (me) await saveStepStatus(supabase, me, { key: 'gbp-post' }, 'done');
+    logged.set(key, { post_key: key, posted_at: new Date().toISOString(), posted_by_name: name });
+    renderNow(currentPosts);
+  }
+
+  async function unmark(key: string, btn: HTMLButtonElement) {
+    btn.disabled = true;
+    const { error } = await supabase.from('google_post_log').delete().eq('post_year', nowYM.year).eq('post_month', nowYM.month).eq('post_key', key);
+    if (error) {
+      btn.disabled = false;
+      return;
+    }
+    logged.delete(key);
+    // Nothing posted this month any more: the monthly step is open again.
+    if (!logged.size) {
+      const monthStart = `${nowYM.year}-${String(nowYM.month + 1).padStart(2, '0')}-01`;
+      const { data } = await supabase.from('marketing_step_status').select('done_at').eq('step_key', 'gbp-post').maybeSingle();
+      const doneAt = (data as { done_at: string | null } | null)?.done_at;
+      if (doneAt && doneAt.slice(0, 10) >= monthStart) await clearStepStatus(supabase, 'gbp-post');
+    }
+    renderNow(currentPosts);
+  }
+
   document.getElementById('posts')!.addEventListener('click', async (event) => {
-    const el = (event.target as HTMLElement).closest<HTMLElement>('[data-copy-post], [data-copy-link]');
+    const t = event.target as HTMLElement;
+    const mark = t.closest<HTMLButtonElement>('[data-mark]');
+    if (mark) return markPosted(mark.dataset.mark!, mark);
+    const un = t.closest<HTMLButtonElement>('[data-unmark]');
+    if (un) return unmark(un.dataset.unmark!, un);
+    const el = t.closest<HTMLElement>('[data-copy-post], [data-copy-link]');
     if (!el) return;
     const text = el.dataset.copyPost ? (postText.get(el.dataset.copyPost) ?? '') : (el.dataset.copyLink ?? '');
     const label = el.textContent;
     try {
       await navigator.clipboard.writeText(text);
       el.textContent = 'Copied';
+      // After copying the post: point to the next two steps.
+      if (el.dataset.copyPost) {
+        const card = el.closest('.p-post');
+        const next = card?.querySelector<HTMLElement>('.p-next');
+        if (next) next.hidden = false;
+        const m = card?.querySelector<HTMLButtonElement>('[data-mark]');
+        if (m) m.textContent = 'Posted it? Mark as posted';
+      }
     } catch {
       el.textContent = 'Select and copy';
     }
@@ -304,7 +421,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   });
 
   initAdminAuth(
-    () => {
+    (user) => {
+      me = user;
       loadPosts();
       return loadGbpInsights();
     },
