@@ -42,5 +42,6 @@ export const PAGE_BLOCKS = defineBlocks([
   text('Request an appointment', 'request.heading', 'Heading', { fallback: 'Ready when you are.' }),
   text('Request an appointment', 'request.text', 'Text'),
   rich('Request an appointment', 'request.crisis', 'Crisis line wording (optional)'),
+  // FREEDOM-ONLY: this note's default names Kentucky and Indiana. The template's default is blank; keep this line when syncing.
   text('Request an appointment', 'request.format_note', 'Note under in person / online', { fallback: 'Online sessions are for clients in Kentucky. Indiana clients meet in person.' }),
 ]);

@@ -75,8 +75,8 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           <!-- A designed page's words, block by block, in page order
                (content_blocks; was the Page text screen). -->
           <div id="content-blocks-wrap" class="pt-inline" hidden>
-            <h3 class="pt-inline-title">Words on the page</h3>
-            <p class="pt-inline-help" id="content-blocks-help">Top to bottom, in the order they appear on the page.</p>
+            <h3 class="pt-inline-title">Your page, section by section</h3>
+            <p class="pt-inline-help" id="content-blocks-help">Top to bottom, in the order visitors see them. Open a section to change its words.</p>
             <PageBlocksEditor />
           </div>
 
@@ -2325,5 +2325,4 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   .wh-list :global(.wh-meta), .wh-list :global(.wh-empty) { font-size: 0.8rem; color: var(--a-muted); }
   .wh-list :global(.wh-words summary) { cursor: pointer; font-size: 0.85rem; color: var(--a-fg); }
   .wh-list :global(.wh-words pre) { white-space: pre-wrap; font: inherit; font-size: 0.85rem; margin-top: 6px; color: var(--a-fg); }
-  .pt-inline :global(.pt-sec) { border: 0; border-top: 1px solid var(--a-line); border-radius: 0; background: none; box-shadow: none; padding: 18px 0 0; }
 </style>

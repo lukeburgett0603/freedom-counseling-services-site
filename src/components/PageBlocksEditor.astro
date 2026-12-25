@@ -10,6 +10,7 @@
 import RichTextEditor from './RichTextEditor.astro';
 import { DESIGN_BLOCKS } from '../designs/site';
 import type { BlockDef } from '../lib/blocks';
+import { SECTION_GUIDES, PAGE_INTROS } from '../designs/sectionGuides';
 
 const fieldId = (design: string, key: string) => `bk-${design}-${key.replace(/[^a-z0-9]/gi, '-')}`;
 const sections = (defs: BlockDef[]) => {
@@ -24,38 +25,68 @@ const sections = (defs: BlockDef[]) => {
 ---
 
 <div class="pt-editor">
+  {Object.entries(PAGE_INTROS).map(([design, text]) => (
+    <div class="pt-intro" data-intro={design} hidden>
+      <div>
+        <p class="pt-intro-title">How this page works</p>
+        <p>{text}</p>
+      </div>
+      <button type="button" class="a-btn i-btn pt-intro-ok">Got it</button>
+    </div>
+  ))}
   {Object.entries(DESIGN_BLOCKS).map(([design, defs]) => (
     <form class="pt-form" data-design={design} hidden>
-      {sections(defs).map((sec) => (
-        <section class="t-card pt-sec">
-          <h3>{sec.name}</h3>
-          {sec.defs.map((d) => (
-            <div class="pt-field" data-key={d.key} data-kind={d.kind} data-max={d.maxLength ?? ''}>
-              <label for={fieldId(design, d.key)}>{d.label}</label>
-              {d.kind === 'text' && (d.maxLength ?? 999) > 140 ? (
-                <textarea id={fieldId(design, d.key)} rows="3" class="pt-input"></textarea>
-              ) : d.kind === 'text' ? (
-                <input id={fieldId(design, d.key)} class="pt-input" />
-              ) : d.kind === 'rich' ? (
-                <RichTextEditor id={fieldId(design, d.key)} />
-              ) : d.kind === 'image' ? (
-                <div class="pt-image" id={fieldId(design, d.key)}>
-                  <input class="pt-input" data-part="url" placeholder="Image URL" aria-label="Image URL" />
-                  <input class="pt-input" data-part="alt" placeholder="Describe the photo (alt text)" aria-label="Alt text" />
-                  <input class="pt-input" data-part="focus" placeholder="Crop focus, e.g. 50% 25% (optional)" aria-label="Crop focus" />
-                </div>
-              ) : (
-                <div class="pt-list" id={fieldId(design, d.key)} data-fields={JSON.stringify(d.fields ?? [])}>
-                  <div class="pt-rows"></div>
-                  <button type="button" class="a-btn i-btn pt-add">+ Add</button>
-                </div>
-              )}
-              {d.help && <p class="pt-help">{d.help}</p>}
-              <p class="pt-warn" hidden></p>
-            </div>
-          ))}
-        </section>
-      ))}
+      <ol class="pt-outline">
+      {sections(defs).map((sec, i) => {
+        const guide = SECTION_GUIDES[design]?.[sec.name];
+        return (
+        <li class="pt-sec" data-sec={sec.name}>
+          <button type="button" class="pt-sec-head" aria-expanded="false">
+            <span class="pt-num">{i + 1}</span>
+            <span class="pt-sec-main">
+              <span class="pt-sec-name">{sec.name}</span>
+              {guide && <span class="pt-sec-does">{guide.does}</span>}
+              <span class="pt-sec-peek" data-peek></span>
+            </span>
+            <span class="pt-chip" data-chip hidden>Empty</span>
+            <svg class="pt-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <div class="pt-sec-body" hidden>
+            {guide && (
+              <dl class="pt-guide">
+                <div><dt>Why it's here</dt><dd>{guide.why}</dd></div>
+                <div><dt>What to change</dt><dd>{guide.change}</dd></div>
+                <div><dt>Leave alone</dt><dd>{guide.leave}</dd></div>
+              </dl>
+            )}
+            {sec.defs.map((d) => (
+              <div class="pt-field" data-key={d.key} data-kind={d.kind} data-max={d.maxLength ?? ''}>
+                <label for={fieldId(design, d.key)}>{d.label}</label>
+                {d.kind === 'text' ? (
+                  <textarea id={fieldId(design, d.key)} rows="1" class="pt-input pt-grow"></textarea>
+                ) : d.kind === 'rich' ? (
+                  <RichTextEditor id={fieldId(design, d.key)} />
+                ) : d.kind === 'image' ? (
+                  <div class="pt-image" id={fieldId(design, d.key)}>
+                    <input class="pt-input" data-part="url" placeholder="Image URL" aria-label="Image URL" />
+                    <input class="pt-input" data-part="alt" placeholder="Describe the photo (alt text)" aria-label="Alt text" />
+                    <input class="pt-input" data-part="focus" placeholder="Crop focus, e.g. 50% 25% (optional)" aria-label="Crop focus" />
+                  </div>
+                ) : (
+                  <div class="pt-list" id={fieldId(design, d.key)} data-fields={JSON.stringify(d.fields ?? [])}>
+                    <div class="pt-rows"></div>
+                    <button type="button" class="a-btn i-btn pt-add">+ Add</button>
+                  </div>
+                )}
+                {d.help && <p class="pt-help">{d.help}</p>}
+                <p class="pt-warn" hidden></p>
+              </div>
+            ))}
+          </div>
+        </li>
+        );
+      })}
+      </ol>
     </form>
   ))}
 
@@ -70,8 +101,34 @@ const sections = (defs: BlockDef[]) => {
   /* Fields use the admin's own field tokens (styles/admin.css), so they
      match every other screen in dark and light mode. :global because list
      rows are added by script and don't carry this component's scope. */
-  .pt-sec { margin-top: 14px; display: grid; gap: 20px; }
-  .pt-sec h3 { font-size: 1rem; font-weight: 700; }
+  /* Outline: one row per section, one open at a time. */
+  .pt-outline { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--a-line); border-radius: 12px; overflow: hidden; }
+  .pt-sec + .pt-sec { border-top: 1px solid var(--a-line); }
+  .pt-sec-head { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: none; border: 0; text-align: left; cursor: pointer; color: var(--a-fg); font: inherit; }
+  .pt-sec-head:hover { background: var(--a-raise); }
+  .pt-sec.is-open > .pt-sec-head { background: var(--a-raise); }
+  .pt-num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 700; background: var(--a-accent-soft); color: var(--a-accent); }
+  .pt-sec-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .pt-sec-name { font-weight: 700; font-size: 0.95rem; }
+  .pt-sec-does { font-size: 0.85rem; color: var(--a-muted); }
+  .pt-sec-peek { font-size: 0.8rem; color: var(--a-muted); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pt-sec-peek:empty { display: none; }
+  .pt-chip { flex: none; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--a-line2); color: var(--a-muted); }
+  .pt-chev { flex: none; color: var(--a-muted); transition: transform .15s; }
+  .pt-sec.is-open .pt-chev { transform: rotate(180deg); }
+  .pt-sec-body { display: grid; gap: 20px; padding: 6px 16px 20px 56px; }
+  .pt-guide { display: grid; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--a-accent-soft); font-size: 0.85rem; }
+  .pt-guide div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; }
+  .pt-guide dt { font-weight: 700; color: var(--a-fg); }
+  .pt-guide dd { margin: 0; color: var(--a-fg); }
+  .pt-intro { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-top: 8px; padding: 14px 16px; border: 1px solid var(--a-line2); border-radius: 12px; background: var(--a-raise); font-size: 0.9rem; }
+  .pt-intro-title { font-weight: 700; margin-bottom: 4px; }
+  :global(.a-view textarea.pt-input.pt-grow) { min-height: 0; resize: none; overflow: hidden; }
+  .pt-intro-ok { white-space: nowrap; flex: none; }
+  :global(.pt-sec-body .pt-row) { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); padding: 12px; }
+  :global(.pt-sec-body .pt-row-tools) { grid-column: 1 / -1; }
+  :global(.pt-sec-body .pt-row-field) { align-self: start; }
+  :global(.pt-sec-body .pt-row-tools .a-btn) { padding: 4px 10px; font-size: 0.8rem; }
   .pt-field { display: grid; gap: 6px; }
   .pt-field > label { font-weight: 600; font-size: 0.9rem; color: var(--a-fg); }
   :global(.a-view .pt-input) { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--a-line2); border-radius: 8px; padding: 9px 11px; background: var(--a-field); color: var(--a-fg); font: 14px/1.5 var(--a-font); }

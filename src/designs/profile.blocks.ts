@@ -12,10 +12,11 @@ export const PROFILE_BLOCKS = defineBlocks([
   { section: 'Specialties and approaches', key: 'specialties', label: 'Specialties', kind: 'list', fields: [{ key: 'text', label: 'Specialty', kind: 'text' }] },
   { section: 'Specialties and approaches', key: 'approaches', label: 'Approaches', kind: 'list', fallback: [], fields: [{ key: 'text', label: 'Approach', kind: 'text' }] },
   { section: 'Main sections', key: 'sections', label: 'Sections, in order', kind: 'list', fields: [{ key: 'heading', label: 'Heading', kind: 'text' }, { key: 'body', label: 'Text', kind: 'rich' }] },
-  { section: 'Faith', key: 'faith.heading', label: 'Heading', kind: 'text', fallback: 'Faith' },
+  { section: 'Faith', key: 'faith.heading', label: 'Heading', kind: 'text', fallback: '' },
   { section: 'Faith', key: 'faith.body', label: 'Text', kind: 'rich' },
   { section: 'Practical details', key: 'practical.body', label: 'Text', kind: 'rich' },
   { section: 'Request an appointment', key: 'request.heading', label: 'Heading', kind: 'text' },
   { section: 'Request an appointment', key: 'request.text', label: 'Text', kind: 'text' },
+  // FREEDOM-ONLY: this note's default names Kentucky and Indiana. The template's default is blank; keep this line when syncing.
   { section: 'Request an appointment', key: 'request.format_note', label: 'Note under in person / online', kind: 'text', fallback: 'Online sessions are for clients in Kentucky. Indiana clients meet in person.' },
 ]);

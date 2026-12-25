@@ -5275,3 +5275,25 @@ page (`applyNavAccess`).
   drafts (`MOCK_TALK_ASSIST=limit|error` shows the two error messages).
 
 On Freedom: synced from template `b8ab627` 2026-12-21. Freedom's referral partners page differs from the template's on purpose, so the Talks changes were applied as a patch rather than copied.
+
+## "Your website": the page as a guided outline (12/25/2026, no migration)
+
+Luke: the screen overwhelmed first-time users, who didn't know the page's
+sections or why they're in that order. Now (`PageBlocksEditor.astro`,
+`lib/pageBlocksEditor.ts`):
+- Every designed page shows as a numbered outline of its sections, with only
+  one open at a time. Each row shows what the section does, a peek at its
+  first words, or an "Empty" tag (empty sections don't show on the site).
+- An open section starts with a note: Why it's here, What to change, Leave
+  alone. The notes and each design's one-time intro (dismissed with "Got it",
+  `localStorage` key `pt-intro-seen`) live in `src/designs/sectionGuides.ts`,
+  keyed by design id and the section name from its `*.blocks.ts`.
+  **When you add or rename a section in a `*.blocks.ts`, add or rename its
+  note too.** Notes follow `platform-ux/rules.md`: plain words, no framework
+  names, no em-dashes, no promised outcomes.
+- The locked page headline moved into section 1, and text boxes grow with
+  their words.
+- Defaults: the "Note under in person / online" default is blank in the
+  template, since it used to name Kentucky and Indiana. Freedom keeps that line,
+  marked FREEDOM-ONLY in its four blocks files. The counselor page's Faith
+  heading default is also blank now, so an empty Faith section hides.

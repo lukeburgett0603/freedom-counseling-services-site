@@ -45,5 +45,6 @@ export const SERVICE_BLOCKS = defineBlocks([
   { section: 'Request an appointment', key: 'request.heading', label: 'Heading', kind: 'text' },
   { section: 'Request an appointment', key: 'request.text', label: 'Text', kind: 'text' },
   { section: 'Request an appointment', key: 'request.crisis', label: 'Crisis line wording (optional)', kind: 'rich', fallback: '' },
+  // FREEDOM-ONLY: this note's default names Kentucky and Indiana. The template's default is blank; keep this line when syncing.
   { section: 'Request an appointment', key: 'request.format_note', label: 'Note under in person / online', kind: 'text', fallback: 'Online sessions are for clients in Kentucky. Indiana clients meet in person.' },
 ]);

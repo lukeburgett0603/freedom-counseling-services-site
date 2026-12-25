@@ -58,7 +58,7 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     const row = document.createElement('div');
     row.className = 'pt-row';
     row.innerHTML =
-      fields.map((f) => `<label class="pt-row-field"><span>${esc(f.label)}:</span>${f.kind === 'rich' ? `<textarea class="pt-input" rows="3" data-f="${f.key}"></textarea>` : `<input class="pt-input" type="text" data-f="${f.key}" />`}</label>`).join('') +
+      fields.map((f) => `<label class="pt-row-field"><span>${esc(f.label)}:</span>${f.kind === 'rich' ? `<textarea class="pt-input pt-grow" rows="2" data-f="${f.key}"></textarea>` : `<input class="pt-input" type="text" data-f="${f.key}" />`}</label>`).join('') +
       `<div class="pt-row-tools"><button type="button" class="a-btn i-btn" data-act="up">Move up</button><button type="button" class="a-btn i-btn" data-act="down">Move down</button><button type="button" class="a-btn i-btn i-danger" data-act="remove">Remove</button></div>`;
     fields.forEach((f) => { (row.querySelector(`[data-f="${f.key}"]`) as HTMLInputElement).value = item[f.key] ?? ''; });
     row.querySelector('.pt-row-tools')!.addEventListener('click', (e) => {
@@ -125,6 +125,65 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     warn.textContent = `${len} characters. The design is tuned for about ${max}; longer text may not fit well.`;
   });
 
+  // --- outline: one section open at a time, each row summarizing its words
+  const grow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; };
+  document.addEventListener('input', (e) => { const t = e.target as HTMLElement; if (t.matches('textarea.pt-grow')) grow(t as HTMLTextAreaElement); });
+
+  const plain = (v: unknown): string => {
+    if (typeof v === 'string') return v.replace(/[#*_>`\[\]()]/g, '').replace(/\s+/g, ' ').trim();
+    if (Array.isArray(v)) return v.length ? `${v.length} item${v.length > 1 ? 's' : ''}` : '';
+    if (v && typeof v === 'object') return (v as Record<string, string>).alt ?? 'Photo';
+    return '';
+  };
+  function summarize(design: string, sec: HTMLElement) {
+    const defs = DESIGN_BLOCKS[design];
+    const texts = [...sec.querySelectorAll<HTMLElement>('.pt-field')]
+      .map((f) => defs.find((d) => d.key === f.dataset.key))
+      .filter((d): d is BlockDef => !!d)
+      .map((d) => plain(readValue(design, d)))
+      .filter(Boolean);
+    const peek = sec.querySelector<HTMLElement>('[data-peek]')!;
+    const words = texts.find((t) => !/^\d+ items?$/.test(t)) ?? texts[0] ?? '';
+    const isCount = /^\d+ items?$/.test(words);
+    peek.textContent = !words ? '' : isCount ? words : `"${words.length > 90 ? `${words.slice(0, 90).trim()}...` : words}"`;
+    const chip = sec.querySelector<HTMLElement>('[data-chip]')!;
+    chip.hidden = texts.length > 0;
+    chip.title = 'A section with no words doesn\'t show on your page.';
+  }
+  function setOpen(sec: HTMLElement | null) {
+    const form = sec?.closest('.pt-form') ?? document.querySelector('.pt-form:not([hidden])');
+    form?.querySelectorAll<HTMLElement>('.pt-sec').forEach((s) => {
+      const on = s === sec;
+      s.classList.toggle('is-open', on);
+      s.querySelector('.pt-sec-head')!.setAttribute('aria-expanded', String(on));
+      (s.querySelector('.pt-sec-body') as HTMLElement).hidden = !on;
+      if (on) s.querySelectorAll<HTMLTextAreaElement>('textarea.pt-grow').forEach(grow);
+    });
+    if (sec) sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  document.querySelectorAll<HTMLElement>('.pt-sec-head').forEach((head) => head.addEventListener('click', () => {
+    const sec = head.closest<HTMLElement>('.pt-sec')!;
+    setOpen(sec.classList.contains('is-open') ? null : sec);
+  }));
+  const refresh = (e: Event) => {
+    const sec = (e.target as HTMLElement).closest<HTMLElement>('.pt-sec');
+    if (sec && current) summarize(designIdFor(current as never)!, sec);
+  };
+  document.addEventListener('input', refresh);
+  document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.pt-add, .pt-row-tools')) setTimeout(() => refresh(e), 0); });
+
+  // First visit: a short note on how the page is ordered, until "Got it".
+  const INTRO_KEY = 'pt-intro-seen';
+  document.querySelectorAll<HTMLElement>('.pt-intro-ok').forEach((b) => b.addEventListener('click', () => {
+    localStorage.setItem(INTRO_KEY, '1');
+    document.querySelectorAll<HTMLElement>('.pt-intro').forEach((n) => { n.hidden = true; });
+  }));
+
+  // The locked page headline belongs to the top of the page, so it sits in
+  // the first section instead of above the outline.
+  const h1Wrap = document.getElementById('content-h1-wrap');
+  const h1Home = h1Wrap ? { parent: h1Wrap.parentElement!, next: h1Wrap.nextSibling } : null;
+
   saveButton.addEventListener('click', async () => {
     if (!current) return;
     const design = designIdFor(current as never)!;
@@ -173,6 +232,8 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
   function close() {
     current = null;
     document.querySelectorAll<HTMLFormElement>('.pt-form').forEach((f) => { f.hidden = true; });
+    document.querySelectorAll<HTMLElement>('.pt-intro').forEach((n) => { n.hidden = true; });
+    if (h1Wrap && h1Home) h1Home.parent.insertBefore(h1Wrap, h1Home.next);
     actions.hidden = true;
     setDirty(false);
   }
@@ -187,6 +248,12 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     const { data } = await supabase.from('content_blocks').select('block_key, value').eq('page_id', page.id);
     stored = new Map((data ?? []).map((r) => [r.block_key, r.value]));
     for (const d of DESIGN_BLOCKS[design]) writeValue(design, d, stored.get(d.key) ?? d.fallback);
+    const form = document.querySelector<HTMLElement>(`.pt-form[data-design="${design}"]`)!;
+    form.querySelectorAll<HTMLElement>('.pt-sec').forEach((sec) => summarize(design, sec));
+    setOpen(null);
+    const firstBody = form.querySelector('.pt-sec-body');
+    if (h1Wrap && firstBody) firstBody.insertBefore(h1Wrap, firstBody.querySelector('.pt-field'));
+    document.querySelectorAll<HTMLElement>('.pt-intro').forEach((n) => { n.hidden = n.dataset.intro !== design || !!localStorage.getItem(INTRO_KEY); });
     setDirty(false);
     return true;
   }
