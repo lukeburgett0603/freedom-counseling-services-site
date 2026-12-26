@@ -4480,7 +4480,10 @@ html.cmc-admin [hidden] {
   gap: 16px;
   margin-bottom: 14px;
 }
-.p-head > .a-btn {
+.p-head-actions { display: flex; gap: 8px; flex-wrap: wrap; flex: none; }
+.p-new { margin-top: 10px; width: 100%; justify-content: center; }
+.p-head > .a-btn,
+.p-head-actions > .a-btn {
   flex: none;
   white-space: nowrap;
 }
@@ -7165,3 +7168,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   color: var(--a-muted);
   font-size: 12px;
 }
+
+/* Counselor settings: ages seen (Page Builder core facts, 0110). */
+.cs-ages { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 4px; }

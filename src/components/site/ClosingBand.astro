@@ -1,0 +1,22 @@
+---
+// The last section when the form already sits at the top of the page
+// (Page Builder "Form beside the words"): one heading, one line, one button
+// back up to the form. Keeps one form and one action per page.
+interface Props { heading: string; text?: string; action: { label: string; href: string } }
+const { heading, text, action } = Astro.props;
+---
+
+{heading && (
+  <section class="s-section cb">
+    <div class="s-wrap s-reveal cb-box">
+      <h2>{heading}</h2>
+      {text && <p>{text}</p>}
+      <a class="s-btn s-btn-primary" href={action.href}>{action.label}</a>
+    </div>
+  </section>
+)}
+
+<style>
+  .cb-box { text-align: center; display: grid; justify-items: center; gap: 16px; padding: 56px 24px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  p { color: var(--muted); max-width: 52ch; }
+</style>

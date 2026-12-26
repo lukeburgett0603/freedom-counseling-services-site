@@ -1,0 +1,53 @@
+---
+// Proof without client testimonials (counseling ethics): credentials,
+// memberships and years in practice, plus colleagues who recommend the
+// practice (real, named, agreed to be quoted). Each endorsement shows the
+// colleague's name and role.
+import Ph from './Ph.astro';
+
+interface Props {
+  heading: string;
+  facts: string[];
+  endorsements: { quote: string; name: string; role: string }[];
+  variant?: 'cards' | 'rows' | 'steps';
+  surface?: boolean;
+}
+const { heading, facts: rawFacts, endorsements: rawEnd, variant = 'cards', surface = false } = Astro.props;
+const facts = rawFacts.filter(Boolean);
+const endorsements = rawEnd.filter((e) => e.quote && e.name);
+---
+
+{heading && (facts.length > 0 || endorsements.length > 0) && (
+  <section class:list={['s-section', 'pf', `pf-${variant}`, { 'pf-band': surface }]}>
+    <div class="s-wrap s-reveal">
+      <h2>{heading}</h2>
+      {facts.length > 0 && <ul class="pf-facts">{facts.map((f) => <li><Ph name="seal-check" /><span>{f}</span></li>)}</ul>}
+      {endorsements.length > 0 && (
+        <div class="pf-quotes">
+          {endorsements.map((e) => (
+            <figure>
+              <blockquote>{e.quote}</blockquote>
+              <figcaption><strong>{e.name}</strong>{e.role && <span>, {e.role}</span>}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+    </div>
+  </section>
+)}
+
+<style>
+  .pf-band { background: var(--tint); }
+  .pf-facts { list-style: none; padding: 0; margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .pf-facts li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+  .pf-rows .pf-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-facts :global(.ph) { color: var(--accent); font-size: 1.3rem; }
+  .pf-quotes { margin-top: 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  figure { margin: 0; padding: 28px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  blockquote { margin: 0; font-size: 1.1rem; line-height: 1.55; }
+  blockquote::before { content: '\201C'; }
+  blockquote::after { content: '\201D'; }
+  figcaption { margin-top: 14px; color: var(--muted); font-size: 0.95rem; }
+  figcaption strong { color: var(--ink); }
+  @media (max-width: 767px) { .pf-rows .pf-facts { grid-template-columns: minmax(0, 1fr); } }
+</style>

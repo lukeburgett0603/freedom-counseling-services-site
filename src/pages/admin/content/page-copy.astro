@@ -27,6 +27,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
       <input id="p-search" type="text" placeholder="Find a page" aria-label="Find a page" />
     </label>
     <nav id="p-list" class="p-list" aria-label="Pages"></nav>
+    <a id="p-new-page" class="a-btn i-btn p-new" href="#" hidden>Create a page</a>
   </aside>
   <div class="p-editor">
     <section>
@@ -36,9 +37,12 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
           <h2 id="p-head-title"></h2>
           <p id="content-tier-note" class="p-tier"></p>
         </div>
+        <div class="p-head-actions">
+        <a id="p-head-builder" class="a-btn i-btn" hidden>Open in Page Builder</a>
         <a id="p-head-view" class="a-btn i-btn" target="_blank" rel="noopener">View page
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
         </a>
+        </div>
       </div>
 
       <div id="content-not-linked-notice" class="hidden mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -968,6 +972,10 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     const view = document.getElementById('p-head-view') as HTMLAnchorElement;
     view.href = withBase(page.page_type === 'Homepage' ? '/' : `/${(page.slug ?? '').replace(/^\/+/, '')}`);
     pageList.querySelectorAll<HTMLElement>('.p-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.pageId === page.id)));
+    // Page Builder (0110): the homepage, service pages and counselor pages.
+    const builder = document.getElementById('p-head-builder') as HTMLAnchorElement;
+    builder.hidden = !['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'].includes(page.page_type);
+    builder.href = withBase(`/admin/content/page-builder/?page=${page.id}`);
   }
 
   pageList.addEventListener('click', (event) => {
@@ -2218,6 +2226,9 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   // ---------------------------------------------------------------------
   async function onAuthed(adminUser: AdminUser) {
     currentAdminUser = adminUser;
+    const newPage = document.getElementById('p-new-page') as HTMLAnchorElement;
+    newPage.hidden = !(adminUser.role === 'owner' || adminUser.role === 'agency');
+    newPage.href = withBase('/admin/content/page-builder/?new=1');
     const [{ data: userData }, { data: businessData }] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('business').select('id, content_permission_level').single(),

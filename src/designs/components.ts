@@ -9,6 +9,7 @@ import Article from './article.astro';
 import Articles from './articles.astro';
 import Legal from './legal.astro';
 import AiInfo from './ai-info.astro';
+import Framework from './framework.astro';
 
 export const DESIGN_COMPONENTS: Record<string, typeof Home> = {
   home: Home,
@@ -20,4 +21,5 @@ export const DESIGN_COMPONENTS: Record<string, typeof Home> = {
   articles: Articles,
   legal: Legal,
   'ai-info': AiInfo,
+  framework: Framework,
 };

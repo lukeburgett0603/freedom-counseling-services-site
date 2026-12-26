@@ -15,6 +15,7 @@ import { CONTACT_BLOCKS } from './contact.blocks';
 import { ARTICLE_BLOCKS } from './article.blocks';
 import { ARTICLES_BLOCKS } from './articles.blocks';
 import { AI_INFO_BLOCKS } from './ai-info.blocks';
+import { FRAMEWORK_BY_ID, frameworkBlocks } from './frameworks';
 
 export const DESIGN_BY_PAGE_TYPE: Partial<Record<PageType, string>> = {
   Homepage: 'home',
@@ -70,11 +71,15 @@ export const MENU_GROUPS: Record<string, { label: string; slugs: string[] }[]> =
 // Preload only the one or two weights used above the fold.
 export const THEME_FONT_PRELOADS: string[] = ['/fonts/figtree-latin.woff2'];
 
-export function designIdFor(page: Pick<Page, 'slug' | 'page_type'>): string | null {
+// A page with a Page Builder framework (migration 0110) always renders with
+// src/designs/framework.astro, whatever its page type's usual design is.
+export function designIdFor(page: Pick<Page, 'slug' | 'page_type'> & { framework?: string | null }): string | null {
+  if (page.framework && FRAMEWORK_BY_ID[page.framework]) return 'framework';
   return DESIGN_BY_SLUG[page.slug] ?? DESIGN_BY_PAGE_TYPE[page.page_type] ?? null;
 }
 
-export function blocksFor(page: Pick<Page, 'slug' | 'page_type'>): BlockDef[] {
+export function blocksFor(page: Pick<Page, 'slug' | 'page_type'> & { framework?: string | null }): BlockDef[] {
   const id = designIdFor(page);
+  if (id === 'framework') return frameworkBlocks(FRAMEWORK_BY_ID[page.framework!]);
   return id ? DESIGN_BLOCKS[id] ?? [] : [];
 }

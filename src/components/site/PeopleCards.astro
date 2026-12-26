@@ -15,9 +15,12 @@ interface Props {
   allLink?: { label: string; href: string };
   // 'h2' when the cards are their own section; 'h3' inside another.
   headingLevel?: 'h2' | 'h3';
+  // True when the cards sit at the top of the page (right under the
+  // headline): the first photo then loads right away (page speed check).
+  atTop?: boolean;
 }
 
-const { heading, lede, people, note, allLink, headingLevel = 'h2' } = Astro.props;
+const { heading, lede, people, note, allLink, headingLevel = 'h2', atTop = false } = Astro.props;
 const H = headingLevel;
 ---
 
@@ -34,11 +37,11 @@ const H = headingLevel;
         </div>
       )}
       <ul class="pc-row" style={`--n:${people.length}`}>
-        {people.map((p) => (
+        {people.map((p, i) => (
           <li>
             <a class="pc-card" href={p.href}>
               {p.photo ? (
-                <Image src={p.photo.url} alt={p.photo.alt || p.name} inferSize widths={[240, 360, 480]} sizes="(max-width: 1023px) 72vw, 240px" style={`object-position:${p.photo.focus ?? 'var(--headshot-focus)'}`} />
+                <Image src={p.photo.url} alt={p.photo.alt || p.name} inferSize widths={[240, 360, 480]} sizes="(max-width: 1023px) 72vw, 240px" loading={atTop && i === 0 ? 'eager' : 'lazy'} fetchpriority={atTop && i === 0 ? 'high' : undefined} style={`object-position:${p.photo.focus ?? 'var(--headshot-focus)'}`} />
               ) : <div class="pc-noimg" aria-hidden="true" />}
               <div class="pc-body">
                 <span class="pc-name">{p.name}</span>

@@ -1,0 +1,55 @@
+---
+// Full-width photo top (Page Builder "Full-width photo"): the photo fills
+// the band behind a soft overlay in the practice's ink color, with the
+// headline block on top. Built into the site at fixed widths and loaded
+// first (fetchpriority high), so it doesn't slow the page. Falls back to a
+// plain tinted band when there's no photo.
+import { Image } from 'astro:assets';
+import Ph from './Ph.astro';
+import type { ImageSlot } from '../../lib/pages';
+
+interface Action { label: string; href: string; icon?: string }
+interface Props {
+  eyebrow?: string;
+  headline: string;
+  subhead?: string;
+  primary?: Action;
+  secondary?: Action;
+  trust?: string;
+  photo: ImageSlot | null;
+}
+const { eyebrow, headline, subhead, primary, secondary, trust, photo } = Astro.props;
+---
+
+<section class:list={['hb', { 'hb-photo': photo }]}>
+  {photo && (
+    <Image class="hb-img" src={photo.url} alt={photo.alt || ''} inferSize widths={[640, 1024, 1440, 1920]} sizes="100vw" loading="eager" fetchpriority="high" style={photo.focus ? `object-position:${photo.focus}` : undefined} />
+  )}
+  <div class="s-wrap hb-inner">
+    {eyebrow && <p class="hb-eyebrow">{eyebrow}</p>}
+    <h1>{headline}</h1>
+    {subhead && <p class="hb-sub">{subhead}</p>}
+    {(primary || secondary) && (
+      <div class="hb-ctas">
+        {primary && <a class="s-btn s-btn-primary" href={primary.href}>{primary.label}</a>}
+        {secondary && <a class="s-btn s-btn-ghost hb-ghost" href={secondary.href}>{secondary.icon && <Ph name={secondary.icon} />}{secondary.label}</a>}
+      </div>
+    )}
+    {trust && <p class="hb-trust">{trust}</p>}
+  </div>
+</section>
+
+<style>
+  .hb { position: relative; background: var(--tint); overflow: hidden; }
+  .hb :global(.hb-img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .hb-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 80%, transparent) 0%, color-mix(in srgb, var(--ink) 50%, transparent) 60%, color-mix(in srgb, var(--ink) 20%, transparent) 100%); }
+  .hb-inner { position: relative; z-index: 1; padding-top: 112px; padding-bottom: 104px; }
+  .hb-eyebrow { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
+  h1 { font-size: clamp(2.1rem, 3.6vw, 3rem); font-weight: 800; line-height: 1.08; max-width: 22ch; }
+  .hb-sub { font-size: 1.2rem; margin-top: 22px; max-width: 48ch; color: var(--muted); }
+  .hb-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .hb-trust { margin-top: 18px; font-size: 0.92rem; color: var(--muted); }
+  .hb-photo h1, .hb-photo .hb-sub, .hb-photo .hb-trust, .hb-photo .hb-eyebrow { color: #fff; }
+  .hb-photo .hb-ghost { color: #fff; border-color: rgb(255 255 255 / 0.7); }
+  @media (max-width: 767px) { .hb-inner { padding-top: 64px; padding-bottom: 56px; } }
+</style>

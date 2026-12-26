@@ -199,6 +199,35 @@ export function buildPersonSchema(page: Page, siteUrl: string) {
   if (page.meta_description) schema.description = page.meta_description;
   if (page.images.headshot) schema.image = page.images.headshot.url;
   schema.url = pageUrl(siteUrl, page.slug);
+  // Core facts from Counselor settings (Page Builder, migration 0110). Only
+  // what the counselor entered; nothing is inferred.
+  const credentials: Record<string, unknown>[] = [];
+  if (page.license_number || page.credentials) {
+    const license: Record<string, unknown> = { '@type': 'EducationalOccupationalCredential', credentialCategory: 'license' };
+    license.name = page.professional_title || page.credentials;
+    if (page.license_number) license.identifier = page.license_number;
+    // validIn takes a place (AdministrativeArea); recognizedBy would need an organization.
+    if (page.license_state) license.validIn = page.license_state.split(',').map((s) => ({ '@type': 'State', name: s.trim() })).filter((s) => s.name);
+    credentials.push(license);
+  }
+  for (const t of page.trainings ?? []) credentials.push({ '@type': 'EducationalOccupationalCredential', name: t });
+  if (credentials.length) schema.hasCredential = credentials;
+  if (page.school) schema.alumniOf = { '@type': 'CollegeOrUniversity', name: page.school };
+  return schema;
+}
+
+// Counselor pages are profile pages: the Person is the page's main entity
+// (Page Builder, 12/26/2026). The Person keeps its own @context-free shape
+// inside, and the page carries the date it last changed.
+export function buildProfilePageSchema(page: Page, siteUrl: string) {
+  const { ['@context']: _ctx, ...person } = buildPersonSchema(page, siteUrl);
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url: pageUrl(siteUrl, page.slug),
+    mainEntity: person,
+  };
+  if (page.date_modified) schema.dateModified = page.date_modified;
   return schema;
 }
 
@@ -234,6 +263,7 @@ export function buildWebPageSchema(page: Page, siteUrl: string) {
   // for its <head> tag — no reason WebPage schema shouldn't carry the same
   // description Google already reads from the page.
   if (page.meta_description) schema.description = page.meta_description;
+  if (page.date_modified) schema.dateModified = page.date_modified;
   return schema;
 }
 
@@ -280,12 +310,24 @@ export function buildPageSchemas(
   // serviceDesign: the page renders with the site system v2 service design
   // (src/designs/service.astro), so a 'Service Hub' row is a real service
   // page and gets Service markup, not Article.
-  options: { hasBlog?: boolean; serviceDesign?: boolean } = {}
+  // services: the practice's live service pages, listed in the homepage's
+  // business entity as what it offers (real pages only).
+  options: { hasBlog?: boolean; serviceDesign?: boolean; services?: Page[] } = {}
 ): Record<string, unknown>[] {
   const schemas = ((): Record<string, unknown>[] => {
     switch (page.page_type) {
-      case 'Homepage':
-        return [buildBusinessSchema(business, siteUrl), buildWebsiteSchema(business, siteUrl)];
+      case 'Homepage': {
+        const biz = buildBusinessSchema(business, siteUrl);
+        const services = options.services ?? [];
+        if (services.length) {
+          biz.hasOfferCatalog = {
+            '@type': 'OfferCatalog',
+            name: 'Counseling services',
+            itemListElement: services.map((p) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: p.title, url: pageUrl(siteUrl, p.slug) } })),
+          };
+        }
+        return [biz, buildWebsiteSchema(business, siteUrl)];
+      }
       case 'Service Page':
         return [buildServiceSchema(page, siteUrl)];
       case 'Service Hub':
@@ -295,7 +337,7 @@ export function buildPageSchemas(
       case 'Blog Post':
         return [buildArticleSchema(page, siteUrl, options.hasBlog ?? false)];
       case 'Counselor Profile':
-        return [buildPersonSchema(page, siteUrl)];
+        return [buildProfilePageSchema(page, siteUrl)];
       case 'Service Area':
         return [buildServiceAreaSchema(business, page, siteUrl)];
       case 'Contact':

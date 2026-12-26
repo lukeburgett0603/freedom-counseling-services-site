@@ -24,6 +24,13 @@ const FILES = [
   // Monday email.
   join(ROOT, 'supabase/functions/_shared/marketingSteps.ts'),
   join(ROOT, 'src/components/PageBlocksEditor.astro'),
+  // Page Builder (12/26/2026): real terms are allowed there with an ⓘ note
+  // (TERM_NOTES), but the rest of the rules still apply.
+  join(ROOT, 'src/lib/pageBuilderEditor.ts'),
+  join(ROOT, 'src/lib/pageChecks.ts'),
+  join(ROOT, 'src/designs/frameworks.ts'),
+  join(ROOT, 'src/designs/frameworkNotes.ts'),
+  join(ROOT, 'src/designs/layouts.ts'),
   // Labels and hints on the "Words on the page" boxes (Your website).
   ...readdirSync(join(ROOT, 'src/designs')).filter((n) => n.endsWith('.blocks.ts')).map((n) => join(ROOT, 'src/designs', n)),
 ];

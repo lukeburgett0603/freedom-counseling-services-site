@@ -1,0 +1,188 @@
+---
+// Page Builder renderer: draws any copy framework (src/designs/frameworks.ts)
+// in any layout (src/designs/layouts.ts). Used for every page whose
+// `framework` is set; pages without one keep their older design, so
+// nothing changes on a live site until a page is moved onto a framework.
+//
+// Rules this file keeps (Page Builder plan, approved 12/26/2026):
+// - Top of page: one H1 (page.h1), one main action, one trust line; the
+//   hero photo is the only image loaded eagerly.
+// - One form per page (id="request"). With "Form beside the words" the form
+//   sits at the top and the last section becomes a closing band.
+// - Never two tinted sections in a row (resolveStyles).
+// - Every price and count comes from live data ({rate_range}, openings).
+import SiteLayout from '../layouts/SiteLayout.astro';
+import HeroSplit from '../components/site/HeroSplit.astro';
+import HeroBleed from '../components/site/HeroBleed.astro';
+import Portrait from '../components/site/Portrait.astro';
+import PeopleMosaic from '../components/site/PeopleMosaic.astro';
+import FactsStrip from '../components/site/FactsStrip.astro';
+import QuoteLinks from '../components/site/QuoteLinks.astro';
+import ItemList from '../components/site/ItemList.astro';
+import ProseSplit from '../components/site/ProseSplit.astro';
+import StatementBand from '../components/site/StatementBand.astro';
+import PeopleCards from '../components/site/PeopleCards.astro';
+import InfoPair from '../components/site/InfoPair.astro';
+import NoteCard from '../components/site/NoteCard.astro';
+import ProofBlock from '../components/site/ProofBlock.astro';
+import UrgencyBand from '../components/site/UrgencyBand.astro';
+import CredentialsBlock from '../components/site/CredentialsBlock.astro';
+import PullQuote from '../components/site/PullQuote.astro';
+import FaqList from '../components/site/FaqList.astro';
+import LinkCards from '../components/site/LinkCards.astro';
+import RequestPanel from '../components/site/RequestPanel.astro';
+import ClosingBand from '../components/site/ClosingBand.astro';
+import { blockReader, type BlockValues } from '../lib/blocks';
+import type { Page, Business } from '../lib/pages';
+import { FRAMEWORK_BY_ID, frameworkBlocks, pageKindOf, recommendedFramework, type FrameworkSection } from './frameworks';
+import { LAYOUT_BY_ID, DEFAULT_LAYOUT, resolveStyles } from './layouts';
+import {
+  counselorOptions, counselorPages, credentialLine, fill, personCards, rangeOf, rateRange, relatedArticles, siteVars, teamCards,
+} from './shared';
+
+interface Props {
+  page: Page;
+  allPages: Page[];
+  business: Business;
+  blocks: BlockValues;
+  allBlocks: Map<string, BlockValues>;
+}
+
+const { page, allPages, business, blocks, allBlocks } = Astro.props;
+const kind = pageKindOf(page.page_type) ?? 'service';
+const framework = FRAMEWORK_BY_ID[page.framework ?? ''] ?? recommendedFramework(kind, page.topic_kind);
+const layout = LAYOUT_BY_ID[page.layout ?? ''] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
+const { t, list, image } = blockReader(blocks, frameworkBlocks(framework));
+
+// Sections that draw something (the card section only feeds other pages).
+const sections = framework.sections.filter((s) => s.kind !== 'card');
+const styles = resolveStyles(layout, kind, sections, (page.section_styles ?? {}) as Record<string, Record<string, never>>);
+const topStyle = styles.top?.top ?? layout.defaults.top[kind];
+const formOnTop = topStyle === 'form';
+
+const team = kind === 'service'
+  ? teamCards(list('team.items') as { slug: string; text: string }[], allPages, allBlocks)
+  : personCards(allPages, allBlocks);
+const vars = { ...siteVars(allPages, business), service_range: rangeOf(team), rate: page.session_rate_usd !== null ? `$${page.session_rate_usd}` : null };
+const f = (s: string) => fill(s, vars);
+const tel = business.telephone?.replace(/[^0-9+]/g, '');
+const first = page.title.split(' ')[0];
+const cta = kind === 'profile' ? `Request an appointment with ${first}` : page.cta_button_text ?? 'Request an appointment';
+const toForm = { label: cta, href: '#request' };
+const secondary = tel ? { label: business.telephone!, href: `tel:${tel}`, icon: 'phone' } : undefined;
+const headline = page.h1 || page.title;
+const eyebrow = t('hero.eyebrow') || (kind === 'profile' ? credentialLine(page) : '');
+const subhead = f(t('hero.subhead'));
+const trust = f(t('hero.trust'));
+const heroPhoto = kind === 'profile' ? page.images.headshot ?? null : image('hero.image');
+const openings = counselorPages(allPages).filter((p) => p.availability_status === 'accepting').length;
+const price = kind === 'service' ? vars.service_range : kind === 'profile' ? vars.rate : rateRange(allPages);
+
+// A counselor page always shows its facts from Counselor settings.
+const profileFacts = kind === 'profile' ? [
+  page.session_rate_usd !== null ? { icon: 'receipt', text: `$${page.session_rate_usd} per 50-minute session` } : null,
+  page.availability_status === 'accepting' ? { icon: 'calendar-check', text: 'Accepting new clients' }
+    : page.availability_status === 'almost_full' ? { icon: 'calendar-dots', text: 'Limited openings' }
+    : page.availability_status === 'not_accepting' ? { icon: 'calendar-x', text: 'Not taking new clients right now' } : null,
+  { icon: page.telehealth_available ? 'video-camera' : 'house-line', text: page.in_person === false ? 'Online' : page.telehealth_available ? 'In person or online' : 'In person' },
+].filter(Boolean) as { icon: string; text: string }[] : [];
+
+// Prose sections take turns between the layout's two shapes.
+let proseTurn = 0;
+const proseShape = () => layout.prose[proseTurn++ % layout.prose.length];
+const tint = (s: FrameworkSection) => styles[s.id]?.surface === 'tint';
+const nextKind = (i: number) => sections[i + 1]?.kind;
+const prevKind = (i: number) => sections[i - 1]?.kind;
+---
+
+<SiteLayout page={page} allPages={allPages} business={business}>
+  <div class:list={['fw', `fw-${layout.id}`, { 'fw-compact': layout.compact }]}>
+    {sections.map((s, i) => {
+      const st = styles[s.id];
+      switch (s.kind) {
+        case 'top':
+          if (formOnTop) return (
+            <RequestPanel slug={page.slug} business={business} heading="" placement="hero" counselors={counselorOptions(allPages)} defaultCounselorId={kind === 'profile' ? page.id : undefined} formatNote={t('request.format_note')} crisisText={t('request.crisis') || undefined} submitText={cta}>
+              <div slot="intro" class="fw-intro">
+                {eyebrow && <p class="fw-eyebrow">{eyebrow}</p>}
+                <h1>{headline}</h1>
+                {subhead && <p class="fw-sub">{subhead}</p>}
+                {trust && <p class="fw-trust">{trust}</p>}
+              </div>
+            </RequestPanel>
+          );
+          if (topStyle === 'fullbleed') return <HeroBleed eyebrow={eyebrow} headline={headline} subhead={subhead} primary={toForm} secondary={secondary} trust={trust} photo={heroPhoto} />;
+          return (
+            <HeroSplit eyebrow={eyebrow} headline={headline} subhead={subhead} primary={toForm} secondary={secondary} trust={trust} balance={kind === 'profile' ? 'even' : 'wide'}>
+              {topStyle === 'faces'
+                ? <PeopleMosaic slot="media" people={team.filter((p) => p.photo).map((p) => ({ name: p.name, photo: p.photo! }))} />
+                : <Portrait slot="media" photo={heroPhoto} name={kind === 'profile' ? page.title : ''} />}
+            </HeroSplit>
+          );
+        case 'facts':
+          // A fact whose live value is missing ({rate_range} with no rates set) is left out, never shown raw.
+          return <FactsStrip items={list('facts').map((x) => ({ icon: x.icon || 'check-circle', text: f(x.text) })).filter((x) => !/\{\w+\}/.test(x.text))} />;
+        case 'quotes':
+          return <QuoteLinks heading={t('brings.heading')} lede={t('brings.lede')} items={list('brings.items').map((x) => ({ quote: x.quote, label: x.label, href: x.href }))} />;
+        case 'signs': {
+          const p = s.blocks[0].key.split('.')[0];
+          return <ItemList heading={t(`${p}.heading`)} items={list(`${p}.items`).map((x) => ({ text: f(x.text) }))} variant={st.list} surface={tint(s)} />;
+        }
+        case 'prose': {
+          const p = s.blocks[0].key.split('.')[0];
+          return <ProseSplit heading={t(`${p}.heading`)} body={f(t(`${p}.body`))} layout={proseShape()} tint={tint(s)} />;
+        }
+        case 'prose-list':
+          return list('sections').map((x) => <ProseSplit heading={x.heading} body={f(x.body)} layout={proseShape()} tint={tint(s)} />);
+        case 'steps':
+          return <ItemList heading={t('start.heading')} items={list('start.steps').map((x) => ({ title: x.title, text: f(x.text) }))} variant={st.list} surface={tint(s)} action={toForm} />;
+        case 'team':
+          return <PeopleCards heading={t('team.heading')} lede={t('team.lede')} people={team} note={f(t('team.note'))} allLink={{ label: 'Meet all our counselors', href: '/counselors' }} />;
+        case 'expect':
+          // Drawn beside the cost when the cost comes right after it.
+          if (nextKind(i) === 'cost') return (
+            <InfoPair leftHeading={t('expect.heading')} leftBody={f(t('expect.body'))} rightHeading={t('cost.heading')} figure={price} figureNote="per 50-minute session" rightBody={f(t('cost.body'))} link={{ label: "See every counselor's rate", href: '/fees' }} />
+          );
+          return <ProseSplit heading={t('expect.heading')} body={f(t('expect.body'))} layout={proseShape()} />;
+        case 'cost':
+          if (prevKind(i) === 'expect') return null;
+          return <InfoPair leftHeading="" leftBody="" rightHeading={t('cost.heading')} figure={price} figureNote={t('cost.note') || 'per 50-minute session'} rightBody={f(t('cost.body'))} link={{ label: "See every counselor's rate", href: '/fees' }} />;
+        case 'faith':
+          return <StatementBand heading={t('faith.heading')} body={f(t('faith.body'))} />;
+        case 'proof':
+          return <ProofBlock heading={t('proof.heading')} facts={list('proof.items').map((x) => f(x.text))} endorsements={list('proof.endorsements').map((x) => ({ quote: x.quote, name: x.name, role: x.role }))} variant={st.list} surface={tint(s)} />;
+        case 'urgency':
+          return <UrgencyBand heading={t('urgency.heading')} body={f(t('urgency.body'))} openings={openings} action={toForm} surface={tint(s)} />;
+        case 'refer':
+          return <NoteCard heading={t('elsewhere.heading')} body={f(t('elsewhere.body'))} icon="info" />;
+        case 'credentials':
+          return (
+            <Fragment>
+              <FactsStrip items={profileFacts} />
+              <CredentialsBlock heading={t('credentials.heading')} page={page} />
+            </Fragment>
+          );
+        case 'quote':
+          return <PullQuote quote={t('quote')} name={page.title} />;
+        case 'faq':
+          return <FaqList heading={t('faq.heading')} faqs={page.faqs} />;
+        case 'related':
+          return <LinkCards heading={t('related.heading')} items={relatedArticles(allPages, page.category)} />;
+        case 'request':
+          if (formOnTop) return <ClosingBand heading={t('request.heading')} text={f(t('request.text'))} action={{ label: cta, href: '#request' }} />;
+          return <RequestPanel slug={page.slug} business={business} heading={t('request.heading')} text={f(t('request.text'))} counselors={counselorOptions(allPages)} defaultCounselorId={kind === 'profile' ? page.id : undefined} formatNote={t('request.format_note')} crisisText={t('request.crisis') || undefined} submitText={cta} />;
+        default:
+          return null;
+      }
+    })}
+  </div>
+</SiteLayout>
+
+<style>
+  .fw-compact :global(.s-section) { padding-top: calc(var(--section-y) * 0.7); padding-bottom: calc(var(--section-y) * 0.7); }
+  .fw-intro { display: grid; align-content: center; gap: 0; padding-top: 24px; }
+  .fw-eyebrow { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
+  .fw-intro h1 { font-size: clamp(2.1rem, 3.6vw, 3rem); font-weight: 800; line-height: 1.08; }
+  .fw-sub { font-size: 1.2rem; margin-top: 22px; color: var(--muted); max-width: 46ch; }
+  .fw-trust { margin-top: 18px; font-size: 0.92rem; color: var(--muted); }
+</style>

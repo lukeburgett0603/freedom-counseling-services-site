@@ -1,0 +1,632 @@
+// Page Builder screen (admin/content/page-builder.astro). Approved by Luke
+// 12/26/2026 (knowledge base page-builder/plan.md and copy/01-...md).
+//
+// The owner picks a framework (with its teaching card) and a layout, then
+// writes section by section with each section's note beside it. Everything
+// is saved as a draft (page_drafts, migration 0110); nothing reaches the
+// live site until Publish, which runs the publish checks
+// (src/lib/pageChecks.ts) first. Bring back restores an earlier published
+// version (page_versions). New pages are created only for a search that
+// passed check-page-target.
+//
+// Who can do what (enforced by the database, mirrored here so the screen
+// never offers something that will fail):
+// - owner and TMC: everything; the headline, Google title and snippet only
+//   on a new page until it's first published;
+// - a counselor (staff linked to their own profile): the words on their own
+//   page, not its framework or layout;
+// - on Done for You, TMC prepares the draft and the owner publishes it.
+import { supabase, type AdminUser } from './adminAuth';
+import { triggerRebuild } from './publishFunction';
+import { uploadImage } from './imageUpload';
+import { withBase } from './url';
+import type { BlockDef } from './blocks';
+import {
+  FRAMEWORK_BY_ID, frameworksFor, pageKindOf, recommendedFramework, carryOver,
+  type Framework, type FrameworkSection, type PageKind,
+} from '../designs/frameworks';
+import {
+  LAYOUTS, LAYOUT_BY_ID, DEFAULT_LAYOUT, STYLE_OPTIONS, resolveStyles, topStylesFor,
+  TOP_STYLE_LABELS, LIST_STYLE_LABELS, SURFACE_LABELS, type SectionStyle,
+} from '../designs/layouts';
+import {
+  SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, LAYOUT_INTRO, PUBLISH_HEADER, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
+} from '../designs/frameworkNotes';
+import { runPageChecks, canPublish, difficultyLabel, type PageCheck } from './pageChecks';
+
+interface PageRow {
+  id: string; title: string; slug: string; page_type: string; status: string;
+  h1: string | null; meta_title: string | null; meta_description: string | null; focus_keyword: string | null;
+  framework: string | null; layout: string | null; section_styles: Record<string, SectionStyle> | null;
+  topic_kind: 'problem' | 'goal' | 'approach' | null; created_in_builder: boolean; faqs: { question: string; answer: string }[];
+  nav_order: number;
+}
+interface DraftRow {
+  page_id: string; framework: string | null; layout: string | null; section_styles: Record<string, SectionStyle>;
+  topic_kind: string | null; blocks: Record<string, unknown>; h1: string | null; meta_title: string | null;
+  meta_description: string | null; updated_at: string; updated_by: string | null;
+}
+interface VersionRow { id: string; published_at: string; framework: string | null }
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const mdy = (iso: string) => { const d = new Date(iso); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** The ⓘ button for a real term; tapping it opens the plain-words note (tap, not hover). */
+export function infoButton(term: string): string {
+  const note = TERM_NOTES[term];
+  if (!note) return '';
+  return `<button type="button" class="pb-i" data-term="${esc(term)}" aria-label="What is ${esc(term)}?" aria-expanded="false">ⓘ</button>`;
+}
+
+export function initPageBuilder(user: AdminUser) {
+  const params = new URLSearchParams(location.search);
+  const pageId = params.get('page');
+  const isOwnerish = user.role === 'owner' || user.role === 'agency';
+
+  // Tap an ⓘ to open its note; tap again (or elsewhere) to close.
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.pb-i');
+    document.querySelectorAll('.pb-pop').forEach((p) => { if (!btn || p.previousElementSibling !== btn) { p.remove(); p.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
+    if (!btn) return;
+    if (btn.nextElementSibling?.classList.contains('pb-pop')) { btn.nextElementSibling.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    const pop = document.createElement('span');
+    pop.className = 'pb-pop';
+    pop.setAttribute('role', 'note');
+    pop.textContent = TERM_NOTES[btn.dataset.term ?? ''] ?? '';
+    btn.after(pop);
+    btn.setAttribute('aria-expanded', 'true');
+  });
+
+  if (!pageId) return void initNewPage(user);
+  void openPage(pageId, user, isOwnerish);
+}
+
+// ---------------------------------------------------------------------------
+// Building one page
+
+async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
+  const root = $('pb-root');
+  const [{ data: page }, { data: draft }, { data: blockRows }, { data: allPages }, { data: versions }, { data: biz }] = await Promise.all([
+    supabase.from('pages').select('id, title, slug, page_type, status, h1, meta_title, meta_description, focus_keyword, framework, layout, section_styles, topic_kind, created_in_builder, faqs, nav_order').eq('id', pageId).maybeSingle<PageRow>(),
+    supabase.from('page_drafts').select('*').eq('page_id', pageId).maybeSingle<DraftRow>(),
+    supabase.from('content_blocks').select('block_key, value').eq('page_id', pageId),
+    supabase.from('pages').select('id, title, slug, page_type, status, nav_order').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('nav_order'),
+    supabase.from('page_versions').select('id, published_at, framework').eq('page_id', pageId).order('published_at', { ascending: false }).limit(5),
+    supabase.from('business').select('service_plan').limit(1).maybeSingle(),
+  ]);
+  if (!page) { root.innerHTML = '<p class="i-muted">This page wasn\'t found.</p>'; return; }
+  const kind = pageKindOf(page.page_type);
+  if (!kind) { root.innerHTML = '<p class="i-muted">The Page Builder works on the homepage, service pages and counselor pages.</p>'; return; }
+  if (user.role === 'staff' && user.linked_counselor_page_id !== page.id) { root.innerHTML = '<p class="i-muted">You can build your own counselor page.</p>'; return; }
+
+  const { data: check } = page.focus_keyword
+    ? await supabase.from('page_target_checks').select('related').eq('search_norm', page.focus_keyword.trim().toLowerCase().replace(/\s+/g, ' ')).order('checked_at', { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
+  const related = ((check?.related as { search: string }[] | undefined) ?? []).map((r) => r.search);
+
+  const live = new Map<string, unknown>((blockRows ?? []).map((r) => [r.block_key, r.value]));
+  const isDraftPage = page.status === 'placeholder';
+  const searchFieldsOpen = isOwnerish && page.created_in_builder && isDraftPage;
+  const canSwitch = isOwnerish;
+  const doneForYou = biz?.service_plan === 'done_for_you';
+
+  // State: the draft if there is one, else what's live.
+  const state = {
+    framework: (draft?.framework ?? page.framework ?? recommendedFramework(kind, page.topic_kind).id) as string,
+    layout: (draft?.layout ?? page.layout ?? DEFAULT_LAYOUT) as string,
+    styles: { ...(page.section_styles ?? {}), ...(draft?.section_styles ?? {}) } as Record<string, SectionStyle>,
+    blocks: new Map<string, unknown>([...live, ...Object.entries(draft?.blocks ?? {})]),
+    h1: draft?.h1 ?? page.h1 ?? '',
+    metaTitle: draft?.meta_title ?? page.meta_title ?? '',
+    metaDescription: draft?.meta_description ?? page.meta_description ?? '',
+    enabled: new Set<string>(),
+    open: 'top',
+    dirty: false,
+    draftSavedAt: draft?.updated_at ?? null,
+    draftBy: draft?.updated_by ?? null,
+  };
+  const fw = () => FRAMEWORK_BY_ID[state.framework] ?? recommendedFramework(kind, page.topic_kind);
+  // Optional sections show when they have words, or once switched on.
+  const hasWords = (s: FrameworkSection) => s.blocks.some((b) => b.kind !== 'image' && JSON.stringify(state.blocks.get(b.key) ?? '').replace(/["[\]{}]/g, '').trim().length > 0);
+  for (const s of fw().sections) if (s.optional && hasWords(s)) state.enabled.add(s.id);
+
+  const draftByTmc = !!state.draftBy && state.draftBy !== user.id && doneForYou;
+
+  root.innerHTML = `
+    <div class="pb-head t-card">
+      <div>
+        <p class="pb-kicker">${esc(kind === 'home' ? 'Homepage' : kind === 'service' ? 'Service page' : 'Counselor page')}</p>
+        <h2 class="pb-title">${esc(page.title)}</h2>
+        <p class="pb-status" id="pb-status">${isDraftPage ? 'Not published yet.' : 'Live.'} ${state.draftSavedAt ? `Draft saved ${mdy(state.draftSavedAt)}.` : ''}</p>
+        ${!page.framework && page.status !== 'placeholder' ? '<p class="pb-banner">This page uses your site\'s original design. Nothing changes until you publish here. Publishing moves it to the framework and layout you pick below, and your words carry over.</p>' : ''}
+        ${draftByTmc ? '<p class="pb-banner">Therapy Marketing Co. prepared this draft. Look it over, then publish it when you\'re happy with it.</p>' : ''}
+      </div>
+      <div class="pb-actions">
+        ${page.status !== 'placeholder' ? `<a class="a-btn" href="${withBase(`/${page.slug}/`)}" target="_blank" rel="noopener">See the live page</a>` : ''}
+        <button type="button" class="a-btn" id="pb-save">Save draft</button>
+        <button type="button" class="a-btn a-btn-primary" id="pb-publish">Publish</button>
+      </div>
+    </div>
+    <div class="pb-grid">
+      <div class="pb-main">
+        <section class="t-card pb-step" id="pb-step-framework">
+          <h2>1. Framework ${infoButton('Framework')}</h2>
+          <p class="i-hint">The order your page's sections follow. We recommend one, and you can pick another.</p>
+          <div class="pb-cards" id="pb-frameworks"></div>
+          <p class="pb-note" id="pb-setaside" hidden></p>
+        </section>
+        <section class="t-card pb-step">
+          <h2>2. Layout ${infoButton('Layout')}</h2>
+          <p class="i-hint">How the sections look. Every layout works with every framework.</p>
+          <div class="pb-cards pb-layouts" id="pb-layouts"></div>
+        </section>
+        <section class="t-card pb-step">
+          <h2>3. Sections</h2>
+          <p class="i-hint">Top to bottom, in the order visitors see them. Open a section to write it.</p>
+          <ol class="pb-sections" id="pb-sections"></ol>
+        </section>
+        <section class="t-card pb-step" id="pb-google">
+          <h2>4. How this page shows on Google</h2>
+          <div id="pb-google-body"></div>
+        </section>
+      </div>
+      <aside class="pb-side">
+        <section class="t-card">
+          <h2>Before this page goes live</h2>
+          <p class="i-hint">${esc(PUBLISH_HEADER)}</p>
+          <ul class="pb-checks" id="pb-checks"></ul>
+        </section>
+        <section class="t-card">
+          <h2>Quick preview</h2>
+          <p class="i-hint">A rough sketch of the page. Publish to see it in your site's design.</p>
+          <div class="pb-wire" id="pb-wire"></div>
+        </section>
+        ${versions?.length ? `<section class="t-card"><h2>Earlier versions</h2><ul class="pb-versions">${versions.map((v: VersionRow) => `<li><span>${mdy(v.published_at)}</span><button type="button" class="a-link" data-version="${v.id}" data-date="${mdy(v.published_at)}">Bring back</button></li>`).join('')}</ul></section>` : ''}
+      </aside>
+    </div>`;
+
+  const markDirty = () => { state.dirty = true; $('pb-status').textContent = 'Changes not saved yet.'; refreshSide(); };
+
+  // ---- 1. Frameworks
+  function renderFrameworks() {
+    const rec = recommendedFramework(kind!, page!.topic_kind).id;
+    $('pb-frameworks').innerHTML = frameworksFor(kind!).map((f) => `
+      <button type="button" class="pb-card${f.id === state.framework ? ' is-on' : ''}" data-framework="${f.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${f.id === state.framework}">
+        <span class="pb-card-top"><b>${esc(f.name)}</b>${f.id === rec ? '<span class="pb-rec">Recommended</span>' : ''}</span>
+        ${f.plainName !== f.name ? `<span class="pb-card-sub">${esc(f.plainName)}</span>` : ''}
+        <span class="pb-card-what">${esc(f.card.what)}</span>
+        <span class="pb-card-row"><i>Best for</i> ${esc(f.card.when)}</span>
+        <span class="pb-card-row"><i>Watch for</i> ${esc(f.card.weak)}</span>
+      </button>`).join('');
+    if (!canSwitch) $('pb-frameworks').insertAdjacentHTML('beforeend', '<p class="i-hint">The practice owner picks the framework and layout.</p>');
+  }
+  $('pb-frameworks').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-framework]');
+    if (!b || b.dataset.framework === state.framework) return;
+    const next = FRAMEWORK_BY_ID[b.dataset.framework!];
+    if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
+    const { kept, setAside } = carryOver(fw(), next, new Map([...state.blocks].filter(([, v]) => v !== '' && v !== null)));
+    state.framework = next.id;
+    state.enabled = new Set(next.sections.filter((s) => s.optional && hasWords(s)).map((s) => s.id));
+    const note = $('pb-setaside');
+    note.hidden = setAside.length === 0;
+    note.textContent = `${kept.length} pieces of your words carry over. ${setAside.length} don't fit this framework and are set aside: nothing is deleted, and switching back brings them back.`;
+    renderFrameworks(); renderSections(); markDirty();
+  });
+
+  // ---- 2. Layouts (small sketches built from the layout's own settings)
+  function renderLayouts() {
+    $('pb-layouts').innerHTML = LAYOUTS.map((l) => {
+      const top = l.defaults.top[kind!];
+      const sketch = top === 'form' ? '<i class="w-top w-form"></i>' : top === 'faces' ? '<i class="w-top w-faces"></i>' : top === 'fullbleed' ? '<i class="w-top w-bleed"></i>' : '<i class="w-top w-photo"></i>';
+      const rows = l.prose.map((p, i) => `<i class="w-row w-${p}${l.bands === 'alternate' && i % 2 ? ' w-tint' : ''}"></i>`).join('');
+      return `<button type="button" class="pb-card pb-layout${l.id === state.layout ? ' is-on' : ''}" data-layout="${l.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${l.id === state.layout}">
+        <span class="pb-thumb${l.compact ? ' is-compact' : ''}" aria-hidden="true">${sketch}${rows}${rows}</span>
+        <b>${esc(l.name)}</b><span class="pb-card-what">${esc(l.description)}</span></button>`;
+    }).join('');
+  }
+  $('pb-layouts').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-layout]');
+    if (!b || b.dataset.layout === state.layout) return;
+    if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
+    state.layout = b.dataset.layout!;
+    renderLayouts(); renderSections(); markDirty();
+  });
+
+  // ---- 3. Sections
+  const drawnSections = () => fw().sections.filter((s) => s.kind !== 'card' || kind === 'profile');
+  function sectionEmpty(s: FrameworkSection) {
+    if (['team', 'faq', 'related', 'credentials'].includes(s.kind)) return false;
+    return !hasWords(s);
+  }
+  function renderSections() {
+    const notes = SECTION_NOTES[fw().id] ?? {};
+    const styles = resolveStyles(LAYOUT_BY_ID[state.layout] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT], kind!, fw().sections.filter((s) => s.kind !== 'card'), state.styles);
+    let n = 0;
+    $('pb-sections').innerHTML = drawnSections().map((s) => {
+      const on = !s.optional || state.enabled.has(s.id);
+      if (s.optional && !on) {
+        return `<li class="pb-sec is-off"><div class="pb-sec-head"><span class="pb-num">+</span><span class="pb-sec-name">${esc(s.name)}</span><span class="pb-sec-does">Optional</span>
+          <button type="button" class="a-btn i-btn" data-enable="${s.id}">Add this section</button></div>
+          ${notes[s.id] ? `<p class="pb-sec-why">${esc(notes[s.id].why)}</p>` : ''}</li>`;
+      }
+      n++;
+      const open = state.open === s.id;
+      const note = s.id === 'top' ? null : notes[s.id];
+      const empty = sectionEmpty(s);
+      return `<li class="pb-sec${open ? ' is-open' : ''}" data-sec="${s.id}" id="pb-sec-${s.id}">
+        <button type="button" class="pb-sec-head" data-toggle="${s.id}" aria-expanded="${open}">
+          <span class="pb-num">${n}</span><span class="pb-sec-name">${esc(s.name)}</span>
+          ${empty && s.required ? '<span class="pb-chip">Empty</span>' : ''}
+          ${s.optional ? '<span class="pb-sec-does">Optional</span>' : ''}
+        </button>
+        ${open ? `<div class="pb-sec-body">
+          ${s.id === 'top' ? topBody() : ''}
+          ${note ? noteHtml(note) : ''}
+          ${styleChoices(s, styles[s.id])}
+          ${s.kind === 'credentials' ? `<p class="pb-auto">This fills in from Counselor settings. <a class="a-link" href="${withBase('/admin/counselor-settings')}">Open Counselor settings</a></p>` : ''}
+          ${s.kind === 'faq' ? `<p class="pb-auto">Questions are written under FAQs on Your website. <a class="a-link" href="${withBase(`/admin/content/page-copy/?page=${page!.id}#faqs`)}">Edit questions</a>${related.length ? `<br>People also search: ${related.slice(0, 5).map(esc).join(', ')}` : ''}</p>` : ''}
+          ${s.kind === 'related' ? '<p class="pb-auto">The list fills in from your articles on this topic.</p>' : ''}
+          ${s.kind === 'urgency' ? '<p class="pb-auto">The number of counselors taking new clients and the 988 crisis line are added for you.</p>' : ''}
+          <div class="pb-fields">${s.blocks.filter((b) => !(s.id === 'top' && b.key === 'hero.image' && kind === 'profile')).map(fieldHtml).join('')}</div>
+          ${s.optional ? `<button type="button" class="a-link pb-remove" data-disable="${s.id}">Take this section off the page</button>` : ''}
+        </div>` : ''}
+      </li>`;
+    }).join('');
+    growAll();
+  }
+  function noteHtml(nt: { why: string; change: string; leave: string; search?: string }) {
+    return `<dl class="pb-note-dl">
+      <div><dt>Why it's here</dt><dd>${esc(nt.why)}</dd></div>
+      <div><dt>What to change</dt><dd>${esc(nt.change)}</dd></div>
+      ${nt.leave ? `<div><dt>Leave alone</dt><dd>${esc(nt.leave)}</dd></div>` : ''}
+      ${nt.search ? `<div class="is-search"><dt>Google and AI search ${infoButton('Answer first')}</dt><dd>${esc(nt.search)}</dd></div>` : ''}
+    </dl>`;
+  }
+  function topBody() {
+    const h = TOP_NOTES.headline;
+    return `<p class="pb-intro">${esc(TOP_INTRO)} ${infoButton('Above the fold')}</p>
+      <div class="pb-field">
+        <label for="pb-h1">Page headline ${infoButton('H1 / page headline')}</label>
+        ${searchFieldsOpen
+          ? `<input class="a-input" id="pb-h1" value="${esc(state.h1)}" maxlength="90" />`
+          : `<p class="pb-locked">${esc(state.h1 || page!.title)}</p><p class="i-hint">Locked once a page is live, so it keeps its place on Google. Therapy Marketing Co. can change it for you.</p>`}
+        <p class="i-hint"><b>Why:</b> ${esc(h.why)} <b>Change:</b> ${esc(h.change)} <b>Leave:</b> ${esc(h.leave)} <b>Search:</b> ${esc(h.search ?? '')}</p>
+      </div>
+      <p class="i-hint"><b>Button:</b> ${esc(TOP_NOTES.button.why)} ${infoButton('Call to action (CTA)')}</p>`;
+  }
+  function styleChoices(s: FrameworkSection, st: Required<SectionStyle> | undefined) {
+    const opts = STYLE_OPTIONS[s.kind] ?? [];
+    if (!opts.length || !st || !canSwitch) return '';
+    const group = (key: keyof SectionStyle, labels: Record<string, string>, values: string[]) => `
+      <div class="pb-style"><span>${key === 'top' ? 'Top of page' : key === 'list' ? 'List style' : 'Background'}</span>
+        <div class="pb-seg" role="group">${values.map((v) => `<button type="button" data-style="${s.id}" data-key="${key}" data-value="${v}" aria-pressed="${st[key] === v}">${esc(labels[v])}</button>`).join('')}</div></div>`;
+    return `<div class="pb-styles"><p class="i-hint">${esc(LAYOUT_INTRO)}</p>${opts.map((k) =>
+      k === 'top' ? group('top', TOP_STYLE_LABELS, topStylesFor(kind!))
+        : k === 'list' ? group('list', LIST_STYLE_LABELS, ['cards', 'rows', 'steps'])
+          : k === 'surface' ? group('surface', SURFACE_LABELS, ['plain', 'tint']) : '').join('')}</div>`;
+  }
+  function fieldHtml(b: BlockDef) {
+    const v = state.blocks.get(b.key);
+    const id = `pb-f-${b.key.replace(/\W/g, '-')}`;
+    const help = b.help ? `<p class="i-hint">${esc(b.help)}</p>` : '';
+    const max = b.maxLength ? ` maxlength="${b.maxLength}"` : '';
+    if (b.kind === 'image') {
+      const img = (v ?? {}) as { url?: string; alt?: string };
+      return `<div class="pb-field"><label>${esc(b.label)}</label>
+        ${img.url ? `<img class="pb-photo" src="${esc(img.url)}" alt="" />` : ''}
+        <label class="a-btn i-btn pb-upload">${img.url ? 'Choose a different photo' : 'Upload a photo'}<input type="file" accept="image/*" data-upload="${b.key}" hidden /></label>
+        <span class="i-hint" data-upload-status="${b.key}"></span>
+        <input class="a-input" data-block="${b.key}" data-part="url" placeholder="Or paste a photo address (https://...)" value="${esc(img.url ?? '')}" />
+        <input class="a-input" data-block="${b.key}" data-part="alt" placeholder="Describe the photo (alt text)" value="${esc(img.alt ?? '')}" />
+        <p class="i-hint">${esc(TOP_NOTES.photo.search ?? '')} ${infoButton('Alt text')}</p>${help}</div>`;
+    }
+    if (b.kind === 'list') {
+      const rows = (Array.isArray(v) ? v : []) as Record<string, string>[];
+      const fields = b.fields ?? [{ key: 'text', label: 'Line', kind: 'text' as const }];
+      return `<div class="pb-field"><label>${esc(b.label)}</label>${help}
+        <ol class="pb-list" data-list="${b.key}">${rows.map((r, i) => listRow(b.key, fields, r, i, rows.length)).join('')}</ol>
+        <button type="button" class="a-btn i-btn" data-add="${b.key}">Add a line</button></div>`;
+    }
+    const long = b.kind === 'rich' || (b.maxLength ?? 0) > 140;
+    return `<div class="pb-field"><label for="${id}">${esc(b.label)}</label>
+      ${long ? `<textarea class="a-input pb-grow" id="${id}" data-block="${b.key}" rows="3"${max}>${esc(v ?? '')}</textarea>`
+        : `<input class="a-input" id="${id}" data-block="${b.key}" value="${esc(v ?? '')}"${max} />`}${help}</div>`;
+  }
+  function listRow(key: string, fields: { key: string; label: string; kind: string }[], r: Record<string, string>, i: number, total: number) {
+    return `<li class="pb-row">${fields.map((f) => {
+      if (key === 'team.items' && f.key === 'slug') {
+        return `<select class="a-input" data-row="${key}" data-i="${i}" data-field="slug" aria-label="Counselor"><option value="">Choose a counselor</option>${(allPages ?? []).map((p) => `<option value="${esc(p.slug)}"${p.slug === r.slug ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select>`;
+      }
+      const long = f.kind === 'rich';
+      return long
+        ? `<textarea class="a-input pb-grow" rows="2" data-row="${key}" data-i="${i}" data-field="${f.key}" placeholder="${esc(f.label)}" aria-label="${esc(f.label)}">${esc(r[f.key] ?? '')}</textarea>`
+        : `<input class="a-input" data-row="${key}" data-i="${i}" data-field="${f.key}" placeholder="${esc(f.label)}" aria-label="${esc(f.label)}" value="${esc(r[f.key] ?? '')}" />`;
+    }).join('')}
+      <span class="pb-row-tools">
+        <button type="button" class="pb-icon" data-move="${key}" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+        <button type="button" class="pb-icon" data-move="${key}" data-i="${i}" data-dir="1" ${i === total - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+        <button type="button" class="pb-icon" data-del="${key}" data-i="${i}" aria-label="Remove this line">×</button>
+      </span></li>`;
+  }
+
+  const sections = $('pb-sections');
+  sections.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const toggle = t.closest<HTMLElement>('[data-toggle]');
+    if (toggle) { state.open = state.open === toggle.dataset.toggle ? '' : toggle.dataset.toggle!; renderSections(); return; }
+    const en = t.closest<HTMLElement>('[data-enable]');
+    if (en) { state.enabled.add(en.dataset.enable!); state.open = en.dataset.enable!; renderSections(); markDirty(); return; }
+    const dis = t.closest<HTMLElement>('[data-disable]');
+    if (dis) {
+      const s = fw().sections.find((x) => x.id === dis.dataset.disable)!;
+      for (const b of s.blocks) state.blocks.set(b.key, b.kind === 'list' ? [] : '');
+      state.enabled.delete(s.id); renderSections(); markDirty(); return;
+    }
+    const style = t.closest<HTMLElement>('[data-style]');
+    if (style) {
+      const cur = state.styles[style.dataset.style!] ?? {};
+      state.styles[style.dataset.style!] = { ...cur, [style.dataset.key!]: style.dataset.value };
+      renderSections(); markDirty(); return;
+    }
+    const list = (k: string) => [...((state.blocks.get(k) as Record<string, string>[] | undefined) ?? [])];
+    const add = t.closest<HTMLElement>('[data-add]');
+    if (add) { state.blocks.set(add.dataset.add!, [...list(add.dataset.add!), {}]); renderSections(); markDirty(); return; }
+    const del = t.closest<HTMLElement>('[data-del]');
+    if (del) { const l = list(del.dataset.del!); l.splice(Number(del.dataset.i), 1); state.blocks.set(del.dataset.del!, l); renderSections(); markDirty(); return; }
+    const mv = t.closest<HTMLElement>('[data-move]');
+    if (mv) {
+      const l = list(mv.dataset.move!); const i = Number(mv.dataset.i); const j = i + Number(mv.dataset.dir);
+      [l[i], l[j]] = [l[j], l[i]]; state.blocks.set(mv.dataset.move!, l); renderSections(); markDirty();
+    }
+  });
+  sections.addEventListener('change', async (e) => {
+    const input = e.target as HTMLInputElement;
+    const key = input.dataset.upload;
+    const file = input.files?.[0];
+    if (!key || !file) return;
+    const status = sections.querySelector<HTMLElement>(`[data-upload-status="${key}"]`);
+    if (status) status.textContent = 'Uploading...';
+    // Shrunk to web size first (lib/imageUpload.ts).
+    const { url, error } = await uploadImage(supabase, 'site-images', 'content', file);
+    if (error || !url) { if (status) status.textContent = `The upload didn't work: ${error}`; return; }
+    const img = { ...((state.blocks.get(key) as Record<string, string> | null) ?? {}), url };
+    state.blocks.set(key, img);
+    renderSections(); markDirty();
+  });
+  sections.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.id === 'pb-h1') { state.h1 = el.value; markDirty(); return; }
+    if (el.dataset.block) {
+      if (el.dataset.part) {
+        const img = { ...((state.blocks.get(el.dataset.block) as Record<string, string> | null) ?? {}) };
+        img[el.dataset.part] = el.value;
+        state.blocks.set(el.dataset.block, img.url || img.alt ? img : null);
+      } else state.blocks.set(el.dataset.block, el.value);
+      markDirty(); return;
+    }
+    if (el.dataset.row) {
+      const l = [...((state.blocks.get(el.dataset.row) as Record<string, string>[] | undefined) ?? [])];
+      l[Number(el.dataset.i)] = { ...l[Number(el.dataset.i)], [el.dataset.field!]: el.value };
+      state.blocks.set(el.dataset.row, l); markDirty();
+    }
+  });
+  function growAll() {
+    document.querySelectorAll<HTMLTextAreaElement>('textarea.pb-grow').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
+  }
+  document.addEventListener('input', (e) => { const t = e.target as HTMLTextAreaElement; if (t.classList?.contains('pb-grow')) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; } });
+
+  // ---- 4. Google
+  function renderGoogle() {
+    const lockNote = '<p class="i-hint">Locked once a page is live, so it keeps its place on Google. Changes go through Therapy Marketing Co.</p>';
+    $('pb-google-body').innerHTML = `
+      <div class="pb-field"><label>Target search ${infoButton('Target search (keyword)')}</label>
+        <p class="pb-locked">${esc(page!.focus_keyword ?? 'Not set yet')}</p>
+        ${related.length ? `<p class="i-hint">Related searches ${infoButton('Related searches')}: ${related.slice(0, 8).map(esc).join(', ')}</p>` : ''}</div>
+      <div class="pb-field"><label for="pb-title">Google title ${infoButton('Google title (title tag)')}</label>
+        ${searchFieldsOpen ? `<input class="a-input" id="pb-title" value="${esc(state.metaTitle)}" maxlength="70" /><p class="i-hint" id="pb-title-n"></p>` : `<p class="pb-locked">${esc(state.metaTitle)}</p>${lockNote}`}</div>
+      <div class="pb-field"><label for="pb-desc">Google snippet ${infoButton('Google snippet (meta description)')}</label>
+        ${searchFieldsOpen ? `<textarea class="a-input pb-grow" id="pb-desc" rows="2" maxlength="200">${esc(state.metaDescription)}</textarea><p class="i-hint" id="pb-desc-n"></p>` : `<p class="pb-locked">${esc(state.metaDescription)}</p>${lockNote}`}</div>
+      <p class="i-hint">The page's facts (license, prices, address, services) are added for Google automatically ${infoButton('Structured data (schema)')}. Every layout is built to load fast on a phone ${infoButton('Page speed')}.</p>`;
+    const counts = () => {
+      const t = document.getElementById('pb-title-n'); if (t) t.textContent = `${state.metaTitle.length} characters (aim for 50 to 60)`;
+      const d = document.getElementById('pb-desc-n'); if (d) d.textContent = `${state.metaDescription.length} characters (aim for 140 to 160)`;
+    };
+    counts();
+    $('pb-google-body').addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.id === 'pb-title') state.metaTitle = el.value;
+      if (el.id === 'pb-desc') state.metaDescription = el.value;
+      counts(); markDirty();
+    });
+  }
+
+  // ---- Side: checks and sketch
+  let checks: PageCheck[] = [];
+  function refreshSide() {
+    const f = fw();
+    checks = runPageChecks({
+      pageKind: kind!, h1: state.h1 || page!.title, metaTitle: state.metaTitle, metaDescription: state.metaDescription,
+      targetSearch: page!.focus_keyword ?? '', framework: f, blocks: state.blocks, faqs: page!.faqs ?? [],
+      related, enabledOptional: [...state.enabled],
+    });
+    const bad = checks.filter((c) => !c.ok);
+    $('pb-checks').innerHTML = bad.length === 0
+      ? `<li class="pb-check is-ok">${esc(PUBLISH_OK)}</li>`
+      : bad.sort((a, b) => (a.level === b.level ? 0 : a.level === 'block' ? -1 : 1)).map((c) => `
+        <li class="pb-check is-${c.level}"><span>${c.level === 'block' ? 'Needed' : 'Suggested'}</span><p>${esc(c.message)}</p>
+          ${c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">Fix it</button>` : ''}</li>`).join('')
+        + `<li class="pb-check is-ok-count">${checks.filter((c) => c.ok).length} of ${checks.length} checks pass.</li>`;
+    // Sketch
+    const lay = LAYOUT_BY_ID[state.layout] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
+    const drawn = f.sections.filter((s) => s.kind !== 'card' && (!s.optional || state.enabled.has(s.id)));
+    const st = resolveStyles(lay, kind!, drawn, state.styles);
+    const topStyle = st.top?.top ?? lay.defaults.top[kind!];
+    $('pb-wire').innerHTML = drawn.map((s) => {
+      const head = s.id === 'top' ? (state.h1 || page!.title) : String(state.blocks.get(s.blocks.find((b) => b.key.endsWith('.heading'))?.key ?? '') ?? '') || s.name;
+      if (s.kind === 'top') return `<div class="wf wf-top wf-${topStyle}"><b>${esc(head)}</b><span>${esc(String(state.blocks.get('hero.subhead') ?? ''))}</span>${topStyle === 'form' ? '<i>Form</i>' : '<i>Button</i>'}</div>`;
+      if (s.kind === 'request' && topStyle === 'form') return '<div class="wf wf-close">Closing band, links up to the form</div>';
+      return `<div class="wf wf-${s.kind}${st[s.id]?.surface === 'tint' || s.kind === 'faith' ? ' is-tint' : ''}${sectionEmpty(s) && s.required ? ' is-empty' : ''}">${esc(head)}</div>`;
+    }).join('');
+  }
+  $('pb-checks').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-fix-section], [data-fix-field]');
+    if (!b) return;
+    const field = b.dataset.fixField;
+    if (field === 'meta_title' || field === 'meta_description') { $('pb-google').scrollIntoView({ behavior: 'smooth' }); document.getElementById(field === 'meta_title' ? 'pb-title' : 'pb-desc')?.focus(); return; }
+    if (field === 'faqs') { location.href = withBase(`/admin/content/page-copy/?page=${page!.id}#faqs`); return; }
+    state.open = field === 'h1' ? 'top' : b.dataset.fixSection || 'top';
+    renderSections();
+    document.getElementById(`pb-sec-${state.open}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (field === 'h1') document.getElementById('pb-h1')?.focus();
+  });
+
+  // ---- Save, publish, bring back
+  function draftRow() {
+    const blocks: Record<string, unknown> = {};
+    for (const [k, v] of state.blocks) blocks[k] = v;
+    return {
+      page_id: page!.id, framework: state.framework, layout: state.layout, section_styles: state.styles,
+      topic_kind: page!.topic_kind, blocks, updated_at: new Date().toISOString(), updated_by: user.id,
+      h1: searchFieldsOpen ? state.h1 : null, meta_title: searchFieldsOpen ? state.metaTitle : null,
+      meta_description: searchFieldsOpen ? state.metaDescription : null,
+    };
+  }
+  async function saveDraft(): Promise<boolean> {
+    const { error } = await supabase.from('page_drafts').upsert(draftRow());
+    if (error) { $('pb-status').textContent = `Couldn't save the draft: ${error.message}`; return false; }
+    state.dirty = false; $('pb-status').textContent = `Draft saved ${mdy(new Date().toISOString())}. Nothing on your live site has changed.`;
+    return true;
+  }
+  $('pb-save').addEventListener('click', () => void saveDraft());
+  $('pb-publish').addEventListener('click', async () => {
+    refreshSide();
+    if (!canPublish(checks)) {
+      $('pb-checks').scrollIntoView({ behavior: 'smooth' });
+      $('pb-status').textContent = 'A few things are needed before this page can go live. They\'re listed under "Before this page goes live".';
+      return;
+    }
+    // First publish of a live page from its original design is a switch too.
+    if (!page!.framework && page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
+    if (!confirm(PUBLISH_OK)) return;
+    if (!(await saveDraft())) return;
+    const { error } = await supabase.rpc('publish_page_draft', { p_page_id: page!.id });
+    if (error) { $('pb-status').textContent = `Couldn't publish: ${error.message}`; return; }
+    const rebuilt = await triggerRebuild();
+    $('pb-status').textContent = rebuilt.ok ? 'Published. Your site updates in about 2 minutes.' : 'Published. The site didn\'t start updating; try Publish again in a minute.';
+    page!.status = page!.status === 'placeholder' ? 'content-complete' : page!.status;
+    page!.framework = state.framework;
+  });
+  root.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-version]');
+    if (!b || !confirm(BRING_BACK(b.dataset.date!))) return;
+    const { error } = await supabase.rpc('bring_back_page_version', { p_version_id: b.dataset.version });
+    if (error) { $('pb-status').textContent = `Couldn't bring it back: ${error.message}`; return; }
+    await triggerRebuild();
+    location.reload();
+  });
+  window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
+
+  renderFrameworks(); renderLayouts(); renderSections(); renderGoogle(); refreshSide();
+}
+
+// ---------------------------------------------------------------------------
+// Creating a page (owner and TMC only)
+
+interface CheckResult {
+  result: 'ok' | 'low_demand' | 'collision' | 'overlap'; search: string; monthly_searches: number | null; difficulty: number | null;
+  conflict: { page_id: string; title: string; slug: string; search: string } | null; shared_results: number | null;
+  related: { search: string; monthly_searches: number | null }[]; suggestions: { search: string; monthly_searches: number | null }[];
+}
+
+function initNewPage(user: AdminUser) {
+  const root = $('pb-root');
+  if (!(user.role === 'owner' || user.role === 'agency')) { root.innerHTML = '<p class="i-muted">The practice owner creates new pages.</p>'; return; }
+  const dfy = supabase.from('business').select('service_plan').limit(1).maybeSingle().then(({ data }) => data?.service_plan === 'done_for_you');
+  const st: { kind: PageKind; topic: 'problem' | 'goal' | 'approach'; name: string; check: CheckResult | null } = { kind: 'service', topic: 'problem', name: '', check: null };
+  root.innerHTML = `
+    <section class="t-card pb-new">
+      <h2>Create a page</h2>
+      <p class="i-hint">Every new page aims at one search on Google that none of your other pages aim at. We check it with real search data before the page is created.</p>
+      <div class="pb-field"><label>What kind of page?</label>
+        <div class="pb-seg" id="pb-kind"><button type="button" data-kind="service" aria-pressed="true">A service</button><button type="button" data-kind="profile" aria-pressed="false">A counselor</button></div></div>
+      <div class="pb-field" id="pb-topic-wrap"><label>What's this page about?</label>
+        <p class="i-hint">Is this page about a struggle (like anxiety), a goal (like a stronger marriage), or a type of therapy (like EMDR)? We'll recommend the framework that fits.</p>
+        <div class="pb-seg" id="pb-topic"><button type="button" data-topic="problem" aria-pressed="true">A struggle</button><button type="button" data-topic="goal" aria-pressed="false">A goal</button><button type="button" data-topic="approach" aria-pressed="false">A type of therapy</button></div></div>
+      <div class="pb-field"><label for="pb-name">Page name</label><input class="a-input" id="pb-name" placeholder="Grief Counseling" maxlength="70" /></div>
+      <div class="pb-field"><label for="pb-search">What should it show up for on Google? ${infoButton('Target search (keyword)')}</label>
+        <p class="i-hint">Type what someone would search, or pick a suggestion. We show how many people search it each month in your area and how hard it is to rank for.</p>
+        <div class="pb-inline"><input class="a-input" id="pb-search" placeholder="grief counseling louisville" maxlength="120" /><button type="button" class="a-btn" id="pb-check">Check this search</button></div></div>
+      <div id="pb-result" aria-live="polite"></div>
+      <div class="pb-field" id="pb-create-wrap" hidden><label for="pb-slug">Page address</label><input class="a-input" id="pb-slug" />
+        <button type="button" class="a-btn a-btn-primary" id="pb-create">Create the page</button><p class="i-hint" id="pb-create-status"></p></div>
+    </section>`;
+  const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const seg = (id: string, attr: string, set: (v: string) => void) => $(id).addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(`[data-${attr}]`); if (!b) return;
+    $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); set(b.getAttribute(`data-${attr}`)!);
+  });
+  seg('pb-kind', 'kind', (v) => { st.kind = v as PageKind; $('pb-topic-wrap').hidden = v !== 'service'; });
+  seg('pb-topic', 'topic', (v) => { st.topic = v as typeof st.topic; });
+  $('pb-name').addEventListener('input', () => { ($('pb-slug') as HTMLInputElement).value = slugify(($('pb-name') as HTMLInputElement).value); });
+
+  const fmt = (n: number | null) => (n === null ? 'Not enough data' : `${n.toLocaleString()} a month`);
+  async function check(search: string) {
+    const out = $('pb-result');
+    out.innerHTML = '<p class="i-hint">Checking Google...</p>';
+    $('pb-create-wrap').hidden = true;
+    const { data, error } = await supabase.functions.invoke('check-page-target', { body: { search } });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const body = ctx ? await ctx.json().catch(() => null) : null;
+      out.innerHTML = body?.error === 'daily_limit'
+        ? `<p class="pb-check is-warn">You've checked ${esc(body.checked_today)} searches today. You can check more tomorrow, or pick one you've already checked.</p>`
+        : `<p class="pb-check is-block">${esc(body?.error ?? 'The check didn\'t work. Try again in a minute.')}</p>`;
+      return;
+    }
+    const r = data as CheckResult; st.check = r;
+    const facts = `<p class="pb-facts"><b>${esc(r.search)}</b>: ${fmt(r.monthly_searches)} · ${esc(difficultyLabel(r.difficulty))}${r.difficulty !== null ? ` (${r.difficulty})` : ''}</p>`;
+    const sugg = r.suggestions.length ? `<ul class="pb-sugg">${r.suggestions.map((s) => `<li><button type="button" class="a-link" data-try="${esc(s.search)}">${esc(s.search)}</button> <span class="i-muted">${fmt(s.monthly_searches)}</span></li>`).join('')}</ul>` : '<p class="i-hint">Try adding who it\'s for or where, like "for teens" or your neighborhood.</p>';
+    if (r.result === 'collision' || r.result === 'overlap') {
+      const name = esc(r.conflict?.title ?? 'another');
+      out.innerHTML = `${facts}<div class="pb-block">
+        <p><b>Your ${name} page already aims at this search.</b></p>
+        <p>${r.result === 'overlap'
+          ? `Google treats "${esc(r.search)}" and "${esc(r.conflict?.search)}" as the same: ${esc(r.shared_results)} of the top 10 results are the same pages. Your ${name} page already aims at "${esc(r.conflict?.search)}", so this would compete with it.`
+          : `When two of your pages aim at the same search, Google picks one and often ranks both lower. So we can't create this page for "${esc(r.search)}".`} ${infoButton('Search collision (cannibalization)')}</p>
+        <p>You can:</p>
+        <ul><li><a class="a-link" href="${withBase(`/admin/content/page-builder/?page=${r.conflict?.page_id}`)}">Improve ${name} instead.</a></li>
+          <li>Pick a narrower search. These don't collide:${sugg}</li>
+          ${(await dfy) ? '<li>Ask Therapy Marketing Co. We\'ll suggest the right search for this page.</li>' : ''}</ul></div>`;
+      return;
+    }
+    if (r.result === 'low_demand') {
+      out.innerHTML = `${facts}<div class="pb-warnbox"><p>About ${esc(r.monthly_searches ?? 0)} people search this each month near you. The page can still help visitors who find it from your other pages, but it won't bring many from Google. Continue, or pick a search with more demand?</p>${sugg}</div>`;
+    } else out.innerHTML = `${facts}<p class="pb-check is-ok">No other page aims at this search. You can create the page.</p>`;
+    $('pb-create-wrap').hidden = false;
+  }
+  // A new search needs a new check before the page can be created.
+  $('pb-search').addEventListener('input', () => {
+    if (st.check && ($('pb-search') as HTMLInputElement).value.trim().toLowerCase() !== st.check.search) {
+      st.check = null; $('pb-result').innerHTML = ''; $('pb-create-wrap').hidden = true;
+    }
+  });
+  $('pb-check').addEventListener('click', () => { const s = ($('pb-search') as HTMLInputElement).value.trim(); if (s) void check(s); });
+  $('pb-result').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-try]'); if (!b) return;
+    ($('pb-search') as HTMLInputElement).value = b.dataset.try!; void check(b.dataset.try!);
+  });
+  $('pb-create').addEventListener('click', async () => {
+    const name = ($('pb-name') as HTMLInputElement).value.trim();
+    const slug = ($('pb-slug') as HTMLInputElement).value.trim();
+    if (!name || !slug || !st.check) { $('pb-create-status').textContent = 'Add a page name and check a search first.'; return; }
+    const f: Framework = recommendedFramework(st.kind, st.kind === 'service' ? st.topic : null);
+    const { data, error } = await supabase.rpc('builder_create_page', {
+      p_title: name, p_slug: slug, p_page_type: st.kind === 'service' ? 'Service Hub' : 'Counselor Profile',
+      p_search: st.check.search, p_topic_kind: st.kind === 'service' ? st.topic : null, p_framework: f.id, p_layout: DEFAULT_LAYOUT,
+    });
+    if (error) { $('pb-create-status').textContent = error.message; return; }
+    location.href = withBase(`/admin/content/page-builder/?page=${data}`);
+  });
+}

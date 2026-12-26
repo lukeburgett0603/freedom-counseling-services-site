@@ -1,0 +1,45 @@
+---
+// "Why now": honest urgency only. The practice's own words (the cost of
+// waiting), the real number of counselors taking new clients (from each
+// counselor's availability, so it's always true), and the 988 line, which
+// always shows here. No countdowns, made-up scarcity or guarantees.
+import Ph from './Ph.astro';
+import { renderCopy } from '../../lib/markdown';
+
+interface Props {
+  heading: string;
+  body: string;
+  openings: number;
+  action: { label: string; href: string };
+  surface?: boolean;
+}
+const { heading, body, openings, action, surface = false } = Astro.props;
+const openLine = openings === 1 ? '1 counselor is taking new clients right now.' : openings > 1 ? `${openings} counselors are taking new clients right now.` : '';
+---
+
+{heading && (
+  <section class:list={['s-section', 'ub', { 'ub-band': surface }]}>
+    <div class="s-wrap s-reveal ub-grid">
+      <div>
+        <h2>{heading}</h2>
+        {body && <div class="s-rich ub-body" set:html={renderCopy(body)} />}
+      </div>
+      <div class="ub-side">
+        {openLine && <p class="ub-open"><Ph name="calendar-check" />{openLine}</p>}
+        <a class="s-btn s-btn-primary" href={action.href}>{action.label}</a>
+        <p class="ub-crisis"><Ph name="lifebuoy" /><span>In crisis? Call or text <strong>988</strong>, or call <strong>911</strong>.</span></p>
+      </div>
+    </div>
+  </section>
+)}
+
+<style>
+  .ub-band { background: var(--tint); }
+  .ub-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; align-items: center; }
+  .ub-body { margin-top: 16px; font-size: 1.08rem; }
+  .ub-side { display: grid; gap: 16px; justify-items: start; padding: 28px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  .ub-open { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+  .ub-open :global(.ph), .ub-crisis :global(.ph) { color: var(--accent); font-size: 1.3rem; flex: none; }
+  .ub-crisis { display: flex; gap: 10px; align-items: center; font-size: 0.92rem; color: var(--muted); }
+  @media (max-width: 1023px) { .ub-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>

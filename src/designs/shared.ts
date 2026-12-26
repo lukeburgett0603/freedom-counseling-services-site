@@ -44,7 +44,7 @@ export function personCards(allPages: Page[], allBlocks: Map<string, BlockValues
 // "$50 to $160" (or "$115" when everyone charges the same), or null when
 // no rates are published.
 export function rateRange(allPages: Page[]): string | null {
-  const rates = counselorPages(allPages).map((p) => p.session_rate_usd).filter((r): r is number => r !== null);
+  const rates = counselorPages(allPages).map((p) => p.session_rate_usd).filter((r): r is number => typeof r === 'number' && Number.isFinite(r));
   if (!rates.length) return null;
   const lo = Math.min(...rates);
   const hi = Math.max(...rates);
@@ -115,7 +115,7 @@ export function teamCards(
 }
 
 export function rangeOf(cards: PersonCard[]): string | null {
-  const rates = cards.map((c) => c.rate).filter((r): r is number => r !== null);
+  const rates = cards.map((c) => c.rate).filter((r): r is number => typeof r === 'number' && Number.isFinite(r));
   if (!rates.length) return null;
   const lo = Math.min(...rates);
   const hi = Math.max(...rates);

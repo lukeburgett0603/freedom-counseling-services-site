@@ -94,7 +94,7 @@ if (teamMode === 'top' || teamMode === 'all') {
 
   <FactsStrip items={list('facts').map((i) => ({ icon: i.icon || 'check-circle', text: f(i.text) }))} />
 
-  {teamMode === 'top' && <PeopleCards heading={t('team.heading')} lede={t('team.lede')} people={people} note={t('team.note')} />}
+  {teamMode === 'top' && <PeopleCards heading={t('team.heading')} lede={t('team.lede')} people={people} note={t('team.note')} atTop />}
 
   {t('links.heading') && <LinkCards heading={t('links.heading')} lede={t('links.lede')} items={list('links.items').map((i) => ({ title: i.title, text: f(i.text), href: i.href }))} />}
 

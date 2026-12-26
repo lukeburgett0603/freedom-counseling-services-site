@@ -198,6 +198,20 @@ export interface Page {
   // Edited on admin/content/page-copy.astro, tier-gated like
   // hero_subhead. See 0038_hero_headline.sql.
   hero_headline: string | null;
+  // Page Builder (migration 0110). A page with a framework renders with
+  // src/designs/framework.astro; null keeps its older design.
+  framework?: string | null;
+  layout?: string | null;
+  section_styles?: Record<string, Record<string, string>>;
+  topic_kind?: 'problem' | 'goal' | 'approach' | null;
+  created_in_builder?: boolean;
+  first_published_at?: string | null;
+  // Counselor core facts (Counselor settings is the single source).
+  license_state?: string | null;
+  school?: string | null;
+  trainings?: string[];
+  ages?: string[];
+  in_person?: boolean;
   // Which Hero.astro layout this page uses. 'default' (today's
   // side-by-side image/aside) is the default for every page on every
   // client site; 'overlay' is opt-in per page - a full-bleed background

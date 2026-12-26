@@ -1,0 +1,50 @@
+---
+// Short lines in one of three looks (Page Builder list style): cards,
+// rows, or numbered steps. Used for "the struggle", "who it helps" and the
+// plan's steps. Each item is a short line; steps may also have a title.
+import Ph from './Ph.astro';
+
+interface Props {
+  heading: string;
+  lede?: string;
+  items: { title?: string; text: string }[];
+  variant?: 'cards' | 'rows' | 'steps';
+  surface?: boolean;
+  icon?: string;
+  action?: { label: string; href: string };
+}
+const { heading, lede, items: all, variant = 'cards', surface = false, icon = 'check-circle', action } = Astro.props;
+const items = all.filter((i) => i.text || i.title);
+---
+
+{heading && items.length > 0 && (
+  <section class:list={['s-section', 'il', `il-${variant}`, { 'il-band': surface }]}>
+    <div class="s-wrap s-reveal">
+      <h2>{heading}</h2>
+      {lede && <p class="s-lede">{lede}</p>}
+      {variant === 'steps' ? (
+        <ol>{items.map((i, n) => <li><span class="il-n">{n + 1}</span><div>{i.title && <h3>{i.title}</h3>}<p>{i.text}</p></div></li>)}</ol>
+      ) : (
+        <ul>{items.map((i) => <li><Ph name={icon} /><div>{i.title && <h3>{i.title}</h3>}<span>{i.text}</span></div></li>)}</ul>
+      )}
+      {action && <a class="s-btn s-btn-primary il-action" href={action.href}>{action.label}</a>}
+    </div>
+  </section>
+)}
+
+<style>
+  .il-band { background: var(--tint); }
+  ul, ol { list-style: none; padding: 0; margin-top: 28px; }
+  h3 { font-size: 1.05rem; margin-bottom: 4px; }
+  .il-cards ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; }
+  .il-cards li { display: flex; gap: 12px; align-items: flex-start; font-size: 1.06rem; padding: 16px 20px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  .il-rows ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .il-rows li { display: flex; gap: 12px; align-items: flex-start; font-size: 1.08rem; padding: 16px 0; border-top: 1px solid var(--line); }
+  li :global(.ph) { font-size: 1.3rem; color: var(--accent); margin-top: 2px; flex: none; }
+  .il-steps ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+  .il-steps li { display: grid; gap: 12px; align-content: start; }
+  .il-n { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent-tint); color: var(--accent-strong); }
+  .il-steps p { color: var(--muted); }
+  .il-action { margin-top: 32px; }
+  @media (max-width: 767px) { .il-cards ul, .il-rows ul { grid-template-columns: minmax(0, 1fr); } }
+</style>

@@ -98,7 +98,7 @@ const magnet = STATIC_EXPORT ? null : await getLeadMagnetForPage(pageId);
 
           {magnet.image_url && (
             <div class="relative min-h-[220px] md:min-h-full">
-              <img src={magnet.image_url} alt={magnet.image_alt ?? ''} loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover" />
+              <img src={magnet.image_url} alt={magnet.image_alt ?? ''} width="600" height="400" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover" />
               {magnet.image_credit_name && magnet.image_credit_url && (
                 <a
                   href={magnet.image_credit_url}
