@@ -68,7 +68,7 @@ const top = (pageKind: PageKind): FrameworkSection => ({
   kind: 'top',
   required: true,
   blocks: [
-    { section: 'Top of page', key: 'hero.eyebrow', label: pageKind === 'profile' ? 'Small label above the name' : 'Small label above the headline', kind: 'text', maxLength: 70, fallback: '' },
+    { section: 'Top of page', key: 'hero.eyebrow', label: pageKind === 'profile' ? 'Small label above the name (optional)' : 'Small label above the headline (optional)', kind: 'text', maxLength: 70, fallback: '' },
     { section: 'Top of page', key: 'hero.subhead', label: pageKind === 'profile' ? 'Who they help (a sentence or two)' : 'Line under the headline', kind: 'text', maxLength: 220 },
     { section: 'Top of page', key: 'hero.trust', label: 'Trust line under the button', kind: 'text', maxLength: 90, fallback: '', help: 'Only what is true, like "Licensed in Kentucky · In person and online · Usually seen within a week".' },
     { section: 'Top of page', key: 'hero.image', label: 'Photo', kind: 'image', fallback: null, help: 'A warm, real photo. Describe it for people who can\'t see it.' },

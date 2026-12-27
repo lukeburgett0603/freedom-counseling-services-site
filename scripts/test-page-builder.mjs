@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { FRAMEWORKS, frameworkBlocks, recommendedFramework, carryOver, FRAMEWORK_BY_ID } from '../src/designs/frameworks.ts';
 import { LAYOUTS, resolveStyles, topStylesFor, STYLE_OPTIONS } from '../src/designs/layouts.ts';
 import { core, placeWords, sameMeaning, lookAlike, sharedResults } from '../supabase/functions/_shared/searchTargets.ts';
+import { eyebrowWarning, TERM_NOTES } from '../src/designs/frameworkNotes.ts';
 import { runPageChecks, canPublish, containsSearch, difficultyLabel } from '../src/lib/pageChecks.ts';
 
 let failed = 0;
@@ -97,4 +98,13 @@ ok(sameMeaning('Teen Counseling', teen, lou).map((p) => p.id).join() === '4', "t
 ok(sameMeaning('teen counseling lexington', teen, lou).length === 0, 'another city is still a different search');
 
 if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); process.exit(1); }
+// Small label above the headline: warns (never blocks) on repeats and length.
+{
+  const fail = (m) => { console.error('FAIL', m); process.exit(1); };
+  if (!eyebrowWarning('EMDR therapy · Louisville, KY and online', 'EMDR Therapy in Louisville, KY').includes('repeats')) fail('eyebrow repeat not caught');
+  if (eyebrowWarning('Ages 12 to 18 · In person and online', 'Teen Counseling in Louisville, KY')) fail('good eyebrow warned');
+  if (eyebrowWarning('', 'Teen Counseling')) fail('empty eyebrow warned');
+  if (!eyebrowWarning('In person at our Middletown office and online anywhere in Kentucky', 'Teen Counseling').includes('long')) fail('long eyebrow not caught');
+  for (const t of ['H1 / page headline', 'Small label above the headline', 'Small label above the name']) if (!TERM_NOTES[t] || /\u2014/.test(TERM_NOTES[t])) fail(`note missing or has an em-dash: ${t}`);
+}
 console.log(`Page Builder: ${FRAMEWORKS.length} frameworks x ${LAYOUTS.length} layouts x every top style passed.`);

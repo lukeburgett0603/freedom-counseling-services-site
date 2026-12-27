@@ -30,7 +30,7 @@ import {
   TOP_STYLE_LABELS, LIST_STYLE_LABELS, SURFACE_LABELS, type SectionStyle,
 } from '../designs/layouts';
 import {
-  SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, LAYOUT_INTRO, PUBLISH_HEADER, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
+  SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, eyebrowWarning, LAYOUT_INTRO, PUBLISH_HEADER, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
 } from '../designs/frameworkNotes';
 import { runPageChecks, canPublish, difficultyLabel, type PageCheck } from './pageChecks';
 
@@ -269,7 +269,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
           ${s.kind === 'faq' ? `<p class="pb-auto">Questions are written under FAQs on Your website. <a class="a-link" href="${withBase(`/admin/content/page-copy/?page=${page!.id}#faqs`)}">Edit questions</a>${related.length ? `<br>People also search: ${related.slice(0, 5).map(esc).join(', ')}` : ''}</p>` : ''}
           ${s.kind === 'related' ? '<p class="pb-auto">The list fills in from your articles on this topic.</p>' : ''}
           ${s.kind === 'urgency' ? '<p class="pb-auto">The number of counselors taking new clients and the 988 crisis line are added for you.</p>' : ''}
-          <div class="pb-fields">${s.blocks.filter((b) => !(s.id === 'top' && b.key === 'hero.image' && kind === 'profile')).map(fieldHtml).join('')}</div>
+          <div class="pb-fields">${s.blocks.filter((b) => !(s.id === 'top' && (b.key === 'hero.eyebrow' || (b.key === 'hero.image' && kind === 'profile')))).map(fieldHtml).join('')}</div>
           ${s.optional ? `<button type="button" class="a-link pb-remove" data-disable="${s.id}">Take this section off the page</button>` : ''}
         </div>` : ''}
       </li>`;
@@ -284,9 +284,28 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       ${nt.search ? `<div class="is-search"><dt>Google and AI search ${infoButton('Answer first')}</dt><dd>${esc(nt.search)}</dd></div>` : ''}
     </dl>`;
   }
+  function eyebrowField() {
+    const profile = kind === 'profile';
+    const n = profile ? TOP_NOTES.eyebrowProfile : TOP_NOTES.eyebrow;
+    const v = String(state.blocks.get('hero.eyebrow') ?? '');
+    const warn = eyebrowWarning(v, state.h1 || page!.title);
+    return `<div class="pb-field">
+        <label for="pb-f-eyebrow">${profile ? 'Small label above the name (optional)' : 'Small label above the headline (optional)'} ${infoButton(profile ? 'Small label above the name' : 'Small label above the headline')}</label>
+        <input class="a-input" id="pb-f-eyebrow" data-block="hero.eyebrow" value="${esc(v)}" maxlength="70" />
+        <p class="i-hint pb-warn" id="pb-eyebrow-warn" role="status"${warn ? '' : ' hidden'}>${esc(warn)}</p>
+        <p class="i-hint"><b>Why:</b> ${esc(n.why)} <b>Change:</b> ${esc(n.change)} <b>Leave:</b> ${esc(n.leave)} <b>Search:</b> ${esc(n.search ?? '')}</p>
+      </div>`;
+  }
+  function updateEyebrowWarn() {
+    const el = document.getElementById('pb-eyebrow-warn');
+    if (!el) return;
+    const w = eyebrowWarning(String(state.blocks.get('hero.eyebrow') ?? ''), state.h1 || page!.title);
+    el.textContent = w; el.hidden = !w;
+  }
   function topBody() {
     const h = TOP_NOTES.headline;
     return `<p class="pb-intro">${esc(TOP_INTRO)} ${infoButton('Above the fold')}</p>
+      ${eyebrowField()}
       <div class="pb-field">
         <label for="pb-h1">Page headline ${infoButton('H1 / page headline')}</label>
         ${searchFieldsOpen
@@ -397,13 +416,14 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   });
   sections.addEventListener('input', (e) => {
     const el = e.target as HTMLInputElement;
-    if (el.id === 'pb-h1') { state.h1 = el.value; markDirty(); return; }
+    if (el.id === 'pb-h1') { state.h1 = el.value; updateEyebrowWarn(); markDirty(); return; }
     if (el.dataset.block) {
       if (el.dataset.part) {
         const img = { ...((state.blocks.get(el.dataset.block) as Record<string, string> | null) ?? {}) };
         img[el.dataset.part] = el.value;
         state.blocks.set(el.dataset.block, img.url || img.alt ? img : null);
       } else state.blocks.set(el.dataset.block, el.value);
+      if (el.dataset.block === 'hero.eyebrow') updateEyebrowWarn();
       markDirty(); return;
     }
     if (el.dataset.row) {

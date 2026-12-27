@@ -122,6 +122,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   .pb-block { padding: 14px; border-radius: 10px; background: var(--a-bad-soft); border: 1px solid var(--a-bad-line); font-size: 14px; }
   .pb-block p { margin: 0 0 8px; }
   .pb-block ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+  .pb-warn { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--a-warn-soft); border: 1px solid var(--a-warn-line); color: var(--a-text); }
+  .pb-warn[hidden] { display: none; }
   .pb-warnbox { padding: 14px; border-radius: 10px; background: var(--a-warn-soft); border: 1px solid var(--a-warn-line); font-size: 14px; }
   .pb-sugg { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
   @media (max-width: 1180px) { .pb-grid { grid-template-columns: minmax(0, 1fr) 280px; } }

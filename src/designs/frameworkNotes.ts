@@ -20,7 +20,9 @@ export const TERM_NOTES: Record<string, string> = {
   Conversion: 'When a visitor takes the step you want, like sending the request form.',
   'Social proof': 'Signs that others trust you: your license, training, colleagues who recommend you, years in practice.',
   'Target search (keyword)': 'The search on Google you want this page to show up for, like "anxiety counseling Louisville".',
-  'H1 / page headline': 'The big heading at the top. Google reads it to understand what the page is about, so each page has exactly one.',
+  'H1 / page headline': 'The big heading at the top. It\'s the first thing visitors and Google read. Say what help this is, who it\'s for, and where, like "Teen counseling in Louisville, KY". Put your target search first if it reads naturally. Keep it under about 10 words. Every page has exactly one.',
+  'Small label above the headline': 'A short line in small capitals above the headline. Use it for one fact the headline doesn\'t say: how you meet ("In person and online"), who it\'s for ("For teens 12 to 18 and their parents"), or where ("Middletown office"). It\'s optional. Google reads it as ordinary text, so don\'t repeat your target search here.',
+  'Small label above the name': 'A short line in small capitals above your name. Use it for your main specialties, like "Grief, trauma, anxiety". If you leave it empty, your license shows here from Counselor settings.',
   'H2 / section heading': 'The heading at the start of each section. Google and AI assistants use these to see the page\'s main points.',
   'Google title (title tag)': 'The blue link people click in Google\'s results.',
   'Google snippet (meta description)': 'The two lines under that link. They don\'t change your ranking, but they help people decide to click.',
@@ -35,7 +37,9 @@ export const TERM_NOTES: Record<string, string> = {
 export const TOP_INTRO = 'The top of the page follows the same rules on every page. It\'s the part people spend the most time on, so it has to answer two questions fast: am I in the right place, and what do I do next?';
 
 /** Notes for each piece of the top of the page (section B). */
-export const TOP_NOTES: Record<'headline' | 'subhead' | 'button' | 'trust' | 'photo', SectionNote> = {
+export const TOP_NOTES: Record<'headline' | 'eyebrow' | 'eyebrowProfile' | 'subhead' | 'button' | 'trust' | 'photo', SectionNote> = {
+  eyebrow: { why: 'It answers a practical question before the visitor even reads the headline.', change: 'One fact, 2 to 6 words. Use · between two short facts.', leave: 'The headline\'s words, slogans, and full sentences. If there\'s nothing to add, leave it empty.', search: 'No search words needed here. They go in the headline.' },
+  eyebrowProfile: { why: 'It tells visitors at a glance what you help with.', change: 'Your main specialties, like "Grief, trauma, anxiety".', leave: 'Your license. If you leave this empty, it shows here from Counselor settings.', search: 'No search words needed here. They go in your name and the line under it.' },
   headline: { why: 'Most visitors decide within seconds whether to keep reading.', change: 'Who you help and with what, using your target search, for example "Anxiety counseling in Louisville".', leave: 'Clever slogans. Clear beats clever here.', search: 'Your target search goes here, as close to the start as reads naturally.' },
   subhead: { why: 'It answers "why you?" right after "is this for me?"', change: 'One or two sentences in a client\'s words about what working with you is like.', leave: 'Lists of credentials. They come later.', search: 'Use a related search here if it fits naturally.' },
   button: { why: 'One clear next step gets more people to take it. Two buttons split their attention.', change: 'The words, if you like ("Request an appointment" works well).', leave: 'A second button beside it.' },
@@ -125,3 +129,19 @@ export const PUBLISH_OK = 'Everything checks out. Publish now? Your site updates
 /** Shown before switching the framework or layout of a page that's live (approved wording, section C). */
 export const SWITCH_WARNING = 'This page is showing up on Google. Changing its framework or layout is fine, but rankings can move for a few weeks while Google re-reads it. Your words carry over where the sections match; anything that doesn\'t fit is set aside so you can bring it back.';
 export const BRING_BACK = (date: string) => `Bring back the version from ${date}? Your current words are saved as a draft first.`;
+
+/** Small label limits (approved 12/27/2026): a gentle warning, never a block. */
+export const EYEBROW_MAX = 45;
+const LABEL_SKIP = new Set(['and', 'or', 'the', 'a', 'an', 'in', 'of', 'for', 'to', 'with', 'at', 'on', 'by', 'our', 'your']);
+const labelWords = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !LABEL_SKIP.has(w));
+
+/** The warning to show under the small label, or '' when it's fine. */
+export function eyebrowWarning(label: string, headline: string): string {
+  const words = labelWords(label);
+  if (!words.length) return '';
+  const head = new Set(labelWords(headline));
+  const shared = words.filter((w) => head.has(w)).length;
+  if (shared >= 2 && shared / words.length >= 0.6) return 'This repeats most of your headline. Try a fact the headline doesn\'t say.';
+  if (label.trim().length > EYEBROW_MAX) return `This is long for a small label. Aim for under ${EYEBROW_MAX} characters.`;
+  return '';
+}
