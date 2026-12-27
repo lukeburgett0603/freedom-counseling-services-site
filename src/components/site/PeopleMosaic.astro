@@ -53,6 +53,11 @@ const layout = people.length >= 6 ? 'six' : people.length === 5 ? 'five' : peopl
   /* Two or three: side by side, slightly tall. */
   .pm-few { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .pm-few figure { aspect-ratio: 4 / 5; }
+  /* Three: a tall portrait on the left, two squares stacked on the right,
+     so a small team still fills the top of the page. */
+  .pm-few:has(> figure:nth-child(3)) { grid-auto-flow: row; grid-template-columns: 1.25fr 1fr; width: 100%; }
+  .pm-few:has(> figure:nth-child(3)) figure { aspect-ratio: 1; }
+  .pm-few:has(> figure:nth-child(3)) .pm-0 { grid-row: 1 / 3; aspect-ratio: auto; }
   /* One: a single portrait. */
   .pm-one { max-width: 320px; }
   .pm-one figure { aspect-ratio: 4 / 5; }

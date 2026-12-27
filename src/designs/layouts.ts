@@ -27,8 +27,10 @@ export interface Layout {
   description: string;
   /** Defaults when a section has no style of its own. */
   defaults: { top: Record<PageKind, TopStyle>; list: ListStyle; quote: QuoteStyle };
-  /** How plain prose sections alternate down the page. */
-  prose: ('split' | 'stack')[];
+  /** How text sections are drawn: one shape per layout, never alternating.
+   * rows: heading left, words right (Calm); cards: a centered statement,
+   * then numbered cards (Warm); column: one narrow reading column (Direct). */
+  prose: 'rows' | 'cards' | 'column';
   /** Tint every other eligible section (warm), or only where chosen. */
   bands: 'alternate' | 'chosen';
   /** Tighter vertical rhythm (direct). */
@@ -39,18 +41,18 @@ export const LAYOUTS: Layout[] = [
   {
     id: 'calm',
     name: 'Calm and spacious',
-    description: 'Big, clear type and lots of space. Sections take turns left and right. Good for a quiet, reassuring feel.',
+    description: 'Big, clear type and lots of space. Headings sit beside their words in tidy rows. Good for a quiet, reassuring feel.',
     defaults: { top: { home: 'photo', service: 'photo', profile: 'photo' }, list: 'rows', quote: 'centered' },
-    prose: ['split', 'stack'],
+    prose: 'rows',
     bands: 'chosen',
     compact: false,
   },
   {
     id: 'warm',
     name: 'Warm and personal',
-    description: 'Photos lead and faces come early. Good for practices where the people are the draw.',
+    description: 'Faces come first, with soft color bands and cards. Good for practices where the people are the draw.',
     defaults: { top: { home: 'faces', service: 'faces', profile: 'photo' }, list: 'cards', quote: 'photo' },
-    prose: ['stack', 'split'],
+    prose: 'cards',
     bands: 'alternate',
     compact: false,
   },
@@ -59,7 +61,7 @@ export const LAYOUTS: Layout[] = [
     name: 'Clear and direct',
     description: 'A short top with the form right beside it. The fastest path to Request. Good for visitors who already know what they want.',
     defaults: { top: { home: 'form', service: 'form', profile: 'form' }, list: 'rows', quote: 'centered' },
-    prose: ['stack', 'stack'],
+    prose: 'column',
     bands: 'chosen',
     compact: true,
   },

@@ -20,6 +20,7 @@ import FactsStrip from '../components/site/FactsStrip.astro';
 import QuoteLinks from '../components/site/QuoteLinks.astro';
 import ItemList from '../components/site/ItemList.astro';
 import ProseSplit from '../components/site/ProseSplit.astro';
+import ProseGroup from '../components/site/ProseGroup.astro';
 import StatementBand from '../components/site/StatementBand.astro';
 import PeopleCards from '../components/site/PeopleCards.astro';
 import InfoPair from '../components/site/InfoPair.astro';
@@ -87,9 +88,9 @@ const profileFacts = kind === 'profile' ? [
   { icon: page.telehealth_available ? 'video-camera' : 'house-line', text: page.in_person === false ? 'Online' : page.telehealth_available ? 'In person or online' : 'In person' },
 ].filter(Boolean) as { icon: string; text: string }[] : [];
 
-// Prose sections take turns between the layout's two shapes.
-let proseTurn = 0;
-const proseShape = () => layout.prose[proseTurn++ % layout.prose.length];
+// One text shape per layout (never alternating): a single text section is
+// a split (Calm), a centered statement (Warm) or a column (Direct).
+const proseShape = () => (layout.prose === 'rows' ? 'split' : layout.prose === 'cards' ? 'center' : 'stack') as 'split' | 'center' | 'stack';
 const tint = (s: FrameworkSection) => styles[s.id]?.surface === 'tint';
 const nextKind = (i: number) => sections[i + 1]?.kind;
 const prevKind = (i: number) => sections[i - 1]?.kind;
@@ -133,7 +134,7 @@ const prevKind = (i: number) => sections[i - 1]?.kind;
           return <ProseSplit heading={t(`${p}.heading`)} body={f(t(`${p}.body`))} layout={proseShape()} tint={tint(s)} />;
         }
         case 'prose-list':
-          return list('sections').map((x) => <ProseSplit heading={x.heading} body={f(x.body)} layout={proseShape()} tint={tint(s)} />);
+          return <ProseGroup items={list('sections').map((x) => ({ heading: x.heading, body: f(x.body) }))} variant={layout.prose} tint={tint(s)} />;
         case 'steps':
           return <ItemList heading={t('start.heading')} items={list('start.steps').map((x) => ({ title: x.title, text: f(x.text) }))} variant={st.list} surface={tint(s)} action={toForm} />;
         case 'team':
@@ -180,7 +181,7 @@ const prevKind = (i: number) => sections[i - 1]?.kind;
 
 <style>
   .fw-compact :global(.s-section) { padding-top: calc(var(--section-y) * 0.7); padding-bottom: calc(var(--section-y) * 0.7); }
-  .fw-intro { display: grid; align-content: center; gap: 0; padding-top: 24px; }
+  .fw-intro { display: grid; align-content: center; gap: 0; }
   .fw-eyebrow { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
   .fw-intro h1 { font-size: clamp(2.1rem, 3.6vw, 3rem); font-weight: 800; line-height: 1.08; }
   .fw-sub { font-size: 1.2rem; margin-top: 22px; color: var(--muted); max-width: 46ch; }

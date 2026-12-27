@@ -18,7 +18,7 @@ const items = all.filter((i) => i.text || i.title);
 ---
 
 {heading && items.length > 0 && (
-  <section class:list={['s-section', 'il', `il-${variant}`, { 'il-band': surface }]}>
+  <section class:list={['s-section', 'il', `il-${variant}`, { 'il-band': surface, 's-band': surface }]}>
     <div class="s-wrap s-reveal">
       <h2>{heading}</h2>
       {lede && <p class="s-lede">{lede}</p>}

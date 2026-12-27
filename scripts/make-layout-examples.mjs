@@ -34,10 +34,19 @@ function label(cls, layout, proseSeen) {
   if (has('fs')) return { title: 'Quick facts', text: 'Two to four short facts right under the top, like price and online sessions.' };
   if (has('il')) return { title: `A list shown as ${LIST_STYLE_LABELS[layout.defaults.list].toLowerCase()}`, text: 'Lines a visitor can skim, like the signs they may notice.' };
   if (has('ps')) {
-    const turns = new Set(layout.prose).size > 1;
-    return proseSeen === 0
-      ? { title: turns ? 'Sections take turns left and right' : 'Sections stack one above the other', text: turns ? 'A heading on one side, the words on the other, then the other way round.' : 'Each heading sits above its words. Quicker to read straight down.' }
-      : null;
+    if (proseSeen !== 0) return null;
+    return layout.prose === 'rows'
+      ? { title: 'Headings beside their words', text: 'Each text section lines up: heading on the left, words on the right.' }
+      : layout.prose === 'cards'
+        ? { title: 'A centered statement', text: 'One short section set in the middle, on a soft color band.' }
+        : { title: 'One reading column', text: 'Each heading sits above its words. Quick to read straight down.' };
+  }
+  if (has('pg')) {
+    return layout.prose === 'rows'
+      ? { title: 'How you help, in rows', text: 'Each step on its own line, lined up with the sections above.' }
+      : layout.prose === 'cards'
+        ? { title: 'How you help, as numbered cards', text: 'Each step in its own card, side by side.' }
+        : { title: 'How you help, in the same column', text: 'Smaller headings, so it reads as one section.' };
   }
   if (has('pc')) return { title: 'Your counselors', text: 'Photos and a line about each counselor, linking to their page.' };
   if (has('ip')) return { title: 'What to expect, beside the price', text: 'The first session and the cost, side by side.' };

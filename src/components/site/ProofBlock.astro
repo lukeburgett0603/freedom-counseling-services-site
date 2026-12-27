@@ -18,7 +18,7 @@ const endorsements = rawEnd.filter((e) => e.quote && e.name);
 ---
 
 {heading && (facts.length > 0 || endorsements.length > 0) && (
-  <section class:list={['s-section', 'pf', `pf-${variant}`, { 'pf-band': surface }]}>
+  <section class:list={['s-section', 'pf', `pf-${variant}`, { 'pf-band': surface, 's-band': surface }]}>
     <div class="s-wrap s-reveal">
       <h2>{heading}</h2>
       {facts.length > 0 && <ul class="pf-facts">{facts.map((f) => <li><Ph name="seal-check" /><span>{f}</span></li>)}</ul>}

@@ -22,26 +22,29 @@ interface Props {
 
 const { heading, lede, people, note, allLink, headingLevel = 'h2', atTop = false } = Astro.props;
 const H = headingLevel;
+// Three or fewer counselors sit beside the heading (only when there is one).
+const side = !!heading && people.length <= 3;
+// One full row for 4 or 5; 6 or more wrap 3 across.
+const cols = people.length >= 6 ? 3 : Math.min(people.length, 5);
 ---
 
 {people.length > 0 && (
-  <section class="s-section pc">
-    <div class="s-wrap s-reveal">
+  <section class:list={['s-section', 'pc', { 'pc-side': side, [`pc-n${people.length}`]: side }]}>
+    <div class="s-wrap s-reveal pc-grid">
       {heading && (
         <div class="pc-head">
-          <div>
-            <H class="pc-h">{heading}</H>
-            {lede && <p class="s-lede">{lede}</p>}
-          </div>
-          {allLink && <a class="s-btn s-btn-ghost" href={withBase(allLink.href)}>{allLink.label}</a>}
+          <H class="pc-h">{heading}</H>
+          {lede && <p class="s-lede">{lede}</p>}
+          {side && note && <p class="pc-note">{note}</p>}
+          {allLink && <a class="s-btn s-btn-ghost pc-all" href={withBase(allLink.href)}>{allLink.label}</a>}
         </div>
       )}
-      <ul class="pc-row" style={`--n:${people.length}`}>
+      <ul class="pc-row" style={`--n:${people.length};--cols:${cols}`}>
         {people.map((p, i) => (
           <li>
             <a class="pc-card" href={p.href}>
               {p.photo ? (
-                <Image src={p.photo.url} alt={p.photo.alt || p.name} inferSize widths={[240, 360, 480]} sizes="(max-width: 1023px) 72vw, 240px" loading={atTop && i === 0 ? 'eager' : 'lazy'} fetchpriority={atTop && i === 0 ? 'high' : undefined} style={`object-position:${p.photo.focus ?? 'var(--headshot-focus)'}`} />
+                <Image src={p.photo.url} alt={p.photo.alt || p.name} inferSize widths={[240, 360, 480]} sizes="(max-width: 1023px) 72vw, 280px" loading={atTop && i === 0 ? 'eager' : 'lazy'} fetchpriority={atTop && i === 0 ? 'high' : undefined} style={`object-position:${p.photo.focus ?? 'var(--headshot-focus)'}`} />
               ) : <div class="pc-noimg" aria-hidden="true" />}
               <div class="pc-body">
                 <span class="pc-name">{p.name}</span>
@@ -53,16 +56,21 @@ const H = headingLevel;
           </li>
         ))}
       </ul>
-      {note && <p class="pc-note">{note}</p>}
+      {!side && note && <p class="pc-note">{note}</p>}
     </div>
   </section>
 )}
 
 <style>
-  .pc-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 36px; }
+  /* Four or more counselors: heading, lede and link on top, then one full row
+     (4 or 5 across; 6 or more wrap 3 across). Three or fewer: the heading,
+     lede and link sit to the left and the cards fill the right, so a short
+     team never leaves an empty half row. */
+  .pc-head { display: grid; justify-items: start; gap: 14px; margin-bottom: 36px; max-width: 720px; }
+  .pc-head .s-lede { margin: 0; }
+  .pc-all { margin-top: 6px; }
   .pc-h { font-size: clamp(1.75rem, 2.6vw, 2.4rem); }
-  /* Five columns at most, and cards keep that width with fewer people. */
-  .pc-row { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+  .pc-row { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 18px; }
   .pc-card { height: 100%; background: var(--surface); border-radius: var(--radius-card); overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; text-decoration: none; transition: transform 0.2s; }
   .pc-card:hover { transform: translateY(-3px); }
   .pc-card img, .pc-noimg { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: var(--tint); }
@@ -72,10 +80,20 @@ const H = headingLevel;
   .pc-who { font-size: 0.9rem; line-height: 1.45; color: var(--muted); flex: 1; }
   .pc-rate { font-weight: 700; font-size: 0.95rem; }
   .pc-note { margin-top: 22px; color: var(--muted); font-size: 0.95rem; }
-  @media (min-width: 1024px) { .pc-row:has(> li:nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .pc-head .pc-note { margin-top: 0; }
+  @media (min-width: 1024px) {
+    .pc-side .pc-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 56px; align-items: center; }
+    .pc-side .pc-head { margin-bottom: 0; }
+    .pc-side .pc-row { grid-template-columns: repeat(var(--n), 236px); }
+    /* One or two: the cards fill the right side instead of leaving a gap. */
+    .pc-n1 .pc-grid, .pc-n2 .pc-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+    .pc-n2 .pc-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pc-n1 .pc-row { grid-template-columns: minmax(0, 1fr); }
+    .pc-n1 .pc-card { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .pc-n1 .pc-body { padding: 28px; justify-content: center; }
+  }
   @media (max-width: 1023px) {
     .pc-row { grid-template-columns: repeat(var(--n), 72%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
     .pc-row > li { scroll-snap-align: start; }
-    .pc-head { flex-direction: column; align-items: start; }
   }
 </style>

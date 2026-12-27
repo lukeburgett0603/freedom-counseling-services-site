@@ -8,10 +8,12 @@ const { heading, text, action } = Astro.props;
 
 {heading && (
   <section class="s-section cb">
-    <div class="s-wrap s-reveal cb-box">
-      <h2>{heading}</h2>
-      {text && <p>{text}</p>}
-      <a class="s-btn s-btn-primary" href={action.href}>{action.label}</a>
+    <div class="s-wrap s-reveal">
+      <div class="cb-box">
+        <h2>{heading}</h2>
+        {text && <p>{text}</p>}
+        <a class="s-btn s-btn-primary" href={action.href}>{action.label}</a>
+      </div>
     </div>
   </section>
 )}

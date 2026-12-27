@@ -9,7 +9,7 @@ import { renderCopy } from '../../lib/markdown';
 interface Props {
   heading: string;
   body: string; // markdown
-  layout?: 'stack' | 'split' | 'aside';
+  layout?: 'stack' | 'split' | 'aside' | 'center';
   surface?: boolean;
   // Page Builder "Soft color" background (the practice's tint).
   tint?: boolean;
@@ -23,7 +23,7 @@ const id = Astro.props.id ?? heading?.toLowerCase().replace(/&/g, 'and').replace
 ---
 
 {heading && body && (
-  <section class:list={['s-section', 'ps', `ps-${layout}`, { 'ps-surface': surface, 's-band': surface, 'ps-tint': tint }]} id={id}>
+  <section class:list={['s-section', 'ps', `ps-${layout}`, { 'ps-surface': surface, 'ps-tint': tint, 's-band': surface || tint }]} id={id}>
     <div class="s-wrap ps-grid s-reveal">
       {layout === 'aside' ? (
         <Fragment>
@@ -45,10 +45,13 @@ const id = Astro.props.id ?? heading?.toLowerCase().replace(/&/g, 'and').replace
   .ps-tint { background: var(--tint); }
   .ps-stack .ps-grid > * { max-width: 760px; }
   .ps-stack .ps-body { margin-top: 18px; }
+  .ps-center .ps-grid { max-width: 760px; margin-inline: auto; text-align: center; }
+  .ps-center .ps-body { margin-top: 18px; }
   .ps-split .ps-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; }
   .ps-aside .ps-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; align-items: start; }
   .ps-gap { margin-top: 18px; }
   .ps-body { font-size: 1.08rem; }
+  .ps-split h2 { font-size: clamp(1.5rem, 2.2vw, 2rem); }
   @media (max-width: 1023px) {
     .ps-split .ps-grid, .ps-aside .ps-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   }

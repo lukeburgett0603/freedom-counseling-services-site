@@ -1,0 +1,67 @@
+---
+// Several short heading + text pairs drawn as one section (Page Builder
+// "How we help" and similar). One shape per layout, so the page reads as
+// designed rather than as separate blocks stacked up:
+// - 'rows' (Calm): heading left, words right, each row on a thin rule,
+//   lined up with the single text sections around it.
+// - 'cards' (Warm): numbered cards side by side (2 or 3 across).
+// - 'column' (Direct): one narrow reading column, smaller headings.
+import { renderCopy } from '../../lib/markdown';
+
+interface Props {
+  items: { heading: string; body: string }[];
+  variant?: 'rows' | 'cards' | 'column';
+  tint?: boolean;
+}
+
+const { variant = 'rows', tint = false } = Astro.props;
+const items = Astro.props.items.filter((x) => x.heading && x.body);
+const cols = items.length === 3 ? 3 : items.length === 1 ? 1 : 2;
+const idOf = (h: string) => h.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+---
+
+{items.length > 0 && (
+  <section class:list={['s-section', 'pg', `pg-${variant}`, { 'pg-tint': tint, 's-band': tint }]}>
+    <div class="s-wrap s-reveal">
+      <ol class="pg-list" style={`--cols:${cols}`}>
+        {items.map((x, i) => (
+          <li id={idOf(x.heading)}>
+            {variant === 'cards' && <span class="pg-num" aria-hidden="true">{i + 1}</span>}
+            <h2 class="pg-h">{x.heading}</h2>
+            <div class="s-rich pg-body" set:html={renderCopy(x.body)} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+)}
+
+<style>
+  .pg-tint { background: var(--tint); }
+  .pg-list { list-style: none; margin: 0; padding: 0; }
+  .pg-body { font-size: 1.08rem; }
+
+  /* Calm: same 5/7 grid as a split text section, each row on a rule. */
+  .pg-rows li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; padding: 40px 0; border-top: 1px solid var(--line); }
+  .pg-rows li:last-child { border-bottom: 1px solid var(--line); }
+  .pg-rows .pg-h { font-size: clamp(1.5rem, 2.2vw, 2rem); }
+  /* Right after a split text section, the rows continue it: same spacing
+     and heading size, so the two read as one even list. */
+  :global(.ps-split:not(.s-band)) + .pg-rows:not(.s-band) { margin-top: calc(40px - var(--section-y)); }
+
+  /* Warm: numbered cards. */
+  .pg-cards .pg-list { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 20px; }
+  .pg-cards li { display: grid; align-content: start; gap: 14px; padding: 32px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  .pg-num { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-tint); color: var(--ink); font-weight: 700; }
+  .pg-cards .pg-h { font-size: 1.3rem; }
+
+  /* Direct: one reading column. */
+  .pg-column .pg-list { display: grid; gap: 36px; max-width: 760px; }
+  .pg-column .pg-h { font-size: 1.35rem; margin-bottom: 10px; }
+
+  @media (max-width: 1023px) {
+    .pg-rows li { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 28px 0; }
+    .pg-cards .pg-list { grid-template-columns: minmax(0, 1fr); }
+    .pg-cards li { padding: 24px; }
+  }
+</style>
