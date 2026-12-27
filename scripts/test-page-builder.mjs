@@ -7,7 +7,9 @@ import { FRAMEWORKS, frameworkBlocks, recommendedFramework, carryOver, FRAMEWORK
 import { LAYOUTS, resolveStyles, topStylesFor, STYLE_OPTIONS } from '../src/designs/layouts.ts';
 import { core, placeWords, sameMeaning, lookAlike, sharedResults } from '../supabase/functions/_shared/searchTargets.ts';
 import { eyebrowWarning, TERM_NOTES } from '../src/designs/frameworkNotes.ts';
-import { runPageChecks, canPublish, containsSearch, difficultyLabel } from '../src/lib/pageChecks.ts';
+import { runPageChecks, canPublish, containsSearch, difficultyLabel, writeLabel } from '../src/lib/pageChecks.ts';
+import { existsSync } from 'node:fs';
+import { LAYOUT_EXAMPLES } from '../src/designs/layoutExamples.ts';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { failed++; console.error(`FAIL ${msg}`); } };
@@ -106,5 +108,25 @@ if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); proces
   if (eyebrowWarning('', 'Teen Counseling')) fail('empty eyebrow warned');
   if (!eyebrowWarning('In person at our Middletown office and online anywhere in Kentucky', 'Teen Counseling').includes('long')) fail('long eyebrow not caught');
   for (const t of ['H1 / page headline', 'Small label above the headline', 'Small label above the name']) if (!TERM_NOTES[t] || /\u2014/.test(TERM_NOTES[t])) fail(`note missing or has an em-dash: ${t}`);
+}
+// Framework cards, layout examples and the progress checklist (approved 12/27/2026).
+{
+  const fail = (m) => { console.error('FAIL', m); process.exit(1); };
+  for (const f of FRAMEWORKS) {
+    if (!f.card.what || !f.card.when || !f.card.weak) fail(`${f.id} card is missing a part`);
+    if (f.card.what.split(/\s+/).length > 22) fail(`${f.id} card line is over about 20 words`);
+  }
+  for (const t of ['PAS', 'AIDA', 'Story']) if (!TERM_NOTES[t] || /\u2014/.test(TERM_NOTES[t])) fail(`card note missing or has an em-dash: ${t}`);
+  for (const l of LAYOUTS) {
+    const ex = LAYOUT_EXAMPLES[l.id];
+    if (!ex || ex.pins.length < 5) fail(`layout ${l.id} has no example labels (run scripts/make-layout-examples.mjs)`);
+    for (const f of [`${l.id}.webp`, `${l.id}-top.webp`]) if (!existsSync(`public/admin/layout-examples/${f}`)) fail(`missing example picture ${f}`);
+    if (ex.pins.some((p, i) => i && p.y <= ex.pins[i - 1].y)) fail(`layout ${l.id} labels are out of order`);
+  }
+  if (writeLabel('The struggle') !== 'Write the struggle') fail('to-do wording');
+  if (writeLabel('Request') !== 'Write the request section') fail('to-do wording for a one-word section');
+  const sample = runPageChecks({ pageKind: 'service', h1: 'Anxiety counseling', metaTitle: '', metaDescription: '', targetSearch: 'anxiety counseling', framework: FRAMEWORK_BY_ID['service-pas'], blocks: new Map(), faqs: [] });
+  if (sample.some((c) => c.level === 'block' && !c.label)) fail('every needed check has a to-do label');
+  if (!sample.filter((c) => c.id.startsWith('section:')).every((c) => c.todo)) fail('empty sections show as a to-do, not red');
 }
 console.log(`Page Builder: ${FRAMEWORKS.length} frameworks x ${LAYOUTS.length} layouts x every top style passed.`);

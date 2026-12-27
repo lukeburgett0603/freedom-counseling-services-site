@@ -19,6 +19,11 @@ export interface PageCheck {
   level: CheckLevel;
   /** The approved message, filled in. Empty when ok. */
   message: string;
+  /** The step, worded as an action, for the progress checklist (block checks). */
+  label?: string;
+  /** Set when the only problem is that it isn't written yet: shown as a gray
+   * "to do", not red, until someone presses Publish. */
+  todo?: boolean;
   /** Where Fix it jumps to: a section id, or a page field. */
   fix?: { section?: string; field?: 'h1' | 'meta_title' | 'meta_description' | 'faqs' };
 }
@@ -119,16 +124,16 @@ export function runPageChecks(input: CheckInput): PageCheck[] {
     const on = !s.optional || (input.enabledOptional ?? []).includes(s.id);
     if (!s.required || !on || ['team', 'faq', 'related', 'credentials', 'card', 'top'].includes(s.kind)) continue;
     const ok = sectionHasWords(s.blocks, input.blocks);
-    add({ id: `section:${s.id}`, ok, level: 'block', message: ok ? '' : `${s.name} is empty. This framework needs it to work.`, fix: { section: s.id } });
+    add({ id: `section:${s.id}`, ok, level: 'block', label: writeLabel(s.name), todo: true, message: ok ? '' : `${s.name} is empty. This framework needs it to work.`, fix: { section: s.id } });
   }
 
   // Top of page.
   const subOk = textOf(input.blocks.get('hero.subhead')).trim().length > 0;
-  add({ id: 'top:subhead', ok: subOk, level: 'block', message: subOk ? '' : 'Top of page is empty. This framework needs it to work.', fix: { section: 'top' } });
+  add({ id: 'top:subhead', ok: subOk, level: 'block', label: 'Write the top of the page', todo: true, message: subOk ? '' : 'Top of page is empty. This framework needs it to work.', fix: { section: 'top' } });
 
   if (target) {
     const inH1 = containsSearch(input.h1, target);
-    add({ id: 'search:h1', ok: inH1, level: 'block', message: inH1 ? '' : 'Your target search isn\'t in the headline. Google uses the headline to understand what the page is about.', fix: { field: 'h1' } });
+    add({ id: 'search:h1', ok: inH1, level: 'block', label: 'Put your target search in the headline', message: inH1 ? '' : 'Your target search isn\'t in the headline. Google uses the headline to understand what the page is about.', fix: { field: 'h1' } });
     const inSnippet = containsSearch(input.metaDescription, target);
     add({ id: 'search:snippet', ok: inSnippet, level: 'warn', message: inSnippet ? '' : 'Your target search isn\'t in the Google snippet. Google bolds the words people searched, which helps them click.', fix: { field: 'meta_description' } });
     const inTitle = containsSearch(input.metaTitle, target);
@@ -170,7 +175,7 @@ export function runPageChecks(input: CheckInput): PageCheck[] {
     const img = input.blocks.get(b.key) as { url?: string; alt?: string } | null | undefined;
     if (img?.url && !img.alt?.trim()) noAlt++;
   }
-  add({ id: 'speed:alt', ok: noAlt === 0, level: 'block', message: noAlt === 0 ? '' : `${noAlt} ${noAlt === 1 ? 'photo has' : 'photos have'} no description (alt text).`, fix: { section: 'top' } });
+  add({ id: 'speed:alt', ok: noAlt === 0, level: 'block', label: 'Describe every photo (alt text)', message: noAlt === 0 ? '' : `${noAlt} ${noAlt === 1 ? 'photo has' : 'photos have'} no description (alt text).`, fix: { section: 'top' } });
 
   // Banned words.
   const found = BANNED_WORDS.filter((b) => b.pattern.test(text));
@@ -178,10 +183,17 @@ export function runPageChecks(input: CheckInput): PageCheck[] {
     id: 'rules:words',
     ok: found.length === 0,
     level: 'block',
+    label: 'Only words counseling ethics allow',
     message: found.length === 0 ? '' : `These words aren't allowed on practice pages: ${found.map((f) => f.word).join(', ')}. ${[...new Set(found.map((f) => f.reason))].join(' ')}`,
   });
 
   return checks;
+}
+
+/** "The struggle" -> "Write the struggle"; "Request" -> "Write the request section". */
+export function writeLabel(name: string): string {
+  const lc = name.charAt(0).toLowerCase() + name.slice(1);
+  return /^(the|what|how|who|why|when|where|your|our)\b/i.test(name) ? `Write ${lc}` : `Write the ${lc} section`;
 }
 
 export function canPublish(checks: PageCheck[]): boolean {

@@ -30,8 +30,9 @@ import {
   TOP_STYLE_LABELS, LIST_STYLE_LABELS, SURFACE_LABELS, type SectionStyle,
 } from '../designs/layouts';
 import {
-  SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, eyebrowWarning, LAYOUT_INTRO, PUBLISH_HEADER, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
+  SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, eyebrowWarning, PROGRESS_TITLE, PROGRESS_HINT, PROGRESS_GROUPS, EXAMPLE_HINT, LAYOUT_INTRO, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
 } from '../designs/frameworkNotes';
+import { LAYOUT_EXAMPLES, LAYOUT_EXAMPLES_VERSION } from '../designs/layoutExamples';
 import { runPageChecks, canPublish, difficultyLabel, type PageCheck } from './pageChecks';
 
 interface PageRow {
@@ -65,6 +66,10 @@ export function initPageBuilder(user: AdminUser) {
   const isOwnerish = user.role === 'owner' || user.role === 'agency';
 
   // Tap an ⓘ to open its note; tap again (or elsewhere) to close.
+  document.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('span.pb-i')) { e.preventDefault(); e.stopPropagation(); t.click(); }
+  });
   document.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.pb-i');
     document.querySelectorAll('.pb-pop').forEach((p) => { if (!btn || p.previousElementSibling !== btn) { p.remove(); p.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
@@ -151,31 +156,31 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     <div class="pb-grid">
       <div class="pb-main">
         <section class="t-card pb-step" id="pb-step-framework">
-          <h2>1. Framework ${infoButton('Framework')}</h2>
+          <h2>1. Choose a framework ${infoButton('Framework')}</h2>
           <p class="i-hint">The order your page's sections follow. We recommend one, and you can pick another.</p>
           <div class="pb-cards" id="pb-frameworks"></div>
           <p class="pb-note" id="pb-setaside" hidden></p>
         </section>
         <section class="t-card pb-step">
-          <h2>2. Layout ${infoButton('Layout')}</h2>
+          <h2>2. Choose a layout ${infoButton('Layout')}</h2>
           <p class="i-hint">How the sections look. Every layout works with every framework.</p>
           <div class="pb-cards pb-layouts" id="pb-layouts"></div>
         </section>
         <section class="t-card pb-step">
-          <h2>3. Sections</h2>
+          <h2>3. Write each section</h2>
           <p class="i-hint">Top to bottom, in the order visitors see them. Open a section to write it.</p>
           <ol class="pb-sections" id="pb-sections"></ol>
         </section>
         <section class="t-card pb-step" id="pb-google">
-          <h2>4. How this page shows on Google</h2>
+          <h2>4. Check how it shows on Google</h2>
           <div id="pb-google-body"></div>
         </section>
       </div>
       <aside class="pb-side">
         <section class="t-card">
-          <h2>Before this page goes live</h2>
-          <p class="i-hint">${esc(PUBLISH_HEADER)}</p>
-          <ul class="pb-checks" id="pb-checks"></ul>
+          <h2>${esc(PROGRESS_TITLE)}</h2>
+          <p class="i-hint">${esc(PROGRESS_HINT)}</p>
+          <div id="pb-checks"></div>
         </section>
         <section class="t-card">
           <h2>Quick preview</h2>
@@ -191,10 +196,10 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   // ---- 1. Frameworks
   function renderFrameworks() {
     const rec = recommendedFramework(kind!, page!.topic_kind).id;
-    $('pb-frameworks').innerHTML = frameworksFor(kind!).map((f) => `
+    // The recommended framework always comes first.
+    $('pb-frameworks').innerHTML = [...frameworksFor(kind!)].sort((a, b) => Number(b.id === rec) - Number(a.id === rec)).map((f) => `
       <button type="button" class="pb-card${f.id === state.framework ? ' is-on' : ''}" data-framework="${f.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${f.id === state.framework}">
-        <span class="pb-card-top"><b>${esc(f.name)}</b>${f.id === rec ? '<span class="pb-rec">Recommended</span>' : ''}</span>
-        ${f.plainName !== f.name ? `<span class="pb-card-sub">${esc(f.plainName)}</span>` : ''}
+        <span class="pb-card-top"><b>${esc(f.name)}</b>${TERM_NOTES[f.name] ? `<span class="pb-i" role="button" tabindex="0" data-term="${esc(f.name)}" aria-label="What is ${esc(f.name)}?" aria-expanded="false">ⓘ</span>` : ''}${f.id === rec ? '<span class="pb-rec">Recommended</span>' : ''}</span>
         <span class="pb-card-what">${esc(f.card.what)}</span>
         <span class="pb-card-row"><i>Best for</i> ${esc(f.card.when)}</span>
         <span class="pb-card-row"><i>Watch for</i> ${esc(f.card.weak)}</span>
@@ -202,6 +207,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     if (!canSwitch) $('pb-frameworks').insertAdjacentHTML('beforeend', '<p class="i-hint">The practice owner picks the framework and layout.</p>');
   }
   $('pb-frameworks').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.pb-i')) return;
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-framework]');
     if (!b || b.dataset.framework === state.framework) return;
     const next = FRAMEWORK_BY_ID[b.dataset.framework!];
@@ -217,15 +223,54 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
 
   // ---- 2. Layouts (small sketches built from the layout's own settings)
   function renderLayouts() {
-    $('pb-layouts').innerHTML = LAYOUTS.map((l) => {
-      const top = l.defaults.top[kind!];
-      const sketch = top === 'form' ? '<i class="w-top w-form"></i>' : top === 'faces' ? '<i class="w-top w-faces"></i>' : top === 'fullbleed' ? '<i class="w-top w-bleed"></i>' : '<i class="w-top w-photo"></i>';
-      const rows = l.prose.map((p, i) => `<i class="w-row w-${p}${l.bands === 'alternate' && i % 2 ? ' w-tint' : ''}"></i>`).join('');
-      return `<button type="button" class="pb-card pb-layout${l.id === state.layout ? ' is-on' : ''}" data-layout="${l.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${l.id === state.layout}">
-        <span class="pb-thumb${l.compact ? ' is-compact' : ''}" aria-hidden="true">${sketch}${rows}${rows}</span>
-        <b>${esc(l.name)}</b><span class="pb-card-what">${esc(l.description)}</span></button>`;
-    }).join('');
+    $('pb-layouts').innerHTML = LAYOUTS.map((l) => `
+      <div class="pb-layout-wrap">
+        <button type="button" class="pb-card pb-layout${l.id === state.layout ? ' is-on' : ''}" data-layout="${l.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${l.id === state.layout}">
+          <img class="pb-thumb-img" src="${withBase(`/admin/layout-examples/${l.id}-top.webp`)}?v=${LAYOUT_EXAMPLES_VERSION}" alt="" width="600" height="360" loading="lazy" />
+          <span class="pb-layout-text"><b>${esc(l.name)}</b><span class="pb-card-what">${esc(l.description)}</span></span>
+        </button>
+        <button type="button" class="a-link pb-example" data-example="${l.id}">See an example</button>
+      </div>`).join('');
   }
+  // "See an example": the whole example page, with numbered labels.
+  function openExample(id: string) {
+    const l = LAYOUT_BY_ID[id];
+    const ex = LAYOUT_EXAMPLES[id];
+    if (!l || !ex) return;
+    let dlg = document.getElementById('pb-example') as HTMLDialogElement | null;
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'pb-example'; dlg.className = 'pb-dialog'; document.body.append(dlg); }
+    dlg.innerHTML = `
+      <div class="pb-dlg-head">
+        <div><h2>${esc(l.name)}</h2><p class="i-hint">${esc(EXAMPLE_HINT)}</p></div>
+        <label class="pb-dlg-toggle"><input type="checkbox" id="pb-ex-labels" checked /> Show labels</label>
+        <button type="button" class="a-btn i-btn" data-close>Close</button>
+      </div>
+      <div class="pb-dlg-body">
+        <div class="pb-ex-page is-labeled" id="pb-ex-page">
+          <img src="${withBase(`/admin/layout-examples/${id}.webp`)}?v=${LAYOUT_EXAMPLES_VERSION}" alt="An example service page for a made-up practice, Riverbend Counseling, in the ${esc(l.name)} layout." width="900" height="${ex.height}" />
+          ${ex.pins.map((p) => `<span class="pb-pin" style="top:${p.y}%">${p.n}</span>`).join('')}
+        </div>
+        <ol class="pb-ex-legend" id="pb-ex-legend">${ex.pins.map((p) => `<li><span class="pb-pin">${p.n}</span><div><b>${esc(p.title)}</b><span>${esc(p.text)}</span></div></li>`).join('')}</ol>
+      </div>
+      <div class="pb-dlg-foot">
+        ${canSwitch && state.layout !== id ? `<button type="button" class="a-btn" data-use="${id}">Use this layout</button>` : ''}
+      </div>`;
+    dlg.showModal();
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const ex = t.closest<HTMLElement>('[data-example]');
+    if (ex) { openExample(ex.dataset.example!); return; }
+    const dlg = document.getElementById('pb-example') as HTMLDialogElement | null;
+    if (!dlg?.open) return;
+    if (t === dlg || t.closest('[data-close]')) { dlg.close(); return; }
+    const use = t.closest<HTMLElement>('[data-use]');
+    if (use) { dlg.close(); ($('pb-layouts').querySelector(`[data-layout="${use.dataset.use}"]`) as HTMLButtonElement | null)?.click(); }
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'pb-ex-labels') { $('pb-ex-page').classList.toggle('is-labeled', t.checked); $('pb-ex-legend').hidden = !t.checked; }
+  });
   $('pb-layouts').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-layout]');
     if (!b || b.dataset.layout === state.layout) return;
@@ -464,6 +509,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
 
   // ---- Side: checks and sketch
   let checks: PageCheck[] = [];
+  let triedPublish = false;
   function refreshSide() {
     const f = fw();
     checks = runPageChecks({
@@ -471,13 +517,24 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       targetSearch: page!.focus_keyword ?? '', framework: f, blocks: state.blocks, faqs: page!.faqs ?? [],
       related, enabledOptional: [...state.enabled],
     });
-    const bad = checks.filter((c) => !c.ok);
-    $('pb-checks').innerHTML = bad.length === 0
-      ? `<li class="pb-check is-ok">${esc(PUBLISH_OK)}</li>`
-      : bad.sort((a, b) => (a.level === b.level ? 0 : a.level === 'block' ? -1 : 1)).map((c) => `
-        <li class="pb-check is-${c.level}"><span>${c.level === 'block' ? 'Needed' : 'Suggested'}</span><p>${esc(c.message)}</p>
-          ${c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">Fix it</button>` : ''}</li>`).join('')
-        + `<li class="pb-check is-ok-count">${checks.filter((c) => c.ok).length} of ${checks.length} checks pass.</li>`;
+    // In page order: the top of the page first, then each section.
+    const steps = checks.filter((c) => c.level === 'block').sort((a, b) => Number(b.id === 'top:subhead') - Number(a.id === 'top:subhead'));
+    const done = steps.filter((c) => c.ok).length;
+    const tips = checks.filter((c) => c.level === 'warn' && !c.ok);
+    const row = (c: PageCheck) => {
+      const state3 = c.ok ? 'done' : c.todo && !triedPublish ? 'todo' : 'fix';
+      const text = state3 === 'fix' ? c.message : c.label ?? c.message;
+      const link = c.ok || !c.fix && state3 !== 'fix' ? '' : c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">${state3 === 'fix' ? 'Fix it' : 'Go to it'}</button>` : '';
+      return `<li class="pb-step-row is-${state3}"><span class="pb-dot" aria-hidden="true">${state3 === 'done' ? '✓' : state3 === 'fix' ? '!' : ''}</span>
+        <p><span class="a-sr">${state3 === 'done' ? 'Done: ' : state3 === 'fix' ? 'Needs a fix: ' : 'To do: '}</span>${esc(text)}</p>${link}</li>`;
+    };
+    const group = (title: string, items: PageCheck[]) => items.length ? `<h3 class="pb-group">${esc(title)}</h3><ul class="pb-steps">${items.map(row).join('')}</ul>` : '';
+    $('pb-checks').innerHTML = `
+      <p class="pb-progress"><b>${done} of ${steps.length} done</b><span class="pb-bar"><i style="width:${steps.length ? Math.round((done / steps.length) * 100) : 0}%"></i></span></p>
+      ${done === steps.length && tips.length === 0 ? `<p class="pb-allset">${esc(PUBLISH_OK)}</p>` : ''}
+      ${group(PROGRESS_GROUPS.write, steps.filter((c) => !c.id.startsWith('search:')))}
+      ${group(PROGRESS_GROUPS.google, steps.filter((c) => c.id.startsWith('search:')))}
+      ${tips.length ? `<h3 class="pb-group">${esc(PROGRESS_GROUPS.tips)}</h3><ul class="pb-tips">${tips.map((c) => `<li><p>${esc(c.message)}</p>${c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">Show me</button>` : ''}</li>`).join('')}</ul>` : ''}`;
     // Sketch
     const lay = LAYOUT_BY_ID[state.layout] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
     const drawn = f.sections.filter((s) => s.kind !== 'card' && (!s.optional || state.enabled.has(s.id)));
@@ -523,8 +580,9 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   $('pb-publish').addEventListener('click', async () => {
     refreshSide();
     if (!canPublish(checks)) {
+      triedPublish = true; refreshSide();
       $('pb-checks').scrollIntoView({ behavior: 'smooth' });
-      $('pb-status').textContent = 'A few things are needed before this page can go live. They\'re listed under "Before this page goes live".';
+      $('pb-status').textContent = 'A few things are needed before this page can go live. They\'re marked in red under "Your progress".';
       return;
     }
     // First publish of a live page from its original design is a switch too.

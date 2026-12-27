@@ -13,6 +13,10 @@ export interface SectionNote {
 }
 
 export const TERM_NOTES: Record<string, string> = {
+  // Framework names on the cards (approved by Luke 12/27/2026).
+  PAS: 'Problem, Agitate, Solve. Most marketers say "agitate", meaning turn up the pain. We don\'t. Our middle step names the cost gently, the way you would in a first session.',
+  AIDA: 'Attention, Interest, Desire, Action: the four steps a visitor moves through before they reach out.',
+  Story: 'The visitor is the hero, not you. They have a struggle, they meet a guide who understands, you give them a simple plan, and the page shows what life could look like after.',
   Framework: 'A proven order for a page\'s sections. Each one answers a visitor\'s questions in the order they tend to have them.',
   Layout: 'How the sections look on the screen: where photos go, how wide the text is, what sits side by side. The framework decides what each section says; the layout decides how it looks.',
   'Above the fold': 'The part of the page someone sees before scrolling. People spend most of their time here, so it has to say who you help and what to do next.',
@@ -124,6 +128,11 @@ export const SECTION_NOTES: Record<string, Record<string, SectionNote>> = {
 };
 
 export const LAYOUT_INTRO = 'Pick how this section looks. Every option matches your site\'s colors and fonts and loads fast.';
+/** The progress checklist beside the steps (approved by Luke 12/27/2026). */
+export const PROGRESS_TITLE = 'Your progress';
+export const PROGRESS_HINT = 'This fills in as you work through the steps. Red means something needs a fix before the page can go live.';
+export const PROGRESS_GROUPS = { write: 'Write each section', google: 'Google and AI search', tips: 'Tips' } as const;
+export const EXAMPLE_HINT = 'A made-up practice, shown in this layout. Your page uses your own words, photos and colors.';
 export const PUBLISH_HEADER = 'Before this page goes live, we check that it will convert, show up on Google and AI search, and load fast.';
 export const PUBLISH_OK = 'Everything checks out. Publish now? Your site updates in about 2 minutes, and you can bring back the last version anytime.';
 /** Shown before switching the framework or layout of a page that's live (approved wording, section C). */

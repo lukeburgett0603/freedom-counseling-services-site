@@ -252,7 +252,7 @@ export const FRAMEWORKS: Framework[] = [
   {
     id: 'home-story', pageKind: 'home', name: 'Story', plainName: 'Story', recommendedFor: 'home',
     card: {
-      what: 'Your page tells a short story with the visitor as the main character. They have a struggle, they meet a guide who understands (you), you give them a simple plan, and the page shows what life could look like after.',
+      what: 'The visitor is the main character: their struggle, a guide who understands (you), a simple plan, and life after.',
       when: 'Homepages, where visitors arrive for many different reasons. The story fits every one of them.',
       weak: 'It\'s longer than other frameworks, and it only works if the struggle section really sounds like your clients.',
     },
@@ -281,7 +281,7 @@ export const FRAMEWORKS: Framework[] = [
   {
     id: 'service-pas', pageKind: 'service', name: 'PAS', plainName: 'Problem, Agitate, Solve (with an empathetic middle step)', recommendedFor: 'problem',
     card: {
-      what: 'Name the problem, show you understand what it costs them, then explain how you help. Most marketers say "agitate", meaning turn up the pain. We don\'t. Our middle step names the cost gently, the way you would in a first session.',
+      what: 'Name the problem, show you understand what it costs them, then explain how you help.',
       when: 'Pages about a struggle: anxiety, depression, trauma, OCD. The visitor already knows their problem and searched for it.',
       weak: 'Too much focus on pain feels heavy. Keep the middle step short and kind.',
     },
