@@ -7,7 +7,9 @@
 //     monthly_searches, difficulty, conflict: {page_id, title, slug, search}?,
 //     shared_results?, related: [{search, monthly_searches, difficulty}],
 //     suggestions: [same shape], cached }
-// or 429 { error: 'daily_limit', checked_today } past the daily cap.
+// or 429 { error: 'daily_limit', checked_today } past the daily cap,
+// or 503 { error: 'search_data_down' } when Mangools can't answer: the
+// check never passes a search it couldn't look up (nothing is saved).
 //
 // 1. Same meaning as another page's main search (therapist = counselor =
 //    therapy, state names and "near me" dropped): collision, unless
@@ -23,7 +25,7 @@
 // PAGE_CHECK_DAILY_CAP (default 20 checks per person per day). Never logs
 // anything but the endpoint path and status.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { core, normalizeSearch, sameMeaning, lookAlike, sharedResults, SHARED_LIMIT, LOW_DEMAND, type TargetPage } from '../_shared/searchTargets.ts';
+import { core, placeWords, normalizeSearch, sameMeaning, lookAlike, sharedResults, SHARED_LIMIT, LOW_DEMAND, type TargetPage } from '../_shared/searchTargets.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -66,11 +68,12 @@ interface Kw { search: string; monthly_searches: number | null; difficulty: numb
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
 
 // Monthly searches and difficulty for one search, then related searches.
-async function keywordFacts(search: string, locationId: number): Promise<{ main: Kw; related: Kw[] }> {
+async function keywordFacts(search: string, locationId: number): Promise<{ main: Kw; related: Kw[] } | null> {
   const imp = (await mangools('/kwfinder/keyword-imports', {
     method: 'POST',
     body: JSON.stringify({ keywords: [search], location_id: locationId, language_id: 0 }),
   })) as { keywords?: Record<string, unknown>[] } | null;
+  if (!imp) return null;
   const row = imp?.keywords?.find((k) => normalizeSearch(String(k.kw ?? '')) === normalizeSearch(search)) ?? imp?.keywords?.[0];
   const main: Kw = { search, monthly_searches: num(row?.sv), difficulty: num(row?.seo ?? row?.kd) };
   const rel = (await mangools(`/kwfinder/related-keywords?kw=${encodeURIComponent(search)}&location_id=${locationId}&language_id=0`)) as
@@ -121,10 +124,17 @@ Deno.serve(async (req: Request) => {
     .neq('status', 'archived').neq('page_type', 'Blog Post');
   const pages = (rawPages ?? []).filter((p) => p.focus_keyword) as TargetPage[];
 
+  const { data: biz } = await admin.from('business').select('mangools_location_id, address_locality, area_served_name').limit(1).maybeSingle();
+  const locationId = Number(biz?.mangools_location_id) || US;
+  const place = placeWords(biz?.address_locality, biz?.area_served_name);
+
   // Pages may have changed since the cached check; recompute the meaning
   // match (free) and reuse only the Mangools numbers.
-  const same = sameMeaning(search, pages);
-  if (cached && !(same.length && cached.result !== 'collision')) {
+  const same = sameMeaning(search, pages, place);
+  // A pass with no numbers and no Google comparison may be from a day Mangools
+  // was down (before 12/26/2026 those were saved), so it is checked again.
+  const hollow = cached && cached.result === 'ok' && cached.monthly_searches === null && cached.shared_results === null;
+  if (cached && !hollow && !(same.length && cached.result !== 'collision')) {
     return json(shape(cached, pages, true));
   }
 
@@ -134,31 +144,28 @@ Deno.serve(async (req: Request) => {
     .eq('checked_by', user.id).gte('checked_at', dayStart.toISOString());
   if ((count ?? 0) >= cap) return json({ error: 'daily_limit', checked_today: count }, 429);
 
-  const { data: biz } = await admin.from('business').select('mangools_location_id').limit(1).maybeSingle();
-  const locationId = Number(biz?.mangools_location_id) || US;
-
-  const { main, related } = await keywordFacts(search, locationId);
+  const facts = await keywordFacts(search, locationId);
+  const mine = facts ? await topTen(search, locationId) : null;
+  if (!facts || !mine) return json({ error: 'search_data_down' }, 503);
+  const { main, related } = facts;
   let result: 'ok' | 'low_demand' | 'collision' | 'overlap' = 'ok';
   let conflict: TargetPage | null = null;
   let shared: number | null = null;
 
-  const mine = await topTen(search, locationId);
   if (same.length) {
     // Same words: a collision, unless Google clearly keeps them apart.
     result = 'collision';
     conflict = same[0];
-    if (mine) {
-      const theirs = await topTen(same[0].focus_keyword!, locationId);
-      if (theirs) {
-        shared = sharedResults(mine, theirs);
-        if (shared < SHARED_LIMIT) { result = 'ok'; conflict = null; }
-      }
+    const theirs = await topTen(same[0].focus_keyword!, locationId);
+    if (theirs) {
+      shared = sharedResults(mine, theirs);
+      if (shared < SHARED_LIMIT) { result = 'ok'; conflict = null; }
     }
   }
-  if (result === 'ok' && mine) {
-    for (const p of lookAlike(search, pages).slice(0, 3)) {
+  if (result === 'ok') {
+    for (const p of lookAlike(search, pages, place).slice(0, 3)) {
       const theirs = await topTen(p.focus_keyword!, locationId);
-      if (!theirs) continue;
+      if (!theirs) return json({ error: 'search_data_down' }, 503);
       const n = sharedResults(mine, theirs);
       if (n >= SHARED_LIMIT) { result = 'overlap'; conflict = p; shared = n; break; }
     }
@@ -166,12 +173,12 @@ Deno.serve(async (req: Request) => {
   if (result === 'ok' && main.monthly_searches !== null && main.monthly_searches < LOW_DEMAND) result = 'low_demand';
 
   // Narrower searches that don't collide with any page (by meaning).
-  const taken = pages.map((p) => core(p.focus_keyword));
+  const taken = pages.map((p) => core(p.focus_keyword, place));
   const free = related.filter((r) => {
-    const c = core(r.search);
+    const c = core(r.search, place);
     return !taken.some((t) => t.size === c.size && [...t].every((x) => c.has(x))) && (r.monthly_searches ?? 0) >= LOW_DEMAND;
   });
-  const narrower = free.filter((r) => core(r.search).size > core(search).size);
+  const narrower = free.filter((r) => core(r.search, place).size > core(search, place).size);
   const suggestions = (narrower.length >= 3 ? narrower : free)
     .sort((a, b) => (b.monthly_searches ?? 0) - (a.monthly_searches ?? 0)).slice(0, 3);
 

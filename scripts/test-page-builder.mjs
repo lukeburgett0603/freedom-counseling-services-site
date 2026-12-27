@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { FRAMEWORKS, frameworkBlocks, recommendedFramework, carryOver, FRAMEWORK_BY_ID } from '../src/designs/frameworks.ts';
 import { LAYOUTS, resolveStyles, topStylesFor, STYLE_OPTIONS } from '../src/designs/layouts.ts';
-import { core, sameMeaning, lookAlike, sharedResults } from '../supabase/functions/_shared/searchTargets.ts';
+import { core, placeWords, sameMeaning, lookAlike, sharedResults } from '../supabase/functions/_shared/searchTargets.ts';
 import { runPageChecks, canPublish, containsSearch, difficultyLabel } from '../src/lib/pageChecks.ts';
 
 let failed = 0;
@@ -91,6 +91,10 @@ ok(sameMeaning('emdr for first responders louisville', pagesT).length === 0, 'a 
 ok(lookAlike('emdr for first responders louisville', pagesT).map((p) => p.id).join() === '2', 'a narrower search is compared on Google');
 ok(sharedResults(['a/', 'b', 'c', 'd', 'e'], ['a', 'b', 'c', 'd', 'x']) === 4, 'shared results ignore trailing slashes');
 ok(core('Counselors near me in Kentucky').size === 1, 'near me and the state are dropped');
+const lou = placeWords('Louisville', 'Louisville, KY');
+const teen = [{ id: '4', title: 'Child & Teen', slug: 'child-teen-counseling', focus_keyword: 'child therapist louisville ky' }];
+ok(sameMeaning('Teen Counseling', teen, lou).map((p) => p.id).join() === '4', "the practice's own city is dropped: 'teen counseling' = 'child therapist louisville ky'");
+ok(sameMeaning('teen counseling lexington', teen, lou).length === 0, 'another city is still a different search');
 
 if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); process.exit(1); }
 console.log(`Page Builder: ${FRAMEWORKS.length} frameworks x ${LAYOUTS.length} layouts x every top style passed.`);

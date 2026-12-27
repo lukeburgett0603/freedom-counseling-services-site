@@ -580,7 +580,9 @@ function initNewPage(user: AdminUser) {
     if (error) {
       const ctx = (error as { context?: Response }).context;
       const body = ctx ? await ctx.json().catch(() => null) : null;
-      out.innerHTML = body?.error === 'daily_limit'
+      out.innerHTML = body?.error === 'search_data_down'
+        ? '<p class="pb-check is-block">We couldn\'t reach the search data just now, so this search isn\'t checked yet. Try again in a few minutes.</p>'
+        : body?.error === 'daily_limit'
         ? `<p class="pb-check is-warn">You've checked ${esc(body.checked_today)} searches today. You can check more tomorrow, or pick one you've already checked.</p>`
         : `<p class="pb-check is-block">${esc(body?.error ?? 'The check didn\'t work. Try again in a minute.')}</p>`;
       return;
