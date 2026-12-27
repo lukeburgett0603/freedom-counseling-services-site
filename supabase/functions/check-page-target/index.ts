@@ -124,9 +124,12 @@ Deno.serve(async (req: Request) => {
     .neq('status', 'archived').neq('page_type', 'Blog Post');
   const pages = (rawPages ?? []).filter((p) => p.focus_keyword) as TargetPage[];
 
-  const { data: biz } = await admin.from('business').select('mangools_location_id, address_locality, area_served_name').limit(1).maybeSingle();
-  const locationId = Number(biz?.mangools_location_id) || US;
-  const place = placeWords(biz?.address_locality, biz?.area_served_name);
+  // The practice's own Mangools location and city. If this can't be read, stop:
+  // falling back to the whole US gives national numbers and skips the city rule.
+  const { data: biz, error: bizErr } = await admin.from('business').select('mangools_location_id, address_locality').limit(1).maybeSingle();
+  if (bizErr || !biz) { console.error('business read failed', bizErr?.code); return json({ error: 'Could not read your practice settings. Try again.' }, 500); }
+  const locationId = Number(biz.mangools_location_id) || US;
+  const place = placeWords(biz.address_locality);
 
   // Pages may have changed since the cached check; recompute the meaning
   // match (free) and reuse only the Mangools numbers.
