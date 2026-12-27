@@ -1,5 +1,6 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
 ---
 
 <AdminLayout title="Page Builder | Admin" current="content-page-copy">
@@ -11,6 +12,21 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   -->
   <p class="pb-back"><a class="a-link" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/admin/content/page-copy`}>Back to Your website</a></p>
   <div id="pb-root"><p class="i-muted">Loading...</p></div>
+
+  <!-- A live page still on its original design (no framework yet): step 3
+       shows that design's own sections, so changing words never changes the
+       look (Luke, 12/27/2026). Moved into step 3 by pageBuilderEditor.ts. -->
+  <div id="pb-legacy-src" hidden>
+    <div id="pb-legacy-editor"><PageBlocksEditor /></div>
+    <!-- Earlier versions of this page's words (migration 0101), wired in
+         lib/pageWordHistory.ts. -->
+    <details id="words-history" class="t-card wh" hidden>
+      <summary class="wh-title">Earlier versions of this page's words</summary>
+      <p class="wh-help">Every time someone saves, the earlier words are kept here, with the date and who saved them. You can put any earlier version back.</p>
+      <p id="words-history-status" class="wh-status" role="status"></p>
+      <div id="words-history-list" class="wh-list"></div>
+    </details>
+  </div>
 </AdminLayout>
 
 <script>
@@ -21,6 +37,30 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 
 <style is:global>
   .pb-back { margin: 0 0 12px; }
+  /* Steps 1 and 2 on a page that's already live: folded, for a rebuild. */
+  .pb-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .pb-fold > summary::-webkit-details-marker { display: none; }
+  .pb-fold > summary h2 { margin: 0; font-size: 15px; }
+  .pb-fold > summary .pb-now { color: var(--a-muted); font-size: 13px; }
+  .pb-fold > summary::after { content: '▾'; margin-left: auto; color: var(--a-muted); transition: transform 0.15s; }
+  .pb-fold[open] > summary::after { transform: rotate(180deg); }
+  .pb-fold[open] > summary { margin-bottom: 8px; }
+  /* Common questions (page.faqs) */
+  .pb-faq-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 10px; }
+  .pb-faq-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--a-line); border-radius: 8px; }
+  .pb-faq-tools { display: flex; gap: 6px; justify-content: flex-end; }
+  .pb-faq-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  /* Earlier versions of the words (lib/pageWordHistory.ts) */
+  .wh { display: grid; gap: 8px; }
+  .wh-title { cursor: pointer; font-size: 15px; font-weight: 600; color: var(--a-fg); }
+  .wh-help, .wh-status { font-size: 0.85rem; color: var(--a-muted); }
+  .wh-list { display: grid; gap: 0; }
+  .wh-list .wh-item { border-top: 1px solid var(--a-line); padding: 12px 0; display: grid; gap: 4px; }
+  .wh-list .wh-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .wh-list .wh-sec { font-weight: 600; color: var(--a-fg); font-size: 0.9rem; }
+  .wh-list .wh-now, .wh-list .wh-meta, .wh-list .wh-empty { font-size: 0.8rem; color: var(--a-muted); }
+  .wh-list .wh-words summary { cursor: pointer; font-size: 0.85rem; color: var(--a-fg); }
+  .wh-list .wh-words pre { white-space: pre-wrap; font: inherit; font-size: 0.85rem; margin-top: 6px; color: var(--a-fg); }
   .pb-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 16px; }
   .pb-kicker { font-size: 12px; color: var(--a-muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 0; }
   .pb-title { font-size: 22px; margin: 4px 0; }

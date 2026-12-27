@@ -31,6 +31,10 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   </aside>
   <div class="p-editor">
     <section>
+      <div class="t-card p-pick" id="p-pick" hidden>
+        <h2>Pick a page</h2>
+        <p class="i-hint">Choose a page on the left to change its words. The homepage, service pages and counselor pages open in the Page Builder.</p>
+      </div>
       <div class="t-card p-head" id="p-head" hidden>
         <div>
           <span class="p-type" id="p-head-type"></span>
@@ -974,14 +978,29 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     pageList.querySelectorAll<HTMLElement>('.p-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.pageId === page.id)));
     // Page Builder (0110): the homepage, service pages and counselor pages.
     const builder = document.getElementById('p-head-builder') as HTMLAnchorElement;
-    builder.hidden = !['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'].includes(page.page_type);
+    builder.hidden = !BUILDER_TYPES.includes(page.page_type);
     builder.href = withBase(`/admin/content/page-builder/?page=${page.id}`);
   }
+
+  // One editor (Luke, 12/27/2026): the homepage, service pages and counselor
+  // pages are edited in the Page Builder, which opens on "Write each section".
+  // Only pages it can't build yet (and pages with no design or framework)
+  // still open here.
+  const BUILDER_TYPES = ['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'];
+  function opensInBuilder(p: ContentPage): boolean {
+    if (!BUILDER_TYPES.includes(p.page_type)) return false;
+    const extra = p as unknown as { framework?: string | null; status?: string };
+    return !!extra.framework || extra.status === 'placeholder' || hasDesignedBlocks(p as never);
+  }
+  const builderUrl = (p: ContentPage) => withBase(`/admin/content/page-builder/?page=${p.id}`);
 
   pageList.addEventListener('click', (event) => {
     const item = (event.target as HTMLElement).closest<HTMLElement>('.p-item');
     if (!item) return;
     if (item.dataset.pageId !== contentPageSelect.value && blocksEditor?.isDirty() && !confirm('You have unsaved changes on this page. Leave without saving?')) return;
+    const target = pages.find((p) => p.id === item.dataset.pageId);
+    if (target && opensInBuilder(target)) { location.href = builderUrl(target); return; }
+    document.getElementById('p-pick')!.hidden = true;
     contentPageSelect.value = item.dataset.pageId!;
     contentPageSelect.dispatchEvent(new Event('change'));
     document.querySelector('.p-editor')!.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2281,6 +2300,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
         return;
       }
       pages = [pageData as ContentPage];
+      if (opensInBuilder(pages[0])) { location.replace(builderUrl(pages[0])); return; }
       contentPageSelectWrap.classList.add('hidden');
       contentPageSelect.innerHTML = `<option value="${pageData.id}">${escapeHtml(pageData.title)}</option>`;
       loadContentForm();
@@ -2301,9 +2321,12 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     // Open ?page=<id> when linked from another screen (the archive
     // screen's "text to rewrite" list), else the homepage rather than
     // whichever title sorts first.
+    // A page the Page Builder edits goes straight there. With no page asked
+    // for, nothing is selected: the list is the starting point.
     const requested = pages.find((p) => p.id === new URLSearchParams(location.search).get('page'));
-    const home = pages.find((p) => p.page_type === 'Homepage');
-    if (requested ?? home) contentPageSelect.value = (requested ?? home)!.id;
+    if (requested && opensInBuilder(requested)) { location.replace(builderUrl(requested)); return; }
+    contentPageSelect.value = requested?.id ?? '';
+    document.getElementById('p-pick')!.hidden = !!requested;
     contentPageSelectWrap.classList.add('hidden');
     document.getElementById('p-nav')!.hidden = false;
     renderPageNav();

@@ -34,6 +34,8 @@ import {
 } from '../designs/frameworkNotes';
 import { LAYOUT_EXAMPLES, LAYOUT_EXAMPLES_VERSION } from '../designs/layoutExamples';
 import { runPageChecks, canPublish, difficultyLabel, type PageCheck } from './pageChecks';
+import { initPageBlocksEditor, hasDesignedBlocks } from './pageBlocksEditor';
+import { initPageWordHistory } from './pageWordHistory';
 
 interface PageRow {
   id: string; title: string; slug: string; page_type: string; status: string;
@@ -98,7 +100,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     supabase.from('content_blocks').select('block_key, value').eq('page_id', pageId),
     supabase.from('pages').select('id, title, slug, page_type, status, nav_order').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('nav_order'),
     supabase.from('page_versions').select('id, published_at, framework').eq('page_id', pageId).order('published_at', { ascending: false }).limit(5),
-    supabase.from('business').select('service_plan').limit(1).maybeSingle(),
+    supabase.from('business').select('service_plan, content_permission_level').limit(1).maybeSingle(),
   ]);
   if (!page) { root.innerHTML = '<p class="i-muted">This page wasn\'t found.</p>'; return; }
   const kind = pageKindOf(page.page_type);
@@ -138,55 +140,82 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
 
   const draftByTmc = !!state.draftBy && state.draftBy !== user.id && doneForYou;
 
+  // Opening an existing page (Luke, 12/27/2026): it opens on "Write each
+  // section"; steps 1 and 2 fold into "Choose a new framework" and "Choose a
+  // new layout" for a full rebuild. A live page still on its original design
+  // keeps that design while its words change; picking a new framework or
+  // layout switches it to the framework sections.
+  const isLive = page.status !== 'placeholder';
+  let legacy = isLive && !page.framework && !draft?.framework && hasDesignedBlocks(page as never);
+  const canEditWords = user.role === 'agency'
+    || (user.role === 'owner' && biz?.content_permission_level === 'full')
+    || (user.role === 'staff' && user.linked_counselor_page_id === page.id);
+  // TMC changes the headline and Google settings of a live page here.
+  const tmcEdit = user.role === 'agency' && isLive && !searchFieldsOpen;
+  const ORIGINAL = "Your site's original design";
+  const nowFramework = () => FRAMEWORK_BY_ID[page!.framework ?? '']?.name ?? ORIGINAL;
+  const nowLayout = () => (page!.framework ? LAYOUT_BY_ID[page!.layout ?? '']?.name ?? LAYOUT_BY_ID[DEFAULT_LAYOUT].name : ORIGINAL);
+  const stepTitle = (n: number, text: string) => (isLive ? text : `${n}. ${text}`);
+  const fold = (id: string, title: string, now: string, body: string) => isLive
+    ? `<details class="t-card pb-step pb-fold" id="${id}"><summary><h2>${esc(title)}</h2><span class="pb-now" id="${id}-now">Now: ${esc(now)}</span></summary>${body}</details>`
+    : `<section class="t-card pb-step" id="${id}">${body}</section>`;
+
   root.innerHTML = `
     <div class="pb-head t-card">
       <div>
         <p class="pb-kicker">${esc(kind === 'home' ? 'Homepage' : kind === 'service' ? 'Service page' : 'Counselor page')}</p>
         <h2 class="pb-title">${esc(page.title)}</h2>
         <p class="pb-status" id="pb-status">${isDraftPage ? 'Not published yet.' : 'Live.'} ${state.draftSavedAt ? `Draft saved ${mdy(state.draftSavedAt)}.` : ''}</p>
-        ${!page.framework && page.status !== 'placeholder' ? '<p class="pb-banner">This page uses your site\'s original design. Nothing changes until you publish here. Publishing moves it to the framework and layout you pick below, and your words carry over.</p>' : ''}
+        <p class="pb-banner" id="pb-mode-banner"${legacy || (!page.framework && isLive) ? '' : ' hidden'}>${legacy
+          ? 'This page keeps its current design while you change its words. To rebuild the whole page, open "Choose a new framework" below.'
+          : 'This page uses your site\'s original design. Nothing changes until you publish here. Publishing moves it to the framework and layout you pick, and your words carry over.'}</p>
         ${draftByTmc ? '<p class="pb-banner">Therapy Marketing Co. prepared this draft. Look it over, then publish it when you\'re happy with it.</p>' : ''}
       </div>
       <div class="pb-actions">
         ${page.status !== 'placeholder' ? `<a class="a-btn" href="${withBase(`/${page.slug}/`)}" target="_blank" rel="noopener">See the live page</a>` : ''}
-        <button type="button" class="a-btn" id="pb-save">Save draft</button>
-        <button type="button" class="a-btn a-btn-primary" id="pb-publish">Publish</button>
+        <button type="button" class="a-btn" id="pb-save"${legacy ? ' hidden' : ''}>Save draft</button>
+        <button type="button" class="a-btn a-btn-primary" id="pb-publish"${legacy ? ' hidden' : ''}>Publish</button>
       </div>
     </div>
     <div class="pb-grid">
       <div class="pb-main">
-        <section class="t-card pb-step" id="pb-step-framework">
-          <h2>1. Choose a framework ${infoButton('Framework')}</h2>
-          <p class="i-hint">The order your page's sections follow. We recommend one, and you can pick another.</p>
+        ${fold('pb-step-framework', 'Choose a new framework', nowFramework(), `
+          ${isLive ? '' : `<h2>1. Choose a framework ${infoButton('Framework')}</h2>`}
+          <p class="i-hint">The order your page's sections follow. We recommend one, and you can pick another.${isLive ? ` ${infoButton('Framework')}` : ''}</p>
           <div class="pb-cards" id="pb-frameworks"></div>
-          <p class="pb-note" id="pb-setaside" hidden></p>
+          <p class="pb-note" id="pb-setaside" hidden></p>`)}
+        ${fold('pb-step-layout', 'Choose a new layout', nowLayout(), `
+          ${isLive ? '' : `<h2>2. Choose a layout ${infoButton('Layout')}</h2>`}
+          <p class="i-hint">How the sections look. Every layout works with every framework.${isLive ? ` ${infoButton('Layout')}` : ''}</p>
+          <div class="pb-cards pb-layouts" id="pb-layouts"></div>`)}
+        <section class="t-card pb-step" id="pb-step-write">
+          <h2>${stepTitle(3, 'Write each section')}</h2>
+          <p class="i-hint" id="pb-write-hint"${legacy ? ' hidden' : ''}>Top to bottom, in the order visitors see them. Open a section to write it.</p>
+          <div id="pb-legacy-slot"></div>
+          <ol class="pb-sections" id="pb-sections"${legacy ? ' hidden' : ''}></ol>
         </section>
-        <section class="t-card pb-step">
-          <h2>2. Choose a layout ${infoButton('Layout')}</h2>
-          <p class="i-hint">How the sections look. Every layout works with every framework.</p>
-          <div class="pb-cards pb-layouts" id="pb-layouts"></div>
-        </section>
-        <section class="t-card pb-step">
-          <h2>3. Write each section</h2>
-          <p class="i-hint">Top to bottom, in the order visitors see them. Open a section to write it.</p>
-          <ol class="pb-sections" id="pb-sections"></ol>
+        <section class="t-card pb-step" id="faqs">
+          <h2>Common questions</h2>
+          <div id="pb-faqs-body"></div>
         </section>
         <section class="t-card pb-step" id="pb-google">
-          <h2>4. Check how it shows on Google</h2>
+          <h2>${stepTitle(4, 'Check how it shows on Google')}</h2>
           <div id="pb-google-body"></div>
         </section>
+        <div id="pb-history-slot"></div>
       </div>
       <aside class="pb-side">
-        <section class="t-card">
+        <section class="t-card pb-fw-only"${legacy ? ' hidden' : ''}>
           <h2>${esc(PROGRESS_TITLE)}</h2>
           <p class="i-hint">${esc(PROGRESS_HINT)}</p>
           <div id="pb-checks"></div>
         </section>
-        <section class="t-card">
+        <section class="t-card pb-fw-only"${legacy ? ' hidden' : ''}>
           <h2>Quick preview</h2>
           <p class="i-hint">A rough sketch of the page. Publish to see it in your site's design.</p>
           <div class="pb-wire" id="pb-wire"></div>
         </section>
+        ${legacy ? '<section class="t-card pb-legacy-only"><h2>Changing words only</h2><p class="i-hint">Each section opens with why it\'s there, what to change and what to leave alone. Save and publish puts your new words on the live page. The design stays the same.</p></section>' : ''}
         ${versions?.length ? `<section class="t-card"><h2>Earlier versions</h2><ul class="pb-versions">${versions.map((v: VersionRow) => `<li><span>${mdy(v.published_at)}</span><button type="button" class="a-link" data-version="${v.id}" data-date="${mdy(v.published_at)}">Bring back</button></li>`).join('')}</ul></section>` : ''}
       </aside>
     </div>`;
@@ -198,7 +227,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     const rec = recommendedFramework(kind!, page!.topic_kind).id;
     // The recommended framework always comes first.
     $('pb-frameworks').innerHTML = [...frameworksFor(kind!)].sort((a, b) => Number(b.id === rec) - Number(a.id === rec)).map((f) => `
-      <button type="button" class="pb-card${f.id === state.framework ? ' is-on' : ''}" data-framework="${f.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${f.id === state.framework}">
+      <button type="button" class="pb-card${!legacy && f.id === state.framework ? ' is-on' : ''}" data-framework="${f.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${!legacy && f.id === state.framework}">
         <span class="pb-card-top"><b>${esc(f.name)}</b>${TERM_NOTES[f.name] ? `<span class="pb-i" role="button" tabindex="0" data-term="${esc(f.name)}" aria-label="What is ${esc(f.name)}?" aria-expanded="false">ⓘ</span>` : ''}${f.id === rec ? '<span class="pb-rec">Recommended</span>' : ''}</span>
         <span class="pb-card-what">${esc(f.card.what)}</span>
         <span class="pb-card-row"><i>Best for</i> ${esc(f.card.when)}</span>
@@ -209,7 +238,8 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   $('pb-frameworks').addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('.pb-i')) return;
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-framework]');
-    if (!b || b.dataset.framework === state.framework) return;
+    if (!b || (!legacy && b.dataset.framework === state.framework)) return;
+    if (legacy && !leaveOriginalDesign()) return;
     const next = FRAMEWORK_BY_ID[b.dataset.framework!];
     if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
     const { kept, setAside } = carryOver(fw(), next, new Map([...state.blocks].filter(([, v]) => v !== '' && v !== null)));
@@ -225,7 +255,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   function renderLayouts() {
     $('pb-layouts').innerHTML = LAYOUTS.map((l) => `
       <div class="pb-layout-wrap">
-        <button type="button" class="pb-card pb-layout${l.id === state.layout ? ' is-on' : ''}" data-layout="${l.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${l.id === state.layout}">
+        <button type="button" class="pb-card pb-layout${!legacy && l.id === state.layout ? ' is-on' : ''}" data-layout="${l.id}" ${canSwitch ? '' : 'disabled'} aria-pressed="${!legacy && l.id === state.layout}">
           <img class="pb-thumb-img" src="${withBase(`/admin/layout-examples/${l.id}-top.webp`)}?v=${LAYOUT_EXAMPLES_VERSION}" alt="" width="600" height="360" loading="lazy" />
           <span class="pb-layout-text"><b>${esc(l.name)}</b><span class="pb-card-what">${esc(l.description)}</span></span>
         </button>
@@ -253,7 +283,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <ol class="pb-ex-legend" id="pb-ex-legend">${ex.pins.map((p) => `<li><span class="pb-pin">${p.n}</span><div><b>${esc(p.title)}</b><span>${esc(p.text)}</span></div></li>`).join('')}</ol>
       </div>
       <div class="pb-dlg-foot">
-        ${canSwitch && state.layout !== id ? `<button type="button" class="a-btn" data-use="${id}">Use this layout</button>` : ''}
+        ${canSwitch && (legacy || state.layout !== id) ? `<button type="button" class="a-btn" data-use="${id}">Use this layout</button>` : ''}
       </div>`;
     dlg.showModal();
   }
@@ -273,8 +303,9 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   });
   $('pb-layouts').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-layout]');
-    if (!b || b.dataset.layout === state.layout) return;
-    if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
+    if (!b || (!legacy && b.dataset.layout === state.layout)) return;
+    if (legacy) { if (!leaveOriginalDesign()) return; }
+    else if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
     state.layout = b.dataset.layout!;
     renderLayouts(); renderSections(); markDirty();
   });
@@ -311,7 +342,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
           ${note ? noteHtml(note) : ''}
           ${styleChoices(s, styles[s.id])}
           ${s.kind === 'credentials' ? `<p class="pb-auto">This fills in from Counselor settings. <a class="a-link" href="${withBase('/admin/counselor-settings')}">Open Counselor settings</a></p>` : ''}
-          ${s.kind === 'faq' ? `<p class="pb-auto">Questions are written under FAQs on Your website. <a class="a-link" href="${withBase(`/admin/content/page-copy/?page=${page!.id}#faqs`)}">Edit questions</a>${related.length ? `<br>People also search: ${related.slice(0, 5).map(esc).join(', ')}` : ''}</p>` : ''}
+          ${s.kind === 'faq' ? `<p class="pb-auto">The questions are written under Common questions, below the sections. <a class="a-link" href="#faqs">Go to Common questions</a>${related.length ? `<br>People also search: ${related.slice(0, 5).map(esc).join(', ')}` : ''}</p>` : ''}
           ${s.kind === 'related' ? '<p class="pb-auto">The list fills in from your articles on this topic.</p>' : ''}
           ${s.kind === 'urgency' ? '<p class="pb-auto">The number of counselors taking new clients and the 988 crisis line are added for you.</p>' : ''}
           <div class="pb-fields">${s.blocks.filter((b) => !(s.id === 'top' && (b.key === 'hero.eyebrow' || (b.key === 'hero.image' && kind === 'profile')))).map(fieldHtml).join('')}</div>
@@ -355,7 +386,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <label for="pb-h1">Page headline ${infoButton('H1 / page headline')}</label>
         ${searchFieldsOpen
           ? `<input class="a-input" id="pb-h1" value="${esc(state.h1)}" maxlength="90" />`
-          : `<p class="pb-locked">${esc(state.h1 || page!.title)}</p><p class="i-hint">Locked once a page is live, so it keeps its place on Google. Therapy Marketing Co. can change it for you.</p>`}
+          : `<p class="pb-locked">${esc(state.h1 || page!.title)}</p><p class="i-hint">${tmcEdit ? 'Change it under "Check how it shows on Google".' : 'Locked once a page is live, so it keeps its place on Google. Therapy Marketing Co. can change it for you.'}</p>`}
         <p class="i-hint"><b>Why:</b> ${esc(h.why)} <b>Change:</b> ${esc(h.change)} <b>Leave:</b> ${esc(h.leave)} <b>Search:</b> ${esc(h.search ?? '')}</p>
       </div>
       <p class="i-hint"><b>Button:</b> ${esc(TOP_NOTES.button.why)} ${infoButton('Call to action (CTA)')}</p>`;
@@ -484,6 +515,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
 
   // ---- 4. Google
   function renderGoogle() {
+    if (tmcEdit) return renderGoogleTmc();
     const lockNote = '<p class="i-hint">Locked once a page is live, so it keeps its place on Google. Changes go through Therapy Marketing Co.</p>';
     $('pb-google-body').innerHTML = `
       <div class="pb-field"><label>Target search ${infoButton('Target search (keyword)')}</label>
@@ -505,6 +537,124 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       if (el.id === 'pb-desc') state.metaDescription = el.value;
       counts(); markDirty();
     });
+  }
+
+  // TMC (agency login) changes a live page's headline and Google settings
+  // here, saved straight to the page, as on the old Your website screen.
+  function renderGoogleTmc() {
+    const isProfile = kind === 'profile';
+    $('pb-google-body').innerHTML = `
+      <p class="i-hint">Therapy Marketing Co. only: these save straight to the live page.</p>
+      ${isProfile ? '' : `<div class="pb-field"><label for="pb-tmc-h1">Page headline ${infoButton('H1 / page headline')}</label><input class="a-input" id="pb-tmc-h1" value="${esc(page!.h1 ?? '')}" maxlength="90" /></div>`}
+      <div class="pb-field"><label for="pb-tmc-kw">Target search ${infoButton('Target search (keyword)')}</label><input class="a-input" id="pb-tmc-kw" value="${esc(page!.focus_keyword ?? '')}" maxlength="120" />
+        ${related.length ? `<p class="i-hint">Related searches ${infoButton('Related searches')}: ${related.slice(0, 8).map(esc).join(', ')}</p>` : ''}</div>
+      <div class="pb-field"><label for="pb-tmc-title">Google title ${infoButton('Google title (title tag)')}</label><input class="a-input" id="pb-tmc-title" value="${esc(page!.meta_title ?? '')}" maxlength="70" /><p class="i-hint" id="pb-tmc-title-n"></p></div>
+      <div class="pb-field"><label for="pb-tmc-desc">Google snippet ${infoButton('Google snippet (meta description)')}</label><textarea class="a-input pb-grow" id="pb-tmc-desc" rows="2" maxlength="200">${esc(page!.meta_description ?? '')}</textarea><p class="i-hint" id="pb-tmc-desc-n"></p></div>
+      <div class="pb-faq-actions"><button type="button" class="a-btn" id="pb-tmc-save">Save headline and Google settings</button><span class="i-hint" id="pb-tmc-status" role="status"></span></div>`;
+    const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+    const counts = () => {
+      $('pb-tmc-title-n').textContent = `${v('pb-tmc-title').length} characters (aim for 50 to 60)`;
+      $('pb-tmc-desc-n').textContent = `${v('pb-tmc-desc').length} characters (aim for 140 to 160)`;
+    };
+    counts();
+    $('pb-google-body').addEventListener('input', counts);
+    $('pb-tmc-save').addEventListener('click', async () => {
+      const update: Record<string, string | null> = { focus_keyword: v('pb-tmc-kw') || null, meta_title: v('pb-tmc-title') || null, meta_description: v('pb-tmc-desc') || null };
+      if (!isProfile) update.h1 = v('pb-tmc-h1') || null;
+      $('pb-tmc-status').textContent = 'Saving...';
+      const { error } = await supabase.from('pages').update(update).eq('id', page!.id);
+      if (error) { $('pb-tmc-status').textContent = `Couldn't save: ${error.message}`; return; }
+      Object.assign(page!, update);
+      if (!isProfile) state.h1 = page!.h1 ?? '';
+      state.metaTitle = page!.meta_title ?? ''; state.metaDescription = page!.meta_description ?? '';
+      const rebuilt = await triggerRebuild();
+      $('pb-tmc-status').textContent = rebuilt.ok ? 'Saved. The live page updates in about 2 minutes.' : 'Saved. The site didn\'t start updating; save again in a minute.';
+      if (!legacy) { renderSections(); refreshSide(); }
+    });
+  }
+
+  // ---- Common questions (page.faqs), on every page
+  let faqs = [...(page.faqs ?? [])] as { question: string; answer: string }[];
+  function renderFaqs() {
+    const body = $('pb-faqs-body');
+    if (!canEditWords) {
+      body.innerHTML = `<p class="i-hint">Questions visitors ask before they book. Therapy Marketing Co. changes these on your plan.</p>
+        ${faqs.length ? `<ol class="pb-faq-list">${faqs.map((f) => `<li><b>${esc(f.question)}</b><span>${esc(f.answer)}</span></li>`).join('')}</ol>` : '<p class="i-hint">No questions yet.</p>'}`;
+      return;
+    }
+    body.innerHTML = `<p class="i-hint">Questions visitors ask before they book, answered in two or three sentences. They show near the bottom of the page, and Google can show them in search results ${infoButton('FAQ')}.</p>
+      <ol class="pb-faq-list">${faqs.map((f, i) => `<li>
+        <input class="a-input" data-faq="${i}" data-part="question" value="${esc(f.question)}" placeholder="The question" aria-label="Question ${i + 1}" />
+        <textarea class="a-input pb-grow" rows="2" data-faq="${i}" data-part="answer" placeholder="The answer" aria-label="Answer ${i + 1}">${esc(f.answer)}</textarea>
+        <span class="pb-faq-tools">
+          <button type="button" class="pb-icon" data-faq-move="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+          <button type="button" class="pb-icon" data-faq-move="${i}" data-dir="1" ${i === faqs.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+          <button type="button" class="pb-icon" data-faq-del="${i}" aria-label="Remove this question">×</button>
+        </span></li>`).join('')}</ol>
+      <div class="pb-faq-actions">
+        <button type="button" class="a-btn i-btn" id="pb-faq-add">Add a question</button>
+        <button type="button" class="a-btn" id="pb-faq-save">Save questions</button>
+        <span class="i-hint" id="pb-faq-status" role="status"></span>
+      </div>`;
+    growAll();
+  }
+  $('pb-faqs-body').addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!el.dataset.faq) return;
+    const i = Number(el.dataset.faq);
+    faqs[i] = { ...faqs[i], [el.dataset.part!]: el.value };
+    $('pb-faq-status').textContent = 'Not saved yet.';
+  });
+  $('pb-faqs-body').addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'pb-faq-add') { faqs.push({ question: '', answer: '' }); renderFaqs(); return; }
+    const del = t.closest<HTMLElement>('[data-faq-del]');
+    if (del) { faqs.splice(Number(del.dataset.faqDel), 1); renderFaqs(); $('pb-faq-status').textContent = 'Not saved yet.'; return; }
+    const mv = t.closest<HTMLElement>('[data-faq-move]');
+    if (mv) { const i = Number(mv.dataset.faqMove); const j = i + Number(mv.dataset.dir); [faqs[i], faqs[j]] = [faqs[j], faqs[i]]; renderFaqs(); $('pb-faq-status').textContent = 'Not saved yet.'; return; }
+    if (t.id !== 'pb-faq-save') return;
+    const clean = faqs.map((f) => ({ question: f.question.trim(), answer: f.answer.trim() })).filter((f) => f.question || f.answer);
+    if (clean.some((f) => !f.question || !f.answer)) { $('pb-faq-status').textContent = 'Each question needs an answer, and each answer a question.'; return; }
+    $('pb-faq-status').textContent = 'Saving...';
+    const { error } = await supabase.from('pages').update({ faqs: clean }).eq('id', page!.id);
+    if (error) { $('pb-faq-status').textContent = `Couldn't save: ${error.message}`; return; }
+    faqs = clean; page!.faqs = clean;
+    document.dispatchEvent(new Event('page-words-saved'));
+    const rebuilt = isLive ? await triggerRebuild() : { ok: true };
+    renderFaqs();
+    $('pb-faq-status').textContent = !isLive ? 'Saved. They go live when the page is published.' : rebuilt.ok ? 'Saved. The live page updates in about 2 minutes.' : 'Saved. The site didn\'t start updating; save again in a minute.';
+    if (!legacy) refreshSide();
+  });
+
+  // ---- A live page on its original design: its own sections (step 3)
+  let wordsEditor: ReturnType<typeof initPageBlocksEditor> | null = null;
+  if (legacy) {
+    $('pb-legacy-slot').append($('pb-legacy-editor'));
+    $('pb-history-slot').append($('words-history'));
+    wordsEditor = initPageBlocksEditor({ canEdit: canEditWords });
+    void wordsEditor.open(page as never);
+    initPageWordHistory({
+      canRestore: canEditWords,
+      isDirty: () => !!wordsEditor?.isDirty(),
+      onRestored: async () => { location.reload(); },
+    }).show(page as never);
+  }
+  /** Picking a new framework or layout on an original-design page. */
+  function leaveOriginalDesign(): boolean {
+    if (!canSwitch) return false;
+    if (wordsEditor?.isDirty() && !confirm('You have word changes that aren\'t saved. Leave them and rebuild this page with a framework?')) return false;
+    if (page!.focus_keyword && !confirm(SWITCH_WARNING)) return false;
+    legacy = false;
+    $('pb-legacy-src').append($('pb-legacy-editor'), $('words-history'));
+    $('pb-sections').hidden = false; $('pb-write-hint').hidden = false;
+    $('pb-save').hidden = false; $('pb-publish').hidden = false;
+    document.querySelectorAll<HTMLElement>('.pb-fw-only').forEach((n) => { n.hidden = false; });
+    document.querySelectorAll<HTMLElement>('.pb-legacy-only').forEach((n) => { n.hidden = true; });
+    const banner = $('pb-mode-banner');
+    banner.hidden = false;
+    banner.textContent = 'Rebuilding this page. Nothing changes on your live site until you publish. Your words carry over where they fit.';
+    renderFrameworks(); renderLayouts(); renderSections(); refreshSide();
+    return true;
   }
 
   // ---- Side: checks and sketch
@@ -552,7 +702,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     if (!b) return;
     const field = b.dataset.fixField;
     if (field === 'meta_title' || field === 'meta_description') { $('pb-google').scrollIntoView({ behavior: 'smooth' }); document.getElementById(field === 'meta_title' ? 'pb-title' : 'pb-desc')?.focus(); return; }
-    if (field === 'faqs') { location.href = withBase(`/admin/content/page-copy/?page=${page!.id}#faqs`); return; }
+    if (field === 'faqs') { $('faqs').scrollIntoView({ behavior: 'smooth' }); return; }
     state.open = field === 'h1' ? 'top' : b.dataset.fixSection || 'top';
     renderSections();
     document.getElementById(`pb-sec-${state.open}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -604,9 +754,9 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     await triggerRebuild();
     location.reload();
   });
-  window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (state.dirty || wordsEditor?.isDirty()) e.preventDefault(); });
 
-  renderFrameworks(); renderLayouts(); renderSections(); renderGoogle(); refreshSide();
+  renderFrameworks(); renderLayouts(); renderSections(); renderGoogle(); renderFaqs(); refreshSide();
 }
 
 // ---------------------------------------------------------------------------

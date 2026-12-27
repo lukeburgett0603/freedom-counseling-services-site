@@ -18,6 +18,7 @@ export const TERM_NOTES: Record<string, string> = {
   AIDA: 'Attention, Interest, Desire, Action: the four steps a visitor moves through before they reach out.',
   Story: 'The visitor is the hero, not you. They have a struggle, they meet a guide who understands, you give them a simple plan, and the page shows what life could look like after.',
   Framework: 'A proven order for a page\'s sections. Each one answers a visitor\'s questions in the order they tend to have them.',
+  FAQ: 'Frequently asked questions. Short, direct answers to what people ask before they book. Google and AI assistants often quote them word for word.',
   Layout: 'How the sections look on the screen: where photos go, how wide the text is, what sits side by side. The framework decides what each section says; the layout decides how it looks.',
   'Above the fold': 'The part of the page someone sees before scrolling. People spend most of their time here, so it has to say who you help and what to do next.',
   'Call to action (CTA)': 'The one button you want visitors to press, like "Request an appointment".',
