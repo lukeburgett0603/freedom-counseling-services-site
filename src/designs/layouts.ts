@@ -9,6 +9,9 @@
 
 import type { PageKind, SectionKind } from './frameworks';
 
+// Top styles are set per layout for the first three kinds; topDefault() covers the rest.
+type TopKind = 'home' | 'service' | 'profile';
+
 export type TopStyle = 'photo' | 'fullbleed' | 'faces' | 'form';
 export type ListStyle = 'cards' | 'rows' | 'steps';
 export type Surface = 'plain' | 'tint';
@@ -26,7 +29,7 @@ export interface Layout {
   name: string;
   description: string;
   /** Defaults when a section has no style of its own. */
-  defaults: { top: Record<PageKind, TopStyle>; list: ListStyle; quote: QuoteStyle };
+  defaults: { top: Record<TopKind, TopStyle>; list: ListStyle; quote: QuoteStyle };
   /** How text sections are drawn: one shape per layout, never alternating.
    * rows: heading left, words right (Calm); cards: a centered statement,
    * then numbered cards (Warm); column: one narrow reading column (Direct). */
@@ -94,7 +97,17 @@ export const QUOTE_STYLE_LABELS: Record<QuoteStyle, string> = { centered: 'Large
 
 /** Top styles that make sense on each page kind (no counselor mosaic on a counselor's own page). */
 export function topStylesFor(kind: PageKind): TopStyle[] {
-  return kind === 'profile' ? ['photo', 'fullbleed', 'form'] : ['photo', 'fullbleed', 'faces', 'form'];
+  if (kind === 'contact') return ['form']; // the form is why people come
+  // No faces above a list of the same faces.
+  if (kind === 'profile' || kind === 'counselors' || kind === 'fees') return ['photo', 'fullbleed', 'form'];
+  return ['photo', 'fullbleed', 'faces', 'form'];
+}
+
+/** The layout's own top style for a page kind. */
+export function topDefault(layout: Layout, kind: PageKind): TopStyle {
+  const t = kind === 'home' || kind === 'profile' ? layout.defaults.top[kind] : layout.defaults.top.service;
+  const allowed = topStylesFor(kind);
+  return allowed.includes(t) ? t : allowed[0];
 }
 
 /** Section kinds a tinted band can sit behind. */
@@ -131,7 +144,7 @@ export function resolveStyles(
     prevTint = surface === 'tint';
     prevId = s.id;
     const allowedTop = topStylesFor(kind);
-    const top = c.top && allowedTop.includes(c.top) ? c.top : layout.defaults.top[kind];
+    const top = c.top && allowedTop.includes(c.top) ? c.top : topDefault(layout, kind);
     out[s.id] = {
       top,
       list: c.list ?? (s.kind === 'steps' ? 'steps' : layout.defaults.list),

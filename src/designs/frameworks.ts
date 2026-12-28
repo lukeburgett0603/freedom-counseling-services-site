@@ -11,7 +11,16 @@
 
 import type { BlockDef } from '../lib/blocks';
 
-export type PageKind = 'home' | 'service' | 'profile';
+export type PageKind =
+  | 'home' | 'service' | 'profile'
+  // The other page kinds (approved by Luke 12/28/2026; wording in
+  // page-builder/copy/02-other-pages.md).
+  | 'about' | 'services' | 'counselors' | 'location' | 'locations' | 'fees' | 'contact';
+
+/** Kinds that follow the homepage's layout: no layout choice of their own. */
+export const SITE_LAYOUT_KINDS: PageKind[] = ['locations', 'fees', 'contact'];
+/** Kinds with a target search. The others are found by name or from the menu. */
+export const SEARCH_KINDS: PageKind[] = ['home', 'service', 'profile', 'about', 'services', 'counselors', 'location', 'fees'];
 
 // What a section is, as far as a layout is concerned.
 export type SectionKind =
@@ -33,6 +42,17 @@ export type SectionKind =
   | 'credentials' // counselor core facts, automatic from Counselor settings
   | 'quote'       // one sentence in the counselor's own words
   | 'related'     // related articles, automatic
+  | 'services'    // every service, grouped, automatic from the service pages
+  | 'chooser'     // a need in a client's words, and who fits it
+  | 'here'        // the services people from this place ask for, with links
+  | 'office'      // the office: address, hours, directions (automatic)
+  | 'format'      // in person or online, automatic from license states
+  | 'places'      // every location page, automatic
+  | 'formats'     // in person or online for every state, automatic
+  | 'rates'       // every counselor's rate, automatic
+  | 'gfe'         // Good Faith Estimate notice, automatic, can't be removed
+  | 'ways'        // phone, email, address and hours, automatic
+  | 'crisis'      // the 988 line, automatic, can't be removed
   | 'faq'         // questions (edited under FAQs)
   | 'request';    // the request form
 
@@ -44,6 +64,8 @@ export interface FrameworkSection {
   required: boolean;
   /** Optional sections the owner can switch on; off by default when true. */
   optional?: boolean;
+  /** Location pages: only with an office there, or only without one. */
+  only?: 'office' | 'no-office';
   blocks: BlockDef[];
 }
 
@@ -54,8 +76,10 @@ export interface Framework {
   /** Plain words shown first, the real term after. */
   plainName: string;
   /** Which service topic makes it the recommended one. */
-  recommendedFor?: 'home' | 'problem' | 'goal' | 'approach' | 'profile';
+  recommendedFor?: PageKind | 'problem' | 'goal' | 'approach';
   card: { what: string; when: string; weak: string };
+  /** Set on kinds with one structure: shown as "How this page is built", with no choice. */
+  builtText?: string;
   sections: FrameworkSection[];
 }
 
@@ -112,18 +136,19 @@ const urgency: FrameworkSection = {
   ],
 };
 
+const teamName = (k: PageKind) => (k === 'home' ? 'Who we are' : k === 'about' ? 'The team' : k === 'counselors' ? 'Every counselor' : k === 'location' ? 'Counselors who see clients here' : "Who you'd see");
 const team = (pageKind: PageKind): FrameworkSection => ({
-  id: 'team', name: pageKind === 'home' ? 'Who we are' : "Who you'd see", kind: 'team', required: true,
+  id: 'team', name: teamName(pageKind), kind: 'team', required: true,
   blocks: [
-    { section: pageKind === 'home' ? 'Who we are' : "Who you'd see", key: 'team.heading', label: 'Heading', kind: 'text' },
-    { section: pageKind === 'home' ? 'Who we are' : "Who you'd see", key: 'team.lede', label: 'Intro (optional)', kind: 'text', fallback: '' },
+    { section: teamName(pageKind), key: 'team.heading', label: 'Heading', kind: 'text' },
+    { section: teamName(pageKind), key: 'team.lede', label: 'Intro (optional)', kind: 'text', fallback: '' },
     ...(pageKind === 'service'
       ? [{
           section: "Who you'd see", key: 'team.items', label: 'Counselors for this service', kind: 'list' as const,
           fields: [{ key: 'slug', label: 'Counselor page', kind: 'text' as const }, { key: 'text', label: 'What they do here', kind: 'text' as const }],
         }]
       : []),
-    { section: pageKind === 'home' ? 'Who we are' : "Who you'd see", key: 'team.note', label: 'Line under the cards', kind: 'text', fallback: '' },
+    { section: teamName(pageKind), key: 'team.note', label: 'Line under the cards', kind: 'text', fallback: '' },
   ],
 });
 
@@ -227,6 +252,12 @@ const card: FrameworkSection = {
   ],
 };
 
+// The line under a service's name on the Services page.
+const serviceCard: FrameworkSection = {
+  id: 'card', name: 'Card on other pages', kind: 'card', required: false,
+  blocks: [{ section: 'Card on other pages', key: 'card.summary', label: "Who it's for (one line, for cards)", kind: 'text', maxLength: 110, fallback: '', help: 'Blank uses the first sentence under this page\'s headline.' }],
+};
+
 const credentials: FrameworkSection = {
   id: 'credentials', name: 'Credentials and training', kind: 'credentials', required: true,
   blocks: [{ section: 'Credentials and training', key: 'credentials.heading', label: 'Heading', kind: 'text', fallback: 'Credentials and training' }],
@@ -244,6 +275,105 @@ const theirWords = (name: string): FrameworkSection => ({
   id: 'words', name, kind: 'quote', required: false,
   blocks: [{ section: name, key: 'quote', label: 'A sentence in their own words', kind: 'text', maxLength: 200, fallback: '' }],
 });
+
+
+// ---------------------------------------------------------------------------
+// Pieces for the other page kinds
+
+const text = (section: string, key: string, label: string, extra: Partial<BlockDef> = {}): BlockDef => ({ section, key, label, kind: 'text', ...extra });
+const rich = (section: string, key: string, label: string, extra: Partial<BlockDef> = {}): BlockDef => ({ section, key, label, kind: 'rich', ...extra });
+
+/** 3 to 5 short points, each with an optional bold start. */
+const points = (id: string, name: string, prefix: string): FrameworkSection => ({
+  id, name, kind: 'signs', required: true,
+  blocks: [
+    text(name, `${prefix}.heading`, 'Heading'),
+    { section: name, key: `${prefix}.items`, label: 'Points (3 to 5)', kind: 'list', fields: [{ key: 'title', label: 'Bold start (optional)', kind: 'text' }, { key: 'text', label: 'Point', kind: 'text' }] },
+  ],
+});
+
+const optionalProse = (id: string, name: string, prefix: string): FrameworkSection => ({
+  ...prose(id, name, prefix, false), optional: true,
+  blocks: [text(name, `${prefix}.heading`, 'Heading', { fallback: '' }), rich(name, `${prefix}.body`, 'Text', { fallback: '' })],
+});
+
+// The price range fills in, so the words are optional on these kinds.
+const costAuto: FrameworkSection = {
+  id: 'cost', name: 'What it costs', kind: 'cost', required: false,
+  blocks: [
+    text('What it costs', 'cost.heading', 'Heading', { fallback: 'What it costs' }),
+    rich('What it costs', 'cost.body', 'One line about paying (optional)', { fallback: '' }),
+  ],
+};
+
+/** The groups on the Services overview, and the block that holds each heading. */
+export const SERVICE_GROUPS = {
+  facing: [{ id: 'facing', label: "What you're facing" }, { id: 'approach', label: 'Approaches we use' }],
+  who: [{ id: 'individuals', label: 'Individuals' }, { id: 'couples', label: 'Couples' }, { id: 'families', label: 'Families' }, { id: 'youth', label: 'Kids and teens' }],
+} as const;
+export type ServiceGrouping = keyof typeof SERVICE_GROUPS;
+
+const services = (by: ServiceGrouping): FrameworkSection => ({
+  id: 'services', name: 'Your services', kind: 'services', required: true,
+  blocks: [
+    text('Your services', 'services.heading', 'Heading above the groups', { fallback: 'Our services' }),
+    ...SERVICE_GROUPS[by].map((g) => text('Your services', `services.${g.id}_heading`, `Group heading: ${g.label}`, { fallback: g.label })),
+    { section: 'Your services', key: `services.${by}_groups`, label: 'Which group each service is in', kind: 'list', fallback: [], fields: [{ key: 'slug', label: 'Service page', kind: 'text' }, { key: 'group', label: 'Group', kind: 'text' }] },
+  ],
+});
+
+/** Which group a service belongs in when nobody has picked one. */
+export function guessServiceGroup(by: ServiceGrouping, page: { title: string; topic_kind?: string | null }): string {
+  const t = page.title.toLowerCase();
+  if (by === 'facing') {
+    if (page.topic_kind) return page.topic_kind === 'approach' ? 'approach' : 'facing';
+    return /\b(emdr|cbt|act|dbt|ifs|erp|gottman|eft|somatic|play therapy|art therapy|cognitive|dialectical|internal family|mindfulness)\b/.test(t) ? 'approach' : 'facing';
+  }
+  if (/\b(couples?|marriage|marital|premarital|pre-marital)\b/.test(t)) return 'couples';
+  if (/\b(child|children|kids?|teens?|adolescents?|play therapy)\b/.test(t)) return 'youth';
+  if (/\bfamil(y|ies)\b/.test(t) && !/internal family/.test(t)) return 'families';
+  return 'individuals';
+}
+
+const chooser: FrameworkSection = {
+  id: 'choose', name: 'Help choosing', kind: 'chooser', required: true,
+  blocks: [
+    text('Help choosing', 'chooser.heading', 'Heading'),
+    text('Help choosing', 'chooser.lede', 'Intro (optional)', { fallback: '' }),
+    { section: 'Help choosing', key: 'chooser.items', label: 'A need, and who fits it', kind: 'list', fields: [{ key: 'quote', label: 'The need, in a client\'s words', kind: 'text' }, { key: 'label', label: 'Who fits', kind: 'text' }, { key: 'href', label: 'Links to', kind: 'link' }] },
+  ],
+};
+
+const here: FrameworkSection = {
+  id: 'here', name: 'What we help with here', kind: 'here', required: true,
+  blocks: [
+    text('What we help with here', 'here.heading', 'Heading'),
+    { section: 'What we help with here', key: 'here.items', label: 'Services people here ask for most', kind: 'list', fields: [{ key: 'slug', label: 'Service page', kind: 'text' }, { key: 'text', label: 'One line', kind: 'text' }] },
+  ],
+};
+
+const office: FrameworkSection = {
+  id: 'office', name: 'Finding us', kind: 'office', required: false, only: 'office',
+  blocks: [
+    text('Finding us', 'office.heading', 'Heading', { fallback: 'Finding our office' }),
+    rich('Finding us', 'office.directions', 'Landmarks and parking', { fallback: '' }),
+  ],
+};
+const format: FrameworkSection = {
+  id: 'format', name: 'In person or online', kind: 'format', required: false, only: 'no-office',
+  blocks: [
+    text('In person or online', 'format.heading', 'Heading', { fallback: 'In person or online' }),
+    rich('In person or online', 'format.body', 'What the drive is like, or how online sessions work', { fallback: '' }),
+  ],
+};
+
+const contactTop: FrameworkSection = {
+  id: 'top', name: 'The form', kind: 'top', required: true,
+  blocks: [
+    ...top('contact').blocks.filter((b) => b.key !== 'hero.image'),
+    text('The form', 'request.format_note', 'Note under in person / online', { fallback: '' }),
+  ],
+};
 
 // ---------------------------------------------------------------------------
 // The frameworks
@@ -290,7 +420,7 @@ export const FRAMEWORKS: Framework[] = [
       signs('struggle', 'The struggle', 'signs'),
       prose('costs-them', 'What it costs them', 'agitate', true, 'Two or three gentle sentences. Name the cost; don\'t turn up the pain.'),
       proseList('help', 'How we help'),
-      faith, team('service'), proof, expect, cost('What it costs (fees)'), urgency, faq, related, request(),
+      faith, team('service'), proof, expect, cost('What it costs (fees)'), urgency, faq, related, request(), serviceCard,
     ],
   },
   {
@@ -305,7 +435,7 @@ export const FRAMEWORKS: Framework[] = [
       prose('now', 'Life now', 'now'),
       prose('after', 'Life after', 'vision', true, 'A picture, not a promise. Write "imagine", never "you will".'),
       proseList('bridge', 'The bridge'),
-      faith, team('service'), proof, expect, cost(), urgency, faq, related, request(),
+      faith, team('service'), proof, expect, cost(), urgency, faq, related, request(), serviceCard,
     ],
   },
   {
@@ -321,7 +451,7 @@ export const FRAMEWORKS: Framework[] = [
       prose('feels', 'What a session feels like', 'feels'),
       signs('helps', 'Who it helps', 'helps'),
       prose('right', 'Is it right for me', 'right'),
-      team('service'), proof, cost(), faith, faq, related, request(),
+      team('service'), proof, cost(), faith, faq, related, request(), serviceCard,
     ],
   },
   {
@@ -338,7 +468,7 @@ export const FRAMEWORKS: Framework[] = [
       proseList('help', 'How we help'),
       team('service'), plan, cost(),
       prose('after', 'Life after', 'vision', true, 'A picture, not a promise. Write "imagine", never "you will".'),
-      faith, proof, urgency, faq, related, request(),
+      faith, proof, urgency, faq, related, request(), serviceCard,
     ],
   },
   {
@@ -370,6 +500,116 @@ export const FRAMEWORKS: Framework[] = [
       credentials, faith, practical, request(),
     ],
   },
+  // ---- The other page kinds (approved by Luke 12/28/2026)
+  {
+    id: 'about-why', pageKind: 'about', name: "Why we're here", plainName: "Why we're here", recommendedFor: 'about',
+    card: {
+      what: 'Starts with why your practice exists, then shows how you work, who you serve and who\'s on the team.',
+      when: 'Most practices. Visitors come here to decide if they can trust you.',
+      weak: 'Turning into a history lesson. Keep every part about what it means for the visitor.',
+    },
+    sections: [
+      top('about'), facts,
+      prose('why', 'Why the practice exists', 'why'),
+      points('work', 'How we work', 'work'),
+      prose('serve', 'Who we serve', 'serve'),
+      team('about'), faith, optionalProse('history', 'Our history', 'history'), faq, request(),
+    ],
+  },
+  {
+    id: 'about-believe', pageKind: 'about', name: 'What we believe', plainName: 'What we believe',
+    card: {
+      what: 'Starts with the beliefs behind your work, then shows what they look like in a session.',
+      when: 'Practices people choose for their faith or their approach.',
+      weak: 'Making visitors who don\'t share the belief feel unwelcome. Say plainly who you see.',
+    },
+    sections: [
+      top('about'), facts,
+      prose('believe', 'What we believe', 'believe'),
+      prose('session', 'How it shows up in a session', 'session'),
+      prose('serve', 'Who we serve', 'serve'),
+      team('about'), optionalProse('history', 'Our history', 'history'), faq, request(),
+    ],
+  },
+  {
+    id: 'services-facing', pageKind: 'services', name: "By what you're facing", plainName: "By what you're facing", recommendedFor: 'services',
+    card: {
+      what: 'Groups your services by struggle, like anxiety or grief, then by type of therapy.',
+      when: 'Most practices. Visitors usually know what hurts before they know what kind of help they need.',
+      weak: 'Long lists. Group them so a visitor finds theirs in a few seconds.',
+    },
+    sections: [top('services'), facts, services('facing'), prose('unsure', 'Not sure where to start', 'unsure'), points('work', 'How we work', 'work'), { ...refer, name: "When we'll point you elsewhere" }, faq, request()],
+  },
+  {
+    id: 'services-who', pageKind: 'services', name: "By who it's for", plainName: "By who it's for",
+    card: {
+      what: 'Groups your services by person: individuals, couples, families, kids and teens.',
+      when: 'Practices that see several kinds of clients.',
+      weak: 'Services that fit more than one group. Put each one where most of its clients would look.',
+    },
+    sections: [top('services'), facts, services('who'), prose('unsure', 'Not sure where to start', 'unsure'), points('work', 'How we work', 'work'), { ...refer, name: "When we'll point you elsewhere" }, faq, request()],
+  },
+  {
+    id: 'counselors-choose', pageKind: 'counselors', name: 'Help me choose', plainName: 'Help me choose', recommendedFor: 'counselors',
+    card: { what: '', when: '', weak: '' },
+    builtText: 'This page helps a visitor pick a counselor. Everyone on your team shows first, then help choosing. With 6 or more counselors, help choosing moves to the top, because a long list is hard to choose from.',
+    sections: [top('counselors'), facts, team('counselors'), chooser, faith, costAuto, faq, request()],
+  },
+  {
+    id: 'location-fit', pageKind: 'location', name: 'Local fit', plainName: 'Local fit', recommendedFor: 'location',
+    card: { what: '', when: '', weak: '' },
+    builtText: 'This page is for people in one place. It says who you help there, how they\'d meet with you, and how to find you. The words have to be about this place, not a copy of another page.',
+    sections: [
+      top('location'), facts,
+      prose('answer', 'Who you help here', 'answer'),
+      prose('local', 'Why local matters', 'local'),
+      here, team('location'), office, format, expect, costAuto, faq, request(),
+    ],
+  },
+  {
+    id: 'locations-list', pageKind: 'locations', name: 'Every place we serve', plainName: 'Every place we serve', recommendedFor: 'locations',
+    card: { what: '', when: '', weak: '' },
+    builtText: 'This page is a short list of the places you serve. Its job is to send each visitor to the right location page.',
+    sections: [
+      top('locations'),
+      { id: 'places', name: 'Every place we serve', kind: 'places', required: true, blocks: [text('Every place we serve', 'places.heading', 'Heading', { fallback: 'Choose your area' }), text('Every place we serve', 'places.lede', 'One line above the list (optional)', { fallback: '' })] },
+      { id: 'formats', name: 'In person and online', kind: 'formats', required: false, blocks: [text('In person and online', 'formats.heading', 'Heading', { fallback: 'In person and online' }), rich('In person and online', 'formats.body', 'One line, if something needs explaining (optional)', { fallback: '' })] },
+      faq, request(),
+    ],
+  },
+  {
+    id: 'fees-clear', pageKind: 'fees', name: 'Clear prices first', plainName: 'Clear prices first', recommendedFor: 'fees',
+    card: { what: '', when: '', weak: '' },
+    builtText: 'Visitors come here with one question: what does it cost? So your rates come first, then ways to pay less, insurance and how payment works.',
+    sections: [
+      top('fees'),
+      { id: 'rates', name: 'Rates', kind: 'rates', required: true, blocks: [text('Rates', 'rates.heading', 'Heading', { fallback: 'Rates by counselor' }), text('Rates', 'rates.note', 'One line under the list (optional)', { fallback: '' })] },
+      optionalProse('lower', 'A lower-cost option', 'lower'),
+      prose('insurance', 'Insurance', 'insurance'),
+      prose('paying', 'Paying for sessions', 'paying'),
+      { id: 'gfe', name: 'Good Faith Estimate', kind: 'gfe', required: false, blocks: [rich('Good Faith Estimate', 'gfe.line', 'A sentence of your own after the notice (optional)', { fallback: '' })] },
+      faq, request(),
+    ],
+  },
+  {
+    id: 'contact-reach', pageKind: 'contact', name: 'Easy to reach', plainName: 'Easy to reach', recommendedFor: 'contact',
+    card: { what: '', when: '', weak: '' },
+    builtText: 'People here have mostly decided to reach out. The form comes first, then other ways to reach you and what happens next.',
+    sections: [
+      contactTop,
+      { id: 'ways', name: 'Other ways to reach us', kind: 'ways', required: false, blocks: [text('Other ways to reach us', 'office.heading', 'Heading', { fallback: 'Other ways to reach us' }), rich('Other ways to reach us', 'office.directions', 'When someone answers, and how soon you call back', { fallback: '' })] },
+      {
+        id: 'next', name: 'What happens next', kind: 'steps', required: true,
+        blocks: [
+          text('What happens next', 'next.heading', 'Heading'),
+          { section: 'What happens next', key: 'next.steps', label: 'Steps (3 is best)', kind: 'list', fields: [{ key: 'title', label: 'Step', kind: 'text' }, { key: 'text', label: 'Text', kind: 'text' }] },
+        ],
+      },
+      costAuto,
+      { ...refer, name: "When we'll point you elsewhere" },
+      { id: 'crisis', name: "If you're in crisis", kind: 'crisis', required: false, blocks: [] },
+    ],
+  },
 ];
 
 export const FRAMEWORK_BY_ID: Record<string, Framework> = Object.fromEntries(FRAMEWORKS.map((f) => [f.id, f]));
@@ -378,11 +618,97 @@ export function frameworksFor(kind: PageKind): Framework[] {
   return FRAMEWORKS.filter((f) => f.pageKind === kind);
 }
 
-export function pageKindOf(pageType: string): PageKind | null {
+export function pageKindOf(pageType: string, slug?: string): PageKind | null {
+  if (slug === 'fees') return 'fees';
   if (pageType === 'Homepage') return 'home';
   if (pageType === 'Service Hub' || pageType === 'Service Page') return 'service';
   if (pageType === 'Counselor Profile') return 'profile';
-  return null;
+  if (pageType === 'About') return 'about';
+  if (pageType === 'Services Overview') return 'services';
+  if (pageType === 'Counselors Overview') return 'counselors';
+  if (pageType === 'Service Area') return 'location';
+  if (pageType === 'Service Areas Overview') return 'locations';
+  if (pageType === 'Contact') return 'contact';
+  return null; // legal pages and articles have no framework
+}
+
+/** Facts that change which sections a page has. */
+export interface PageFacts {
+  /** Location pages: why this place has a page (pages.location_reason). */
+  reason?: string | null;
+  /** How many counselors the practice has. */
+  counselors?: number;
+}
+
+/**
+ * A framework as this page really has it: a location page shows "Finding us"
+ * or "In person or online", never both, and with 6 or more counselors "Help
+ * choosing" moves above the cards.
+ */
+export function fitFramework(f: Framework, facts: PageFacts): Framework {
+  let sections = f.sections.filter((s) => !s.only || (s.only === 'office') === (facts.reason === 'office'));
+  if (f.pageKind === 'counselors' && (facts.counselors ?? 0) >= 6) {
+    const choose = sections.find((s) => s.id === 'choose')!;
+    sections = sections.filter((s) => s.id !== 'choose');
+    sections.splice(sections.findIndex((s) => s.id === 'team'), 0, choose);
+  }
+  return { ...f, sections };
+}
+
+/**
+ * Words from a page's original design that belong in a framework section
+ * under another key (most keys already match). Used when a page is first
+ * rebuilt; whatever has no clear home is set aside, never deleted.
+ */
+export function fromOriginal(kind: PageKind, stored: Map<string, unknown>, framework: Framework): { blocks: Map<string, unknown>; left: string[] } {
+  const out = new Map(stored);
+  const moved = new Set<string>(['faq', 'request']);
+  const has = (k: string) => { const v = out.get(k); return typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.length > 0 : !!v; };
+  const put = (k: string, v: unknown) => { if (!has(k) && v) out.set(k, v); };
+  const pool = [...((stored.get('sections') as Record<string, string>[] | undefined) ?? []), ...((stored.get('more') as Record<string, string>[] | undefined) ?? [])].filter((x) => x?.heading && x?.body);
+  const take = (re: RegExp) => { const i = pool.findIndex((x) => re.test(x.heading)); return i < 0 ? null : pool.splice(i, 1)[0]; };
+  const move = (prefix: string, re: RegExp | null) => { const x = re ? take(re) : pool.shift(); if (x) { put(`${prefix}.heading`, x.heading); put(`${prefix}.body`, x.body); } };
+  const bullets = (prefix: string, re: RegExp) => {
+    const i = pool.findIndex((x) => re.test(x.heading) && /^\s*[-*] /m.test(x.body));
+    if (i < 0) return;
+    const x = pool.splice(i, 1)[0];
+    put(`${prefix}.heading`, x.heading);
+    put(`${prefix}.items`, x.body.split(/\n(?=\s*[-*] )/).map((l) => l.replace(/^\s*[-*] /, '').replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((l) => {
+      const m = l.match(/^\*\*(.+?)\*\*\s*(.*)$/);
+      return m ? { title: m[1], text: m[2] } : { text: l };
+    }));
+  };
+  if (kind === 'services' || kind === 'contact') { moved.add('note'); put('elsewhere.heading', stored.get('note.heading')); put('elsewhere.body', stored.get('note.body')); }
+  if (kind === 'about') {
+    bullets('work', /count on|how we work|common|promise/i);
+    move('history', /histor|years|began|started|story/i);
+    move('serve', /who we (serve|help|see)/i);
+    move('why', null);
+  }
+  if (kind === 'services') { move('unsure', /not sure|don't know|which one|where to start/i); bullets('work', /common|count on|how we work|every service/i); }
+  if (kind === 'location') {
+    moved.add('links');
+    put('here.heading', stored.get('links.heading'));
+    put('here.items', ((stored.get('links.items') as Record<string, string>[] | undefined) ?? []).filter((x) => /^\//.test(x.href ?? '')).map((x) => ({ slug: x.href.replace(/^\/|\/$/g, ''), text: x.text ?? '' })));
+    move('format', /in person|online/i);
+    move('local', null);
+  }
+  if (kind === 'fees') {
+    move('lower', /lower|afford|less|sliding|hardship/i);
+    move('insurance', /insurance|network|superbill/i);
+    move('paying', /pay|cancel/i);
+  }
+  // The old service card lists are now filled in from the service pages.
+  if (kind === 'services') { moved.add('links'); moved.add('links2'); }
+  // On Contact, phone and email fill in, so a typed copy of them is dropped.
+  if (kind === 'contact' && /@|\d{3}[)\s.-]+\d{3}/.test(String(out.get('office.directions') ?? ''))) out.set('office.directions', '');
+  const prefixes = new Set(framework.sections.flatMap((s) => s.blocks.map((b) => b.key.split('.')[0])));
+  const left = pool.map((x) => x.heading);
+  for (const [k, v] of stored) {
+    const p = k.split('.')[0];
+    if (k.endsWith('.heading') && typeof v === 'string' && v.trim() && !prefixes.has(p) && !moved.has(p)) left.push(v);
+  }
+  return { blocks: out, left };
 }
 
 /** The recommended framework for a page, from its kind and topic. */

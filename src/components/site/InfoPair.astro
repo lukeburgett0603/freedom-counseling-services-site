@@ -14,14 +14,16 @@ interface Props {
   figureNote?: string;
   rightBody?: string; // markdown
   link?: { label: string; href: string };
+  // Draw the price on its own when nobody has written words beside it.
+  figureAlone?: boolean;
 }
 
-const { leftHeading, leftBody, rightHeading, figure, figureNote, rightBody, link } = Astro.props;
+const { leftHeading, leftBody, rightHeading, figure, figureNote, rightBody, link, figureAlone = false } = Astro.props;
 ---
 
-{(leftBody || rightBody) && (
+{(leftBody || rightBody || (figureAlone && figure)) && (
   <section class="s-section ip">
-    <div class="s-wrap ip-grid s-reveal">
+    <div class:list={['s-wrap', 'ip-grid', 's-reveal', { 'ip-alone': !leftBody && !rightBody }]}>
       {leftBody && (
         <div class="ip-left">
           <h2>{leftHeading}</h2>
@@ -51,6 +53,8 @@ const { leftHeading, leftBody, rightHeading, figure, figureNote, rightBody, link
   .ip-body :global(a) { color: #fff; }
   .ip-link { margin-top: auto; padding-top: 24px; color: #fff; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
   .ip-grid:not(:has(.ip-left)) { grid-template-columns: minmax(0, 1fr); }
+  /* A price with no words beside it: as wide as the note cards, not the page. */
+  .ip-alone .ip-right { max-width: 900px; }
   @media (max-width: 1023px) { .ip-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 767px) { .ip-left, .ip-right { padding: 28px; } }
 </style>

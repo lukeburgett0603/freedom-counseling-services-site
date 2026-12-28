@@ -212,6 +212,9 @@ export interface Page {
   trainings?: string[];
   ages?: string[];
   in_person?: boolean;
+  // Location pages (migration 0111): why the place has a page, and its state.
+  location_reason?: 'office' | 'drive' | 'online' | null;
+  location_state?: string | null;
   // Which Hero.astro layout this page uses. 'default' (today's
   // side-by-side image/aside) is the default for every page on every
   // client site; 'overlay' is opt-in per page - a full-bleed background

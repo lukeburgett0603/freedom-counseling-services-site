@@ -231,30 +231,64 @@ export function buildProfilePageSchema(page: Page, siteUrl: string) {
   return schema;
 }
 
-export function buildServiceAreaSchema(business: Business, page: Page, siteUrl: string) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': business.business_subtype,
-    '@id': businessId(siteUrl),
-    areaServed: page.area_served_name ?? page.title,
-  };
+// The practice, short form: who it is and how to reach it, from Business info.
+function businessBrief(business: Business, siteUrl: string, withOffice: boolean): Record<string, unknown> {
+  const full = buildBusinessSchema(business, siteUrl);
+  const keys = ['@type', '@id', 'name', 'url', 'telephone', 'email', ...(withOffice ? ['address', 'geo', 'openingHoursSpecification', 'hasMap'] : [])];
+  return Object.fromEntries(keys.filter((k) => full[k] !== undefined).map((k) => [k, full[k]]));
+}
+
+/** A list of pages (or full items) in the order they're shown. Null when there's nothing to list. */
+export function buildItemListSchema(name: string, items: ({ name: string; url: string } | { item: Record<string, unknown> })[]): Record<string, unknown> | null {
+  if (!items.length) return null;
+  return { '@context': 'https://schema.org', '@type': 'ItemList', name, itemListElement: items.map((i, n) => ({ '@type': 'ListItem', position: n + 1, ...i })) };
+}
+
+// A location page is a page about a place, and the practice serves that
+// place. The address and hours are added only when the office is there.
+export function buildServiceAreaSchema(business: Business, page: Page, siteUrl: string): Record<string, unknown>[] {
+  const place = page.area_served_name ?? page.title;
+  return [
+    { ...buildWebPageSchema(page, siteUrl), about: { '@type': 'Place', name: place } },
+    { '@context': 'https://schema.org', ...businessBrief(business, siteUrl, page.location_reason === 'office'), areaServed: { '@type': 'Place', name: place } },
+  ];
 }
 
 export function buildContactPageSchema(business: Business, siteUrl: string, page: Page) {
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'ContactPage',
-    about: { '@id': businessId(siteUrl) },
+    name: page.title,
     url: pageUrl(siteUrl, page.slug),
+    // Phone, email, address and hours belong to the practice, not the page.
+    mainEntity: businessBrief(business, siteUrl, true),
   };
-  if (business.telephone) schema.telephone = business.telephone;
+  if (page.meta_description) schema.description = page.meta_description;
   return schema;
 }
 
-export function buildWebPageSchema(page: Page, siteUrl: string) {
+// Fees: the page, with the range of what a session costs, from the
+// counselors' own rates. No rates set means no prices are claimed.
+export function buildFeesSchema(page: Page, siteUrl: string, rates: number[]): Record<string, unknown> {
+  const schema = buildWebPageSchema(page, siteUrl);
+  if (rates.length) {
+    schema.mainEntity = {
+      '@type': 'Service',
+      name: 'Counseling session',
+      provider: { '@id': businessId(siteUrl) },
+      offers: {
+        '@type': 'Offer',
+        priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'USD', minPrice: Math.min(...rates), maxPrice: Math.max(...rates) },
+      },
+    };
+  }
+  return schema;
+}
+
+export function buildWebPageSchema(page: Page, siteUrl: string, type: 'WebPage' | 'AboutPage' | 'CollectionPage' = 'WebPage') {
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
-    '@type': 'WebPage',
+    '@type': type,
     name: page.title,
     url: pageUrl(siteUrl, page.slug),
   };
@@ -312,9 +346,11 @@ export function buildPageSchemas(
   // page and gets Service markup, not Article.
   // services: the practice's live service pages, listed in the homepage's
   // business entity as what it offers (real pages only).
-  options: { hasBlog?: boolean; serviceDesign?: boolean; services?: Page[] } = {}
+  // rates: every counselor's session rate, for the Fees page.
+  options: { hasBlog?: boolean; serviceDesign?: boolean; services?: Page[]; rates?: number[] } = {}
 ): Record<string, unknown>[] {
   const schemas = ((): Record<string, unknown>[] => {
+    if (page.slug === 'fees') return [buildFeesSchema(page, siteUrl, options.rates ?? [])];
     switch (page.page_type) {
       case 'Homepage': {
         const biz = buildBusinessSchema(business, siteUrl);
@@ -339,11 +375,18 @@ export function buildPageSchemas(
       case 'Counselor Profile':
         return [buildProfilePageSchema(page, siteUrl)];
       case 'Service Area':
-        return [buildServiceAreaSchema(business, page, siteUrl)];
+        return buildServiceAreaSchema(business, page, siteUrl);
       case 'Contact':
         return [buildContactPageSchema(business, siteUrl, page)];
-      case 'About':
+      case 'About': {
+        const about: Record<string, unknown> = buildWebPageSchema(page, siteUrl, 'AboutPage');
+        about.about = { '@id': businessId(siteUrl) };
+        return [about];
+      }
       case 'Services Overview':
+      case 'Counselors Overview':
+      case 'Service Areas Overview':
+        return [buildWebPageSchema(page, siteUrl, 'CollectionPage')];
       case 'Blog Index':
       case 'Other':
       default:
@@ -354,7 +397,8 @@ export function buildPageSchemas(
   // Independent of page_type: any page with real, visibly-rendered Q&A
   // (see FAQ.astro) gets an additional FAQPage node alongside its primary
   // schema, not instead of it.
-  if (page.faqs.length > 0) schemas.push(buildFAQSchema(page));
+  // Contact pages never show their questions, so Google isn't told about any.
+  if (page.faqs.length > 0 && page.page_type !== 'Contact') schemas.push(buildFAQSchema(page));
 
   return schemas;
 }

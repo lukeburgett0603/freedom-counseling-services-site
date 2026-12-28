@@ -33,12 +33,20 @@ import FaqList from '../components/site/FaqList.astro';
 import LinkCards from '../components/site/LinkCards.astro';
 import RequestPanel from '../components/site/RequestPanel.astro';
 import ClosingBand from '../components/site/ClosingBand.astro';
+import ServiceGroups from '../components/site/ServiceGroups.astro';
+import OfficeCard from '../components/site/OfficeCard.astro';
+import WaysCard from '../components/site/WaysCard.astro';
+import RateTable from '../components/site/RateTable.astro';
 import { blockReader, type BlockValues } from '../lib/blocks';
 import type { Page, Business } from '../lib/pages';
-import { FRAMEWORK_BY_ID, frameworkBlocks, pageKindOf, recommendedFramework, type FrameworkSection } from './frameworks';
-import { LAYOUT_BY_ID, DEFAULT_LAYOUT, resolveStyles } from './layouts';
+import { FRAMEWORK_BY_ID, SITE_LAYOUT_KINDS, fitFramework, frameworkBlocks, pageKindOf, recommendedFramework, type FrameworkSection, type ServiceGrouping } from './frameworks';
+import { LAYOUT_BY_ID, DEFAULT_LAYOUT, resolveStyles, topDefault } from './layouts';
+import { CRISIS, GFE } from './frameworkNotes';
+import { counselorsFor, formatSentence, stateName, teamStates } from '../lib/places';
+import { buildItemListSchema, buildPersonSchema } from '../lib/schema';
+import { withBase } from '../lib/url';
 import {
-  counselorOptions, counselorPages, credentialLine, fill, personCards, rangeOf, rateRange, relatedArticles, siteVars, teamCards,
+  cardLine, counselorOptions, counselorPages, credentialLine, fill, locationPages, personCards, rangeOf, rateRange, relatedArticles, serviceGroups, siteVars, teamCards,
 } from './shared';
 
 interface Props {
@@ -50,20 +58,26 @@ interface Props {
 }
 
 const { page, allPages, business, blocks, allBlocks } = Astro.props;
-const kind = pageKindOf(page.page_type) ?? 'service';
-const framework = FRAMEWORK_BY_ID[page.framework ?? ''] ?? recommendedFramework(kind, page.topic_kind);
-const layout = LAYOUT_BY_ID[page.layout ?? ''] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
+const kind = pageKindOf(page.page_type, page.slug) ?? 'service';
+const counselors = counselorPages(allPages);
+const framework = fitFramework(FRAMEWORK_BY_ID[page.framework ?? ''] ?? recommendedFramework(kind, page.topic_kind), { reason: page.location_reason, counselors: counselors.length });
+// Fees, Contact and the Locations overview follow the homepage's layout.
+const layoutId = SITE_LAYOUT_KINDS.includes(kind) ? allPages.find((p) => p.page_type === 'Homepage')?.layout : page.layout;
+const layout = LAYOUT_BY_ID[layoutId ?? ''] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
 const { t, list, image } = blockReader(blocks, frameworkBlocks(framework));
 
 // Sections that draw something (the card section only feeds other pages).
 const sections = framework.sections.filter((s) => s.kind !== 'card');
 const styles = resolveStyles(layout, kind, sections, (page.section_styles ?? {}) as Record<string, Record<string, never>>);
-const topStyle = styles.top?.top ?? layout.defaults.top[kind];
+const topStyle = styles.top?.top ?? topDefault(layout, kind);
 const formOnTop = topStyle === 'form';
 
 const team = kind === 'service'
   ? teamCards(list('team.items') as { slug: string; text: string }[], allPages, allBlocks)
-  : personCards(allPages, allBlocks);
+  : kind === 'location'
+    // Only counselors who can really see someone from this place.
+    ? personCards(counselorsFor({ reason: page.location_reason, state: page.location_state }, counselors), allBlocks)
+    : personCards(allPages, allBlocks);
 const vars = { ...siteVars(allPages, business), service_range: rangeOf(team), rate: page.session_rate_usd !== null ? `$${page.session_rate_usd}` : null };
 const f = (s: string) => fill(s, vars);
 const tel = business.telephone?.replace(/[^0-9+]/g, '');
@@ -77,7 +91,33 @@ const subhead = f(t('hero.subhead'));
 const trust = f(t('hero.trust'));
 const heroPhoto = kind === 'profile' ? page.images.headshot ?? null : image('hero.image');
 const openings = counselorPages(allPages).filter((p) => p.availability_status === 'accepting').length;
-const price = kind === 'service' ? vars.service_range : kind === 'profile' ? vars.rate : rateRange(allPages);
+const price = kind === 'service' || kind === 'location' ? vars.service_range : kind === 'profile' ? vars.rate : rateRange(allPages);
+
+// Sections that fill themselves in (the other page kinds).
+const officeCity = business.street_address ? business.address_locality : null;
+const placeSentence = kind === 'location' ? formatSentence(page.location_state, counselors, officeCity) : '';
+const locations = locationPages(allPages).filter((p) => p.id !== page.id);
+const stateLines = [...new Set([...locations.map((p) => stateName(p.location_state)), stateName(business.address_region), ...teamStates(counselors)].filter(Boolean))]
+  .map((s) => formatSentence(s, counselors, officeCity)).filter(Boolean);
+const grouping = (framework.id === 'services-who' ? 'who' : 'facing') as ServiceGrouping;
+const groups = kind === 'services' ? serviceGroups(grouping, list('services.' + grouping + '_groups') as { slug: string; group: string }[], allPages, allBlocks) : [];
+// Links to the Fees and Counselors pages only when the practice has them.
+const feesLink = kind !== 'fees' && allPages.some((p) => p.slug === 'fees') ? { label: "See every counselor's rate", href: '/fees' } : undefined;
+const teamPage = allPages.find((p) => p.page_type === 'Counselors Overview');
+const teamLink = kind !== 'counselors' && teamPage ? { label: 'Meet all our counselors', href: `/${teamPage.slug}` } : undefined;
+
+// The page's own list, for Google: services, counselors or places.
+const siteUrl = new URL(withBase('/'), Astro.site ?? Astro.url).toString().replace(/\/$/, '');
+const abs = (href: string) => new URL(href, Astro.site ?? Astro.url).toString();
+const extraSchemas = kind === 'services' ? [buildItemListSchema(headlineOf(), groups.flatMap((g) => g.items).map((i) => ({ name: i.title, url: abs(i.href) })))]
+  : kind === 'locations' ? [buildItemListSchema(headlineOf(), locations.map((p) => ({ name: p.title, url: abs(withBase(`/${p.slug}`)) })))]
+  : kind === 'counselors' ? [buildItemListSchema(headlineOf(), counselors.map((p) => {
+      const { '@context': _ctx, ...person } = buildPersonSchema(p, siteUrl);
+      if (p.images.headshot?.placeholder) delete person.image;
+      return { item: person };
+    }))]
+  : [];
+function headlineOf() { return page.h1 || page.title; }
 
 // A counselor page always shows its facts from Counselor settings.
 const profileFacts = kind === 'profile' ? [
@@ -96,7 +136,7 @@ const nextKind = (i: number) => sections[i + 1]?.kind;
 const prevKind = (i: number) => sections[i - 1]?.kind;
 ---
 
-<SiteLayout page={page} allPages={allPages} business={business}>
+<SiteLayout page={page} allPages={allPages} business={business} extraSchemas={extraSchemas.filter((x) => x !== null)}>
   <div class:list={['fw', `fw-${layout.id}`, { 'fw-compact': layout.compact }]}>
     {sections.map((s, i) => {
       const st = styles[s.id];
@@ -127,7 +167,7 @@ const prevKind = (i: number) => sections[i - 1]?.kind;
           return <QuoteLinks heading={t('brings.heading')} lede={t('brings.lede')} items={list('brings.items').map((x) => ({ quote: x.quote, label: x.label, href: x.href }))} />;
         case 'signs': {
           const p = s.blocks[0].key.split('.')[0];
-          return <ItemList heading={t(`${p}.heading`)} items={list(`${p}.items`).map((x) => ({ text: f(x.text) }))} variant={st.list} surface={tint(s)} />;
+          return <ItemList heading={t(`${p}.heading`)} items={list(`${p}.items`).map((x) => ({ title: x.title || undefined, text: f(x.text) }))} variant={st.list} surface={tint(s)} />;
         }
         case 'prose': {
           const p = s.blocks[0].key.split('.')[0];
@@ -135,19 +175,46 @@ const prevKind = (i: number) => sections[i - 1]?.kind;
         }
         case 'prose-list':
           return <ProseGroup items={list('sections').map((x) => ({ heading: x.heading, body: f(x.body) }))} variant={layout.prose} tint={tint(s)} />;
-        case 'steps':
-          return <ItemList heading={t('start.heading')} items={list('start.steps').map((x) => ({ title: x.title, text: f(x.text) }))} variant={st.list} surface={tint(s)} action={toForm} />;
+        case 'steps': {
+          const p = s.blocks[0].key.split('.')[0];
+          return <ItemList heading={t(`${p}.heading`)} items={list(`${p}.steps`).map((x) => ({ title: x.title, text: f(x.text) }))} variant={st.list} surface={tint(s)} action={kind === 'contact' ? undefined : toForm} />;
+        }
         case 'team':
-          return <PeopleCards heading={t('team.heading')} lede={t('team.lede')} people={team} note={f(t('team.note'))} allLink={{ label: 'Meet all our counselors', href: '/counselors' }} />;
+          return <PeopleCards heading={t('team.heading')} lede={t('team.lede')} people={team} note={f(t('team.note'))} allLink={teamLink} atTop={kind === 'counselors' && !formOnTop && !heroPhoto} />;
         case 'expect':
           // Drawn beside the cost when the cost comes right after it.
           if (nextKind(i) === 'cost') return (
-            <InfoPair leftHeading={t('expect.heading')} leftBody={f(t('expect.body'))} rightHeading={t('cost.heading')} figure={price} figureNote="per 50-minute session" rightBody={f(t('cost.body'))} link={{ label: "See every counselor's rate", href: '/fees' }} />
+            <InfoPair leftHeading={t('expect.heading')} leftBody={f(t('expect.body'))} rightHeading={t('cost.heading')} figure={price} figureNote="per 50-minute session" rightBody={f(t('cost.body'))} link={feesLink} />
           );
           return <ProseSplit heading={t('expect.heading')} body={f(t('expect.body'))} layout={proseShape()} />;
         case 'cost':
           if (prevKind(i) === 'expect') return null;
-          return <InfoPair leftHeading="" leftBody="" rightHeading={t('cost.heading')} figure={price} figureNote={t('cost.note') || 'per 50-minute session'} rightBody={f(t('cost.body'))} link={{ label: "See every counselor's rate", href: '/fees' }} />;
+          return <InfoPair leftHeading="" leftBody="" rightHeading={t('cost.heading')} figure={price} figureNote={t('cost.note') || 'per 50-minute session'} rightBody={f(t('cost.body'))} link={feesLink} figureAlone={!s.required} />;
+        case 'services':
+          return <ServiceGroups heading={t('services.heading')} groups={groups.map((g) => ({ heading: t(`services.${g.id}_heading`) || g.label, items: g.items }))} />;
+        case 'chooser':
+          return <QuoteLinks heading={t('chooser.heading')} lede={t('chooser.lede')} items={list('chooser.items').map((x) => ({ quote: x.quote, label: x.label, href: x.href }))} />;
+        case 'here':
+          return <LinkCards heading={t('here.heading')} items={list('here.items').flatMap((x) => {
+            const p = allPages.find((q) => q.slug === x.slug);
+            return p ? [{ title: p.title, text: f(x.text ?? '') || cardLine(p, allBlocks), href: withBase(`/${p.slug}`) }] : [];
+          })} />;
+        case 'office':
+          return <OfficeCard business={business} heading={t('office.heading')} directions={f(t('office.directions'))} />;
+        case 'format':
+          return <ProseSplit heading={t('format.heading')} body={[placeSentence, f(t('format.body'))].filter(Boolean).join('\n\n')} layout={proseShape()} />;
+        case 'places':
+          return <LinkCards heading={t('places.heading')} lede={t('places.lede')} items={locations.map((p) => ({ title: p.area_served_name || p.title, text: cardLine(p, allBlocks), href: withBase(`/${p.slug}`) }))} />;
+        case 'formats':
+          return <ProseSplit heading={t('formats.heading')} body={[stateLines.length > 1 ? stateLines.map((x) => `- ${x}`).join('\n') : stateLines.join(''), f(t('formats.body'))].filter(Boolean).join('\n\n')} layout={proseShape()} />;
+        case 'rates':
+          return <RateTable heading={t('rates.heading')} note={f(t('rates.note'))} rows={team.map((p) => ({ name: p.name, credential: p.credential, href: p.href, rate: p.rate, photo: p.photo }))} />;
+        case 'gfe':
+          return <NoteCard heading={GFE.heading} body={[GFE.body, f(t('gfe.line'))].filter(Boolean).join('\n\n')} icon="receipt" />;
+        case 'ways':
+          return <WaysCard business={business} heading={t('office.heading')} note={f(t('office.directions'))} />;
+        case 'crisis':
+          return <NoteCard heading={CRISIS.heading} body={CRISIS.body} icon="lifebuoy" />;
         case 'faith':
           return <StatementBand heading={t('faith.heading')} body={f(t('faith.body'))} />;
         case 'proof':

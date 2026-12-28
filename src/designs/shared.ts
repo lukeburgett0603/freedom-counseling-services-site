@@ -5,6 +5,8 @@
 import type { Page, ImageSlot } from '../lib/pages';
 import { readText, type BlockValues } from '../lib/blocks';
 import { withBase } from '../lib/url';
+import { designIdFor } from './site';
+import { SERVICE_GROUPS, guessServiceGroup, type ServiceGrouping } from './frameworks';
 
 export interface PersonCard {
   name: string;
@@ -120,4 +122,31 @@ export function rangeOf(cards: PersonCard[]): string | null {
   const lo = Math.min(...rates);
   const hi = Math.max(...rates);
   return lo === hi ? `$${lo}` : `$${lo} to $${hi}`;
+}
+
+const firstSentence = (s: string) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_]/g, '').trim().match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] ?? s.trim();
+
+/** Every published service page. */
+export function servicePages(allPages: Page[]): Page[] {
+  return allPages.filter((p) => p.page_type === 'Service Page' || (p.page_type === 'Service Hub' && ['service', 'framework'].includes(designIdFor(p) ?? ''))).sort((a, b) => a.nav_order - b.nav_order);
+}
+
+/** One line about a page for its card: its own card line, else the first sentence under its headline. */
+export function cardLine(page: Page, allBlocks: Map<string, BlockValues>): string {
+  const b = allBlocks.get(page.id) ?? new Map();
+  return readText(b, [], 'card.summary') || firstSentence(readText(b, [], 'hero.subhead') || page.hero_subhead || page.meta_description || '');
+}
+
+/** The Services overview's groups: the owner's choice for a service, else the best guess. */
+export function serviceGroups(by: ServiceGrouping, chosen: { slug: string; group: string }[], allPages: Page[], allBlocks: Map<string, BlockValues>) {
+  const pages = servicePages(allPages);
+  const groupOf = (p: Page) => {
+    const pick = chosen.find((c) => c.slug === p.slug)?.group;
+    return SERVICE_GROUPS[by].some((g) => g.id === pick) ? pick! : guessServiceGroup(by, p);
+  };
+  return SERVICE_GROUPS[by].map((g) => ({ id: g.id as string, label: g.label as string, items: pages.filter((p) => groupOf(p) === g.id).map((p) => ({ title: p.title, text: cardLine(p, allBlocks), href: withBase(`/${p.slug}`) })) }));
+}
+
+export function locationPages(allPages: Page[]): Page[] {
+  return allPages.filter((p) => p.page_type === 'Service Area').sort((a, b) => a.nav_order - b.nav_order || a.title.localeCompare(b.title));
 }

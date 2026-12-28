@@ -1,0 +1,44 @@
+---
+// The Services overview's cards, in named groups ("What you're facing",
+// "Approaches we use"). Every card comes from its own service page, so a new
+// service shows up by itself.
+import Ph from './Ph.astro';
+
+interface Props {
+  heading: string;
+  groups: { heading: string; items: { title: string; text?: string; href: string }[] }[];
+}
+const { heading, groups: all } = Astro.props;
+const groups = all.filter((g) => g.items.length > 0);
+---
+
+{groups.length > 0 && (
+  <section class="s-section sg">
+    <div class="s-wrap s-reveal">
+      <h2>{heading}</h2>
+      {groups.map((g) => (
+        <div class="sg-group">
+          {groups.length > 1 && <h3>{g.heading}</h3>}
+          <ul>
+            {g.items.map((i) => (
+              <li><a href={i.href}><span><strong>{i.title}</strong>{i.text && <span class="sg-text">{i.text}</span>}</span><Ph name="arrow-right" /></a></li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .sg-group { margin-top: 36px; }
+  h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 16px; }
+  ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  li > a { height: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 22px; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); text-decoration: none; transition: transform 0.2s; }
+  li > a:hover { transform: translateY(-2px); }
+  li > a > span { display: grid; gap: 4px; }
+  strong { font-size: 1.1rem; }
+  .sg-text { color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
+  li > a :global(.ph) { font-size: 1.2rem; color: var(--accent); flex: none; }
+  @media (max-width: 767px) { ul { grid-template-columns: minmax(0, 1fr); } }
+</style>

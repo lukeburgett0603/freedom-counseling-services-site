@@ -46,7 +46,8 @@ const hasBlog = allPages.some((p) => p.page_type === 'Blog Post');
 // or a Page Builder framework on a service page type).
 const isServicePage = (p: typeof page) => p.page_type === 'Service Page' || designIdFor(p) === 'service' || (designIdFor(p) === 'framework' && p.page_type === 'Service Hub');
 const services = page.page_type === 'Homepage' ? allPages.filter((p) => isServicePage(p) && p.status !== 'placeholder' && p.status !== 'archived') : [];
-const pageSchemas = buildPageSchemas(page, business, siteUrl, { hasBlog, services, serviceDesign: designIdFor(page) === 'service' || (designIdFor(page) === 'framework' && page.page_type !== 'Homepage' && page.page_type !== 'Counselor Profile') });
+const rates = page.slug === 'fees' ? allPages.filter((p) => p.page_type === 'Counselor Profile').map((p) => p.session_rate_usd).filter((r): r is number => typeof r === 'number') : [];
+const pageSchemas = buildPageSchemas(page, business, siteUrl, { hasBlog, services, rates, serviceDesign: designIdFor(page) === 'service' || (designIdFor(page) === 'framework' && page.page_type !== 'Homepage' && page.page_type !== 'Counselor Profile') });
 const breadcrumbChain = buildBreadcrumbChain(page, allPages);
 const breadcrumbSchema = buildBreadcrumbSchema(breadcrumbChain, siteUrl);
 const schemas = await localizeSchemaImages([...pageSchemas, breadcrumbSchema, ...extraSchemas], siteUrl);

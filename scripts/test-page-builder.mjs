@@ -9,6 +9,9 @@ import { core, placeWords, sameMeaning, lookAlike, sharedResults } from '../supa
 import { eyebrowWarning, TERM_NOTES } from '../src/designs/frameworkNotes.ts';
 import { runPageChecks, canPublish, containsSearch, difficultyLabel, writeLabel } from '../src/lib/pageChecks.ts';
 import { existsSync } from 'node:fs';
+import { fitFramework, fromOriginal, guessServiceGroup, frameworksFor, pageKindOf } from '../src/designs/frameworks.ts';
+import { SECTION_NOTES, GFE, CRISIS } from '../src/designs/frameworkNotes.ts';
+import { canMeetOnline, closestCopy, counselorsFor, formatSentence, pageSentences } from '../src/lib/places.ts';
 import { LAYOUT_EXAMPLES } from '../src/designs/layoutExamples.ts';
 
 let failed = 0;
@@ -26,14 +29,16 @@ for (const f of FRAMEWORKS) {
   ok(new Set(keys).size === keys.length, `${f.id}: block keys repeat (${keys.filter((k, i) => keys.indexOf(k) !== i).join(', ')})`);
   const drawnSections = f.sections.filter((s) => s.kind !== 'card');
   ok(drawnSections[0]?.kind === 'top', `${f.id}: the top of page must come first`);
-  ok(drawnSections.at(-1)?.kind === 'request', `${f.id}: the request must come last`);
+  // Contact: the form is the top of the page, and the crisis line closes it.
+  const contact = f.pageKind === 'contact';
+  ok(drawnSections.at(-1)?.kind === (contact ? 'crisis' : 'request'), `${f.id}: the request must come last (the crisis line on Contact)`);
   ok(drawnSections.filter((s) => s.kind === 'top').length === 1, `${f.id}: exactly one top of page`);
-  ok(drawnSections.filter((s) => s.kind === 'request').length === 1, `${f.id}: exactly one request`);
-  if (f.pageKind !== 'profile') ok(f.sections.some((s) => s.kind === 'faq'), `${f.id}: needs questions (AI search)`);
+  ok(drawnSections.filter((s) => s.kind === 'request').length === (contact ? 0 : 1), `${f.id}: exactly one request`);
+  if (f.pageKind !== 'profile' && !contact) ok(f.sections.some((s) => s.kind === 'faq'), `${f.id}: needs questions (AI search)`);
   if (f.pageKind === 'profile') ok(f.sections.some((s) => s.kind === 'credentials'), `${f.id}: counselor pages always show credentials`);
   for (const s of f.sections) ok(drawn.has(s.kind), `${f.id}: section kind "${s.kind}" isn't drawn by framework.astro`);
   for (const b of frameworkBlocks(f)) ok(!/—/.test(JSON.stringify(b)), `${f.id}: em-dash in ${b.key}`);
-  for (const t of [f.card.what, f.card.when, f.card.weak]) ok(!/—|StoryBrand/i.test(t), `${f.id}: card wording breaks a rule`);
+  for (const t of [f.card.what, f.card.when, f.card.weak, f.builtText ?? '']) ok(!/—|StoryBrand/i.test(t), `${f.id}: card wording breaks a rule`);
 
   // Every layout, every top style, with and without every section tinted.
   for (const l of LAYOUTS) for (const top of topStylesFor(f.pageKind)) for (const tintAll of [false, true]) {
@@ -99,6 +104,45 @@ const teen = [{ id: '4', title: 'Child & Teen', slug: 'child-teen-counseling', f
 ok(sameMeaning('Teen Counseling', teen, lou).map((p) => p.id).join() === '4', "the practice's own city is dropped: 'teen counseling' = 'child therapist louisville ky'");
 ok(sameMeaning('teen counseling lexington', teen, lou).length === 0, 'another city is still a different search');
 
+// ---- The other page kinds (approved 12/28/2026)
+for (const f of FRAMEWORKS) for (const s of f.sections) if (!['top', 'card'].includes(s.id) || s.id === 'card') ok(!!SECTION_NOTES[f.id]?.[s.id], `${f.id}/${s.id}: no note`);
+ok(pageKindOf('Other', 'fees') === 'fees' && pageKindOf('Other', 'privacy-policy') === null, 'fees is found by its address; legal pages have no framework');
+ok(frameworksFor('about').length === 2 && frameworksFor('services').length === 2, 'two frameworks for About and Services');
+const loc = FRAMEWORK_BY_ID['location-fit'], couns = FRAMEWORK_BY_ID['counselors-choose'];
+const idsOf = (f, facts) => fitFramework(f, facts).sections.map((s) => s.id);
+ok(idsOf(loc, { reason: 'office' }).includes('office') && !idsOf(loc, { reason: 'office' }).includes('format'), 'an office shows Finding us only');
+ok(idsOf(loc, { reason: 'drive' }).includes('format') && !idsOf(loc, { reason: 'drive' }).includes('office'), 'no office shows In person or online only');
+ok(idsOf(couns, { counselors: 5 }).indexOf('team') < idsOf(couns, { counselors: 5 }).indexOf('choose'), 'up to 5 counselors: cards first');
+ok(idsOf(couns, { counselors: 6 }).indexOf('choose') < idsOf(couns, { counselors: 6 }).indexOf('team'), '6 or more: help choosing first');
+ok(guessServiceGroup('facing', { title: 'EMDR Therapy' }) === 'approach' && guessServiceGroup('facing', { title: 'Grief Counseling' }) === 'facing', 'services grouped by approach or struggle');
+ok(guessServiceGroup('who', { title: 'Internal Family Systems (IFS) Therapy' }) === 'individuals' && guessServiceGroup('who', { title: 'Family Counseling' }) === 'families' && guessServiceGroup('who', { title: 'Child and Teen Counseling' }) === 'youth', 'services grouped by person');
+// Licensing: never offer online where nobody is licensed.
+const ky = [{ license_state: 'KY', telehealth_available: true, in_person: true }, { license_state: 'Kentucky', telehealth_available: false, in_person: true }];
+ok(canMeetOnline('Kentucky', ky).length === 1 && canMeetOnline('Indiana', ky).length === 0, 'online follows license states and telehealth');
+ok(formatSentence('Indiana', ky, 'Louisville') === "Clients from Indiana meet with us in person at our Louisville office. Our counselors are licensed in Kentucky, so we can't meet online with someone who is in Indiana.", 'not licensed there: the approved sentence');
+ok(formatSentence('Kentucky', ky, 'Louisville') === 'Meet with us in person in Louisville, or online from anywhere in Kentucky.', 'licensed there: the approved sentence');
+ok(formatSentence('Kentucky', [{ telehealth_available: true }], 'Louisville') === '', 'no license states entered: says nothing');
+ok(formatSentence('Indiana', [{ license_state: 'KY', telehealth_available: true, in_person: false }], null) === '', 'no office and no license: says nothing');
+ok(counselorsFor({ reason: 'online', state: 'Indiana' }, ky).length === 0 && counselorsFor({ reason: 'drive', state: 'Indiana' }, ky).length === 2, 'a location page lists only counselors who can see people there');
+// The copy check.
+const orig = new Map([['answer.body', 'We help adults and couples in Louisville. Most people come to us after months of trying to handle it alone. Our counselors see people before and after work.'], ['local.body', 'Our office sits just off the highway near the old mill. Parking is free and right by the front door. Many clients stop in on the drive home.'], ['faith.body', 'Faith is part of the work only when you want it to be here.']]);
+const swapped = new Map([...orig].map(([k, v]) => [k, v.replaceAll('Louisville', 'Lexington')]));
+const theirs = [{ title: 'Louisville', sentences: pageSentences(orig) }];
+ok(closestCopy(pageSentences(swapped), theirs, ['Louisville', 'Lexington']).tooClose, 'a city-swapped page is caught');
+const own = new Map([['answer.body', 'Lexington clients usually meet with us online. We work with college students and new parents.'], ['local.body', 'Classes and night shifts make weekday visits hard. Evening sessions open up on Tuesdays. Parking is free and right by the front door.']]);
+ok(!closestCopy(pageSentences(own), theirs, ['Louisville', 'Lexington']).tooClose, 'a page with its own words passes, even with one shared line');
+const base = { h1: 'Counseling in Lexington', metaTitle: '', metaDescription: '', targetSearch: 'counseling lexington', faqs: [] };
+const lc = runPageChecks({ ...base, pageKind: 'location', framework: fitFramework(loc, { reason: 'online' }), blocks: swapped, facts: { reason: 'online', place: 'Lexington' }, copy: closestCopy(pageSentences(swapped), theirs, ['Louisville', 'Lexington']) });
+ok(lc.find((c) => c.id === 'location:copy').level === 'block' && !lc.find((c) => c.id === 'location:copy').ok, 'the copy check stops publishing');
+ok(!runPageChecks({ ...base, pageKind: 'location', framework: loc, blocks: own, facts: { place: 'Lexington' } }).find((c) => c.id === 'location:reason').ok, 'a location page needs a real reason');
+ok(!runPageChecks({ ...base, pageKind: 'fees', framework: FRAMEWORK_BY_ID['fees-clear'], blocks: new Map(), facts: { hasRates: false } }).find((c) => c.id === 'fees:rates').ok, 'fees need rates');
+ok(!runPageChecks({ ...base, pageKind: 'contact', framework: FRAMEWORK_BY_ID['contact-reach'], blocks: new Map() }).some((c) => ['search:h1', 'search:title', 'search:snippet'].includes(c.id)), 'Contact has no target search checks');
+ok(!canPublish(runPageChecks({ ...base, pageKind: 'about', framework: FRAMEWORK_BY_ID['about-why'], blocks: new Map(), sameSearch: { title: 'Home' } }).filter((c) => c.id === 'search:one-page')), 'two pages on one search stops a new page');
+ok(/Good Faith Estimate/.test(GFE.body) && /988/.test(CRISIS.body), 'the notice and the crisis line are there');
+// Words from an original design keep a home.
+const fees = fromOriginal('fees', new Map([['more', [{ heading: 'Looking for a lower cost?', body: 'Ask us.' }, { heading: 'How insurance works', body: 'A superbill.' }, { heading: 'Paying', body: 'By card.' }, { heading: 'Parking', body: 'Free.' }]]]), FRAMEWORK_BY_ID['fees-clear']);
+ok(fees.blocks.get('insurance.body') === 'A superbill.' && fees.blocks.get('paying.body') === 'By card.' && fees.left.join() === 'Parking', 'fees words move over, and the rest is named');
+
 if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); process.exit(1); }
 // Small label above the headline: warns (never blocks) on repeats and length.
 {
@@ -113,6 +157,7 @@ if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); proces
 {
   const fail = (m) => { console.error('FAIL', m); process.exit(1); };
   for (const f of FRAMEWORKS) {
+    if (f.builtText) { if (FRAMEWORKS.filter((g) => g.pageKind === f.pageKind).length !== 1) fail(`${f.id} has builtText but its kind has a choice`); continue; }
     if (!f.card.what || !f.card.when || !f.card.weak) fail(`${f.id} card is missing a part`);
     if (f.card.what.split(/\s+/).length > 22) fail(`${f.id} card line is over about 20 words`);
   }

@@ -22,21 +22,24 @@ import { uploadImage } from './imageUpload';
 import { withBase } from './url';
 import type { BlockDef } from './blocks';
 import {
-  FRAMEWORK_BY_ID, frameworksFor, pageKindOf, recommendedFramework, carryOver,
+  FRAMEWORK_BY_ID, frameworksFor, pageKindOf, recommendedFramework, carryOver, fitFramework, fromOriginal, guessServiceGroup,
+  SERVICE_GROUPS, SITE_LAYOUT_KINDS, SEARCH_KINDS, type ServiceGrouping,
   type Framework, type FrameworkSection, type PageKind,
 } from '../designs/frameworks';
 import {
-  LAYOUTS, LAYOUT_BY_ID, DEFAULT_LAYOUT, STYLE_OPTIONS, resolveStyles, topStylesFor,
+  LAYOUTS, LAYOUT_BY_ID, DEFAULT_LAYOUT, STYLE_OPTIONS, resolveStyles, topStylesFor, topDefault,
   TOP_STYLE_LABELS, LIST_STYLE_LABELS, SURFACE_LABELS, type SectionStyle,
 } from '../designs/layouts';
 import {
   SECTION_NOTES, TERM_NOTES, TOP_INTRO, TOP_NOTES, eyebrowWarning, PROGRESS_TITLE, PROGRESS_HINT, PROGRESS_GROUPS, EXAMPLE_HINT, LAYOUT_INTRO, PUBLISH_OK, SWITCH_WARNING, BRING_BACK,
+  BUILT_TITLE, SITE_LAYOUT_NOTE, LOCATION_REASONS, GFE, CRISIS,
 } from '../designs/frameworkNotes';
 import { LAYOUT_EXAMPLES, LAYOUT_EXAMPLES_VERSION } from '../designs/layoutExamples';
-import { runPageChecks, canPublish, difficultyLabel, type PageCheck } from './pageChecks';
+import { runPageChecks, canPublish, difficultyLabel, AUTO_KINDS, type PageCheck } from './pageChecks';
+import { STATES, canMeetOnline, closestCopy, formatSentence, pageSentences, stateName } from './places';
+import { placeWords, sameMeaning } from '../../supabase/functions/_shared/searchTargets';
 import { initPageBlocksEditor, hasDesignedBlocks, isLegalPage, opensInPageBuilder } from './pageBlocksEditor';
 import { initRichTextEditor } from './richTextEditor';
-import { designIdFor } from '../designs/site';
 import { initPageWordHistory } from './pageWordHistory';
 
 interface PageRow {
@@ -45,7 +48,16 @@ interface PageRow {
   framework: string | null; layout: string | null; section_styles: Record<string, SectionStyle> | null;
   topic_kind: 'problem' | 'goal' | 'approach' | null; created_in_builder: boolean; faqs: { question: string; answer: string }[];
   nav_order: number; nav_placement: string; footer_column: string | null; copy: string | null;
+  area_served_name: string | null; location_reason: string | null; location_state: string | null;
 }
+/** What the builder needs to know about the practice's other pages. */
+interface SitePage {
+  id: string; title: string; slug: string; page_type: string; status: string; nav_order: number; focus_keyword: string | null;
+  topic_kind: string | null; layout: string | null; area_served_name: string | null; location_state: string | null;
+  license_state: string | null; telehealth_available: boolean | null; in_person: boolean | null; session_rate_usd: number | null;
+}
+const SITE_PAGE_COLUMNS = 'id, title, slug, page_type, status, nav_order, focus_keyword, topic_kind, layout, area_served_name, location_state, license_state, telehealth_available, in_person, session_rate_usd';
+const stateOptions = (now: string) => `<option value="">Choose a state</option>${Object.values(STATES).map((n) => `<option${n === now ? ' selected' : ''}>${n}</option>`).join('')}`;
 interface DraftRow {
   page_id: string; framework: string | null; layout: string | null; section_styles: Record<string, SectionStyle>;
   topic_kind: string | null; blocks: Record<string, unknown>; h1: string | null; meta_title: string | null;
@@ -116,17 +128,20 @@ function initLegalEditor(page: PageRow, canEdit: boolean, userId: string) {
   const isDirty = () => editor.getMarkdown() !== stored;
   editor.editor.addEventListener('input', () => { status.textContent = 'Not saved yet.'; });
   button.addEventListener('click', async () => {
-    const next = editor.getMarkdown();
+    // A "Last updated" line typed into the text moves to today; without one,
+    // the page shows the date by itself (src/designs/legal.astro).
+    const typed = editor.getMarkdown();
+    const next = typed === stored ? typed : typed.replace(/(last updated:?\**\s*)(\w+ \d{1,2},? \d{4}|\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})/i, (_m, a) => `${a}${mdy(new Date().toISOString())}`);
     if (next === stored) { status.textContent = 'Nothing has changed.'; return; }
     if (!next.trim()) { status.textContent = 'This page needs some words before you can save it.'; return; }
     button.disabled = true;
     status.textContent = 'Saving...';
     const { error } = canEdit
-      ? await supabase.from('pages').update({ copy: next }).eq('id', page.id)
+      ? await supabase.from('pages').update({ copy: next, date_modified: new Date().toLocaleDateString('en-CA') }).eq('id', page.id)
       : await supabase.from('content_suggestions').insert({ page_id: page.id, field_name: 'copy', current_value: page.copy ?? '', suggested_value: next, submitted_by: userId });
     button.disabled = false;
     if (error) { status.textContent = `Couldn't save: ${error.message}`; return; }
-    stored = next;
+    editor.setMarkdown(next); stored = editor.getMarkdown();
     if (!canEdit) { status.textContent = 'Sent to Therapy Marketing Co. for review.'; return; }
     page.copy = next;
     document.dispatchEvent(new Event('page-words-saved'));
@@ -138,32 +153,53 @@ function initLegalEditor(page: PageRow, canEdit: boolean, userId: string) {
 
 async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   const root = $('pb-root');
-  const [{ data: page }, { data: draft }, { data: blockRows }, { data: allPages }, { data: versions }, { data: biz }] = await Promise.all([
-    supabase.from('pages').select('id, title, slug, page_type, status, h1, meta_title, meta_description, focus_keyword, framework, layout, section_styles, topic_kind, created_in_builder, faqs, nav_order, nav_placement, footer_column, copy').eq('id', pageId).maybeSingle<PageRow>(),
+  const [{ data: page }, { data: draft }, { data: blockRows }, { data: siteRows }, { data: versions }, { data: biz }] = await Promise.all([
+    supabase.from('pages').select('id, title, slug, page_type, status, h1, meta_title, meta_description, focus_keyword, framework, layout, section_styles, topic_kind, created_in_builder, faqs, nav_order, nav_placement, footer_column, copy, area_served_name, location_reason, location_state').eq('id', pageId).maybeSingle<PageRow>(),
     supabase.from('page_drafts').select('*').eq('page_id', pageId).maybeSingle<DraftRow>(),
     supabase.from('content_blocks').select('block_key, value').eq('page_id', pageId),
-    supabase.from('pages').select('id, title, slug, page_type, status, nav_order').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('nav_order'),
+    supabase.from('pages').select(SITE_PAGE_COLUMNS).neq('status', 'archived').neq('page_type', 'Blog Post').order('nav_order'),
     supabase.from('page_versions').select('id, published_at, framework').eq('page_id', pageId).order('published_at', { ascending: false }).limit(5),
-    supabase.from('business').select('service_plan, content_permission_level').limit(1).maybeSingle(),
+    supabase.from('business').select('service_plan, content_permission_level, telephone, street_address, address_locality, opening_hours').limit(1).maybeSingle(),
   ]);
   if (!page) { root.innerHTML = '<p class="i-muted">This page wasn\'t found.</p>'; return; }
-  // Page kinds with no framework yet (About, Fees, locations, Contact, legal;
-  // page-builder/other-pages-plan.md step 1) open for their words only: the
-  // same as a page on its original design, with no framework or layout to
-  // pick. `kind` is then only a stand-in that nothing on screen shows.
-  const frameworkKind = pageKindOf(page.page_type);
+  // Legal pages have no framework: they open for their one text only. `kind`
+  // is then only a stand-in that nothing on screen shows.
+  const frameworkKind = pageKindOf(page.page_type, page.slug);
   const wordsOnly = !frameworkKind;
   if (wordsOnly && !opensInPageBuilder(page)) { root.innerHTML = '<p class="i-muted">This page isn\'t edited in the Page Builder. Open it from Your website.</p>'; return; }
   const kind: PageKind = frameworkKind ?? 'service';
+  const site = (siteRows ?? []) as unknown as SitePage[];
+  const allPages = site.filter((p) => p.page_type === 'Counselor Profile');
+  const published = (p: SitePage) => p.status === 'content-complete';
+  const services = site.filter((p) => ['Service Hub', 'Service Page'].includes(p.page_type) && published(p));
+  const team = allPages.filter(published);
+  const oneStructure = frameworksFor(kind).length === 1;
+  const siteLayout = SITE_LAYOUT_KINDS.includes(kind);
+  const officeCity = biz?.street_address ? biz.address_locality as string | null : null;
   const isLegal = wordsOnly && isLegalPage(page);
-  // Only these designs show the page's Common questions.
-  const showsFaqs = !wordsOnly || designIdFor(page as never) === 'page';
+  // Contact and legal pages have no Common questions.
+  const showsFaqs = !wordsOnly && kind !== 'contact';
   if (user.role === 'staff' && user.linked_counselor_page_id !== page.id) { root.innerHTML = '<p class="i-muted">You can build your own counselor page.</p>'; return; }
 
   const { data: check } = page.focus_keyword
-    ? await supabase.from('page_target_checks').select('related').eq('search_norm', page.focus_keyword.trim().toLowerCase().replace(/\s+/g, ' ')).order('checked_at', { ascending: false }).limit(1).maybeSingle()
+    ? await supabase.from('page_target_checks').select('related, result, checked_at').eq('search_norm', page.focus_keyword.trim().toLowerCase().replace(/\s+/g, ' ')).order('checked_at', { ascending: false }).limit(1).maybeSingle()
     : { data: null };
   const related = ((check?.related as { search: string }[] | undefined) ?? []).map((r) => r.search);
+
+  // One page per search: another page with the same meaning, unless the search
+  // check already found that Google keeps the two apart.
+  const passed = ['ok', 'low_demand'].includes(String((check as { result?: string } | null)?.result ?? ''));
+  const sameSearch = page.focus_keyword && !passed && SEARCH_KINDS.includes(kind)
+    ? (sameMeaning(page.focus_keyword, site.filter((p) => p.id !== page.id && p.focus_keyword) as never, placeWords(biz?.address_locality ?? null))[0] as { title: string } | undefined) ?? null
+    : null;
+  // Location pages: the words on the other location pages, for the copy check.
+  const otherPlaces = kind === 'location' ? site.filter((p) => p.page_type === 'Service Area' && p.id !== page.id) : [];
+  const { data: otherRows } = otherPlaces.length
+    ? await supabase.from('content_blocks').select('page_id, block_key, value').in('page_id', otherPlaces.map((p) => p.id))
+    : { data: [] };
+  const otherCopy = otherPlaces.map((p) => ({ title: p.title, sentences: pageSentences(new Map((otherRows ?? []).filter((r) => r.page_id === p.id).map((r) => [r.block_key, r.value]))) }));
+  const cityOf = (n: string | null) => (n ?? '').split(',')[0].trim();
+  const placeNames = () => [page.area_served_name, page.title, ...otherPlaces.map((p) => p.area_served_name), biz?.address_locality].map((n) => cityOf(n as string | null)).concat([page.location_state, ...otherPlaces.map((p) => p.location_state)].map((n) => n ?? '')).filter((n) => n.length > 2);
 
   const live = new Map<string, unknown>((blockRows ?? []).map((r) => [r.block_key, r.value]));
   const isDraftPage = page.status === 'placeholder';
@@ -174,7 +210,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   // State: the draft if there is one, else what's live.
   const state = {
     framework: (draft?.framework ?? page.framework ?? recommendedFramework(kind, page.topic_kind).id) as string,
-    layout: (draft?.layout ?? page.layout ?? DEFAULT_LAYOUT) as string,
+    layout: ((siteLayout ? site.find((p) => p.page_type === 'Homepage')?.layout : draft?.layout ?? page.layout) ?? DEFAULT_LAYOUT) as string,
     styles: { ...(page.section_styles ?? {}), ...(draft?.section_styles ?? {}) } as Record<string, SectionStyle>,
     blocks: new Map<string, unknown>([...live, ...Object.entries(draft?.blocks ?? {})]),
     h1: draft?.h1 ?? page.h1 ?? '',
@@ -186,7 +222,8 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     draftSavedAt: draft?.updated_at ?? null,
     draftBy: draft?.updated_by ?? null,
   };
-  const fw = () => FRAMEWORK_BY_ID[state.framework] ?? recommendedFramework(kind, page.topic_kind);
+  const wholeFw = () => FRAMEWORK_BY_ID[state.framework] ?? recommendedFramework(kind, page.topic_kind);
+  const fw = () => fitFramework(wholeFw(), { reason: page.location_reason, counselors: team.length });
   // Optional sections show when they have words, or once switched on.
   const hasWords = (s: FrameworkSection) => s.blocks.some((b) => b.kind !== 'image' && JSON.stringify(state.blocks.get(b.key) ?? '').replace(/["[\]{}]/g, '').trim().length > 0);
   for (const s of fw().sections) if (s.optional && hasWords(s)) state.enabled.add(s.id);
@@ -220,7 +257,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <h2 class="pb-title">${esc(page.title)}</h2>
         <p class="pb-status" id="pb-status">${isDraftPage ? 'Not published yet.' : 'Live.'} ${state.draftSavedAt ? `Draft saved ${mdy(state.draftSavedAt)}.` : ''}</p>
         <p class="pb-banner" id="pb-mode-banner"${legacy || (!page.framework && isLive) ? '' : ' hidden'}>${legacy
-          ? wordsOnly ? 'This page keeps its design while you change its words.' : 'This page keeps its current design while you change its words. To rebuild the whole page, open "Choose a new framework" below.'
+          ? wordsOnly ? 'This page keeps its design while you change its words.' : 'This page keeps its current design while you change its words. To rebuild the whole page, open "' + (oneStructure ? BUILT_TITLE : 'Choose a new framework') + '" below.'
           : 'This page uses your site\'s original design. Nothing changes until you publish here. Publishing moves it to the framework and layout you pick, and your words carry over.'}</p>
         ${draftByTmc ? '<p class="pb-banner">Therapy Marketing Co. prepared this draft. Look it over, then publish it when you\'re happy with it.</p>' : ''}
       </div>
@@ -233,16 +270,22 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     <div class="pb-grid">
       <div class="pb-main">
         <div ${wordsOnly ? 'hidden' : 'style="display: contents"'}>
-        ${fold('pb-step-framework', 'Choose a new framework', nowFramework(), `
+        ${oneStructure ? fold('pb-step-framework', BUILT_TITLE, page.framework ? wholeFw().name : ORIGINAL, `
+          ${isLive ? '' : `<h2>1. ${BUILT_TITLE}</h2>`}
+          <p class="pb-built">${esc(wholeFw().builtText)}</p>
+          ${legacy && canSwitch ? '<button type="button" class="a-btn i-btn pb-legacy-only" id="pb-rebuild">Rebuild this page this way</button>' : ''}
+          <div id="pb-frameworks" hidden></div>
+          <p class="pb-note" id="pb-setaside" hidden></p>`) : fold('pb-step-framework', 'Choose a new framework', nowFramework(), `
           ${isLive ? '' : `<h2>1. Choose a framework ${infoButton('Framework')}</h2>`}
           <p class="i-hint">The order your page's sections follow. We recommend one, and you can pick another.${isLive ? ` ${infoButton('Framework')}` : ''}</p>
           <div class="pb-cards" id="pb-frameworks"></div>
           <p class="pb-note" id="pb-setaside" hidden></p>`)}
-        ${fold('pb-step-layout', 'Choose a new layout', nowLayout(), `
+        ${siteLayout ? `<section class="t-card pb-step" id="pb-step-layout"><h2>${isLive ? 'Layout' : '2. Layout'} ${infoButton('Layout')}</h2><p class="pb-built">${esc(SITE_LAYOUT_NOTE)}</p><div id="pb-layouts" hidden></div></section>` : fold('pb-step-layout', 'Choose a new layout', nowLayout(), `
           ${isLive ? '' : `<h2>2. Choose a layout ${infoButton('Layout')}</h2>`}
           <p class="i-hint">How the sections look. Every layout works with every framework.${isLive ? ` ${infoButton('Layout')}` : ''}</p>
           <div class="pb-cards pb-layouts" id="pb-layouts"></div>`)}
         </div>
+        ${kind === 'location' && !wordsOnly ? placeCard() : ''}
         <section class="t-card pb-step" id="pb-step-write">
           <h2>${isLegal ? 'Words on the page' : wordsOnly ? 'Write each section' : stepTitle(3, 'Write each section')}</h2>
           <p class="i-hint" id="pb-write-hint"${legacy ? ' hidden' : ''}>Top to bottom, in the order visitors see them. Open a section to write it.</p>
@@ -275,6 +318,48 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       </aside>
     </div>`;
 
+  // ---- Location pages: the place, and the real reason for the page. Saved
+  // right away: sections, counselors and the in person or online line depend
+  // on it.
+  function placeCard() {
+    const can = canSwitch;
+    const reasons = Object.entries(LOCATION_REASONS).filter(([k]) => k !== 'online' || page!.location_reason === 'online' || canMeetOnline(page!.location_state ?? '', team).length > 0);
+    return `<section class="t-card pb-step" id="pb-sec-place">
+      <h2>What's true about serving this place?</h2>
+      <p class="i-hint">Google wants a real reason for a page like this. Pick the one that fits.</p>
+      <div class="pb-place-row">
+        <div class="pb-field"><label for="pb-place">Place</label><input class="a-input" id="pb-place" value="${esc(page!.area_served_name ?? '')}" maxlength="60" placeholder="A city, a town or a part of town" ${can ? '' : 'disabled'} /></div>
+        <div class="pb-field"><label for="pb-place-state">State</label><select class="a-input" id="pb-place-state" ${can ? '' : 'disabled'}>${stateOptions(stateName(page!.location_state))}</select></div>
+      </div>
+      <div class="pb-seg pb-reasons" id="pb-place-reason">${reasons.map(([k, l]) => `<button type="button" data-reason="${k}" aria-pressed="${page!.location_reason === k}" ${can ? '' : 'disabled'}>${esc(l)}</button>`).join('')}</div>
+      <p class="i-hint" id="pb-place-status" role="status"></p>
+    </section>`;
+  }
+  async function savePlace(change: Partial<PageRow>) {
+    $('pb-place-status').textContent = 'Saving...';
+    const { error } = await supabase.from('pages').update(change).eq('id', page!.id);
+    if (error) { $('pb-place-status').textContent = `Couldn't save: ${error.message}`; return; }
+    Object.assign(page!, change);
+    // Online isn't offered where nobody is licensed.
+    if (page!.location_reason === 'online' && !canMeetOnline(page!.location_state ?? '', team).length) {
+      await supabase.from('pages').update({ location_reason: null }).eq('id', page!.id);
+      page!.location_reason = null;
+    }
+    $('pb-sec-place').outerHTML = placeCard();
+    $('pb-place-status').textContent = isLive ? 'Saved. The live page changes the next time you publish.' : 'Saved.';
+    if (!legacy) { renderSections(); refreshSide(); }
+  }
+  root.addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.id === 'pb-place') void savePlace({ area_served_name: el.value.trim() || null });
+    if (el.id === 'pb-place-state') void savePlace({ location_state: el.value || null });
+  });
+  root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-reason]');
+    if (b && kind === 'location') void savePlace({ location_reason: b.dataset.reason! });
+    if ((e.target as HTMLElement).id === 'pb-rebuild') leaveOriginalDesign();
+  });
+
   const markDirty = () => { state.dirty = true; $('pb-status').textContent = 'Changes not saved yet.'; refreshSide(); };
 
   // ---- 1. Frameworks
@@ -294,13 +379,20 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     if ((e.target as HTMLElement).closest('.pb-i')) return;
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-framework]');
     if (!b || (!legacy && b.dataset.framework === state.framework)) return;
+    const wasLegacy = legacy;
     if (legacy && !leaveOriginalDesign()) return;
     const next = FRAMEWORK_BY_ID[b.dataset.framework!];
-    if (page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
-    const { kept, setAside } = carryOver(fw(), next, new Map([...state.blocks].filter(([, v]) => v !== '' && v !== null)));
+    // Leaving the original design already asked.
+    if (!wasLegacy && page!.status !== 'placeholder' && page!.focus_keyword && !confirm(SWITCH_WARNING)) return;
+    const { kept, setAside } = carryOver(wholeFw(), next, new Map([...state.blocks].filter(([, v]) => v !== '' && v !== null)));
     state.framework = next.id;
     state.enabled = new Set(next.sections.filter((s) => s.optional && hasWords(s)).map((s) => s.id));
     const note = $('pb-setaside');
+    // Coming from an original design, the note already names what has no place.
+    if (wasLegacy && !['home', 'service', 'profile'].includes(kind)) {
+      // Words the first pass placed, but this framework has no section for.
+      for (const k of setAside) if (k.endsWith('.heading') && !originalKeys.has(k)) leftOver.push(String(state.blocks.get(k)));
+      sayLeftOver(); renderFrameworks(); renderSections(); markDirty(); return; }
     note.hidden = setAside.length === 0;
     note.textContent = `${kept.length} pieces of your words carry over. ${setAside.length} don't fit this framework and are set aside: nothing is deleted, and switching back brings them back.`;
     renderFrameworks(); renderSections(); markDirty();
@@ -366,9 +458,9 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   });
 
   // ---- 3. Sections
-  const drawnSections = () => fw().sections.filter((s) => s.kind !== 'card' || kind === 'profile');
+  const drawnSections = () => fw().sections.filter((s) => s.kind !== 'card' || kind === 'profile' || kind === 'service');
   function sectionEmpty(s: FrameworkSection) {
-    if (['team', 'faq', 'related', 'credentials'].includes(s.kind)) return false;
+    if (s.kind !== 'top' && s.kind !== 'card' && AUTO_KINDS.includes(s.kind)) return false;
     return !hasWords(s);
   }
   function renderSections() {
@@ -400,6 +492,10 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
           ${s.kind === 'faq' ? `<p class="pb-auto">The questions are written under Common questions, below the sections. <a class="a-link" href="#faqs">Go to Common questions</a>${related.length ? `<br>People also search: ${related.slice(0, 5).map(esc).join(', ')}` : ''}</p>` : ''}
           ${s.kind === 'related' ? '<p class="pb-auto">The list fills in from your articles on this topic.</p>' : ''}
           ${s.kind === 'urgency' ? '<p class="pb-auto">The number of counselors taking new clients and the 988 crisis line are added for you.</p>' : ''}
+          ${s.kind === 'gfe' ? `<div class="pb-auto"><b>${esc(GFE.heading)}</b><br>${esc(GFE.body.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'))}</div>` : ''}
+          ${s.kind === 'crisis' ? `<div class="pb-auto"><b>${esc(CRISIS.heading)}</b><br>${esc(CRISIS.body.replace(/\*/g, ''))}</div>` : ''}
+          ${s.kind === 'format' ? `<p class="pb-auto">${esc(formatSentence(page!.location_state, team, officeCity) || 'Nothing fills in yet. Choose the state above, and check that each counselor\'s license state is set in Counselor settings.')}</p>` : ''}
+          ${s.kind === 'formats' && !team.some((c) => c.license_state) ? '<p class="pb-auto">Nothing fills in yet. Set each counselor\'s license state in Counselor settings.</p>' : ''}
           <div class="pb-fields">${s.blocks.filter((b) => !(s.id === 'top' && (b.key === 'hero.eyebrow' || (b.key === 'hero.image' && kind === 'profile')))).map(fieldHtml).join('')}</div>
           ${s.optional ? `<button type="button" class="a-link pb-remove" data-disable="${s.id}">Take this section off the page</button>` : ''}
         </div>` : ''}
@@ -472,6 +568,16 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <input class="a-input" data-block="${b.key}" data-part="alt" placeholder="Describe the photo (alt text)" value="${esc(img.alt ?? '')}" />
         <p class="i-hint">${esc(TOP_NOTES.photo.search ?? '')} ${infoButton('Alt text')}</p>${help}</div>`;
     }
+    // Services overview: one row per service page, with its group.
+    const by = b.key.match(/^services\.(facing|who)_groups$/)?.[1] as ServiceGrouping | undefined;
+    if (by) {
+      const chosen = (Array.isArray(v) ? v : []) as { slug: string; group: string }[];
+      return `<div class="pb-field"><label>${esc(b.label)}</label>
+        ${services.length ? `<ul class="pb-groups">${services.map((p) => {
+          const now = chosen.find((c) => c.slug === p.slug)?.group ?? guessServiceGroup(by, p);
+          return `<li><span>${esc(p.title)}</span><select class="a-input" data-group="${b.key}" data-slug="${esc(p.slug)}" aria-label="Group for ${esc(p.title)}">${SERVICE_GROUPS[by].map((g) => `<option value="${g.id}"${g.id === now ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select></li>`;
+        }).join('')}</ul>` : '<p class="i-hint">No service pages yet.</p>'}</div>`;
+    }
     if (b.kind === 'list') {
       const rows = (Array.isArray(v) ? v : []) as Record<string, string>[];
       const fields = b.fields ?? [{ key: 'text', label: 'Line', kind: 'text' as const }];
@@ -482,12 +588,18 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     const long = b.kind === 'rich' || (b.maxLength ?? 0) > 140;
     return `<div class="pb-field"><label for="${id}">${esc(b.label)}</label>
       ${long ? `<textarea class="a-input pb-grow" id="${id}" data-block="${b.key}" rows="3"${max}>${esc(v ?? '')}</textarea>`
-        : `<input class="a-input" id="${id}" data-block="${b.key}" value="${esc(v ?? '')}"${max} />`}${help}</div>`;
+        : `<input class="a-input" id="${id}" data-block="${b.key}" value="${esc(v ?? '')}"${max}${typeof b.fallback === 'string' && b.fallback ? ` placeholder="${esc(b.fallback)}"` : ''} />`}${help}</div>`;
   }
   function listRow(key: string, fields: { key: string; label: string; kind: string }[], r: Record<string, string>, i: number, total: number) {
     return `<li class="pb-row">${fields.map((f) => {
       if (key === 'team.items' && f.key === 'slug') {
         return `<select class="a-input" data-row="${key}" data-i="${i}" data-field="slug" aria-label="Counselor"><option value="">Choose a counselor</option>${(allPages ?? []).map((p) => `<option value="${esc(p.slug)}"${p.slug === r.slug ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select>`;
+      }
+      const choices = key === 'here.items' && f.key === 'slug' ? services.map((p) => [p.slug, p.title])
+        : key === 'chooser.items' && f.key === 'href' ? [...allPages, ...services].map((p) => [`/${p.slug}`, p.title]) : null;
+      if (choices) {
+        const known = choices.some(([c]) => c === r[f.key]);
+        return `<select class="a-input" data-row="${key}" data-i="${i}" data-field="${f.key}" aria-label="${esc(f.label)}"><option value="">Choose a page</option>${r[f.key] && !known ? `<option value="${esc(r[f.key])}" selected>${esc(r[f.key])}</option>` : ''}${choices.map(([c, l]) => `<option value="${esc(c)}"${c === r[f.key] ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
       }
       const long = f.kind === 'rich';
       return long
@@ -563,6 +675,12 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       state.blocks.set(el.dataset.row, l); markDirty();
     }
   });
+  $('pb-sections').addEventListener('change', (e) => {
+    const el = e.target as HTMLSelectElement;
+    if (!el.dataset.group) return;
+    const rows = ((state.blocks.get(el.dataset.group) as { slug: string; group: string }[] | undefined) ?? []).filter((x) => x.slug !== el.dataset.slug);
+    state.blocks.set(el.dataset.group, [...rows, { slug: el.dataset.slug!, group: el.value }]); markDirty();
+  });
   function growAll() {
     document.querySelectorAll<HTMLTextAreaElement>('textarea.pb-grow').forEach((t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; });
   }
@@ -573,7 +691,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     if (tmcEdit) return renderGoogleTmc();
     const lockNote = '<p class="i-hint">Locked once a page is live, so it keeps its place on Google. Changes go through Therapy Marketing Co.</p>';
     $('pb-google-body').innerHTML = `
-      <div class="pb-field"><label>Target search ${infoButton('Target search (keyword)')}</label>
+      <div class="pb-field"${SEARCH_KINDS.includes(kind) ? '' : ' hidden'}><label>Target search ${infoButton('Target search (keyword)')}</label>
         <p class="pb-locked">${esc(page!.focus_keyword ?? 'Not set yet')}</p>
         ${related.length ? `<p class="i-hint">Related searches ${infoButton('Related searches')}: ${related.slice(0, 8).map(esc).join(', ')}</p>` : ''}</div>
       <div class="pb-field"><label for="pb-title">Google title ${infoButton('Google title (title tag)')}</label>
@@ -702,12 +820,28 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       onRestored: async () => { location.reload(); },
     }).show(page as never);
   }
+  /** Headings from the original design that have no place in the framework. */
+  let leftOver: string[] = [];
+  let originalKeys = new Set<string>();
+  function sayLeftOver() {
+    const one = leftOver.length === 1;
+    $('pb-setaside').hidden = leftOver.length === 0;
+    $('pb-setaside').textContent = leftOver.length ? `${one ? 'This part' : 'These parts'} of your page ${one ? 'has' : 'have'} no place here and ${one ? 'is' : 'are'} set aside: ${leftOver.join(', ')}. Nothing is deleted.` : '';
+  }
   /** Picking a new framework or layout on an original-design page. */
   function leaveOriginalDesign(): boolean {
     if (!canSwitch) return false;
     if (wordsEditor?.isDirty() && !confirm('You have word changes that aren\'t saved. Leave them and rebuild this page with a framework?')) return false;
     if (page!.focus_keyword && !confirm(SWITCH_WARNING)) return false;
     legacy = false;
+    if (!['home', 'service', 'profile'].includes(kind)) {
+      originalKeys = new Set(state.blocks.keys());
+      const from = fromOriginal(kind, state.blocks, wholeFw());
+      state.blocks = from.blocks; leftOver = from.left;
+      for (const s of fw().sections) if (s.optional && hasWords(s)) state.enabled.add(s.id);
+      sayLeftOver();
+      state.dirty = true;
+    }
     $('pb-legacy-src').append($('pb-legacy-editor'), $('words-history'));
     $('pb-sections').hidden = false; $('pb-write-hint').hidden = false;
     $('pb-save').hidden = false; $('pb-publish').hidden = false;
@@ -728,7 +862,13 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     checks = runPageChecks({
       pageKind: kind!, h1: state.h1 || page!.title, metaTitle: state.metaTitle, metaDescription: state.metaDescription,
       targetSearch: page!.focus_keyword ?? '', framework: f, blocks: state.blocks, faqs: page!.faqs ?? [],
-      related, enabledOptional: [...state.enabled],
+      related, enabledOptional: [...state.enabled], sameSearch, live: isLive,
+      facts: {
+        reason: page!.location_reason && page!.location_state ? page!.location_reason : null, place: cityOf(page!.area_served_name),
+        hasRates: team.some((c) => typeof c.session_rate_usd === 'number'), hasPhone: !!biz?.telephone,
+        hasAddress: !!biz?.street_address, hasHours: Array.isArray(biz?.opening_hours) && biz.opening_hours.length > 0,
+      },
+      copy: kind === 'location' ? closestCopy(pageSentences(state.blocks, new Set(f.sections.flatMap((x) => x.blocks.map((b) => b.key)))), otherCopy, placeNames()) : null,
     });
     // In page order: the top of the page first, then each section.
     const steps = checks.filter((c) => c.level === 'block').sort((a, b) => Number(b.id === 'top:subhead') - Number(a.id === 'top:subhead'));
@@ -737,9 +877,9 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     const row = (c: PageCheck) => {
       const state3 = c.ok ? 'done' : c.todo && !triedPublish ? 'todo' : 'fix';
       const text = state3 === 'fix' ? c.message : c.label ?? c.message;
-      const link = c.ok || !c.fix && state3 !== 'fix' ? '' : c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">${state3 === 'fix' ? 'Fix it' : 'Go to it'}</button>` : '';
+      const link = c.ok || !c.fix ? '' : c.fix.href ? `<a class="a-link" href="${withBase(c.fix.href)}">Fix it</a>` : `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">${state3 === 'fix' ? 'Fix it' : 'Go to it'}</button>`;
       return `<li class="pb-step-row is-${state3}"><span class="pb-dot" aria-hidden="true">${state3 === 'done' ? '✓' : state3 === 'fix' ? '!' : ''}</span>
-        <p><span class="a-sr">${state3 === 'done' ? 'Done: ' : state3 === 'fix' ? 'Needs a fix: ' : 'To do: '}</span>${esc(text)}</p>${link}</li>`;
+        <p><span class="a-sr">${state3 === 'done' ? 'Done: ' : state3 === 'fix' ? 'Needs a fix: ' : 'To do: '}</span>${esc(text)}${state3 === 'fix' && c.term ? ` ${infoButton(c.term)}` : ''}</p>${link}${state3 === 'fix' && c.sentences?.length ? `<ul class="pb-same">${c.sentences.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
     };
     const group = (title: string, items: PageCheck[]) => items.length ? `<h3 class="pb-group">${esc(title)}</h3><ul class="pb-steps">${items.map(row).join('')}</ul>` : '';
     $('pb-checks').innerHTML = `
@@ -747,12 +887,12 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       ${done === steps.length && tips.length === 0 ? `<p class="pb-allset">${esc(PUBLISH_OK)}</p>` : ''}
       ${group(PROGRESS_GROUPS.write, steps.filter((c) => !c.id.startsWith('search:')))}
       ${group(PROGRESS_GROUPS.google, steps.filter((c) => c.id.startsWith('search:')))}
-      ${tips.length ? `<h3 class="pb-group">${esc(PROGRESS_GROUPS.tips)}</h3><ul class="pb-tips">${tips.map((c) => `<li><p>${esc(c.message)}</p>${c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">Show me</button>` : ''}</li>`).join('')}</ul>` : ''}`;
+      ${tips.length ? `<h3 class="pb-group">${esc(PROGRESS_GROUPS.tips)}</h3><ul class="pb-tips">${tips.map((c) => `<li><p>${esc(c.message)}</p>${c.fix?.href ? `<a class="a-link" href="${withBase(c.fix.href)}">Fix it</a>` : c.fix ? `<button type="button" class="a-link" data-fix-section="${c.fix.section ?? ''}" data-fix-field="${c.fix.field ?? ''}">Show me</button>` : ''}</li>`).join('')}</ul>` : ''}`;
     // Sketch
     const lay = LAYOUT_BY_ID[state.layout] ?? LAYOUT_BY_ID[DEFAULT_LAYOUT];
     const drawn = f.sections.filter((s) => s.kind !== 'card' && (!s.optional || state.enabled.has(s.id)));
     const st = resolveStyles(lay, kind!, drawn, state.styles);
-    const topStyle = st.top?.top ?? lay.defaults.top[kind!];
+    const topStyle = st.top?.top ?? topDefault(lay, kind);
     $('pb-wire').innerHTML = drawn.map((s) => {
       const head = s.id === 'top' ? (state.h1 || page!.title) : String(state.blocks.get(s.blocks.find((b) => b.key.endsWith('.heading'))?.key ?? '') ?? '') || s.name;
       if (s.kind === 'top') return `<div class="wf wf-top wf-${topStyle}"><b>${esc(head)}</b><span>${esc(String(state.blocks.get('hero.subhead') ?? ''))}</span>${topStyle === 'form' ? '<i>Form</i>' : '<i>Button</i>'}</div>`;
@@ -765,6 +905,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     if (!b) return;
     const field = b.dataset.fixField;
     if (field === 'meta_title' || field === 'meta_description') { $('pb-google').scrollIntoView({ behavior: 'smooth' }); document.getElementById(field === 'meta_title' ? 'pb-title' : 'pb-desc')?.focus(); return; }
+    if (b.dataset.fixSection === 'place') { $('pb-sec-place').scrollIntoView({ behavior: 'smooth' }); return; }
     if (field === 'faqs') { $('faqs').scrollIntoView({ behavior: 'smooth' }); return; }
     state.open = field === 'h1' ? 'top' : b.dataset.fixSection || 'top';
     renderSections();
@@ -835,30 +976,91 @@ function initNewPage(user: AdminUser) {
   const root = $('pb-root');
   if (!(user.role === 'owner' || user.role === 'agency')) { root.innerHTML = '<p class="i-muted">The practice owner creates new pages.</p>'; return; }
   const dfy = supabase.from('business').select('service_plan').limit(1).maybeSingle().then(({ data }) => data?.service_plan === 'done_for_you');
-  const st: { kind: PageKind; topic: 'problem' | 'goal' | 'approach'; name: string; check: CheckResult | null } = { kind: 'service', topic: 'problem', name: '', check: null };
+  const st: { kind: PageKind; topic: 'problem' | 'goal' | 'approach'; name: string; check: CheckResult | null; reason: string } = { kind: 'service', topic: 'problem', name: '', check: null, reason: '' };
   root.innerHTML = `
     <section class="t-card pb-new">
       <h2>Create a page</h2>
       <p class="i-hint">Every new page aims at one search on Google that none of your other pages aim at. We check it with real search data before the page is created.</p>
       <div class="pb-field"><label>What kind of page?</label>
-        <div class="pb-seg" id="pb-kind"><button type="button" data-kind="service" aria-pressed="true">A service</button><button type="button" data-kind="profile" aria-pressed="false">A counselor</button></div></div>
+        <div class="pb-seg" id="pb-kind"><button type="button" data-kind="service" aria-pressed="true">A service</button><button type="button" data-kind="profile" aria-pressed="false">A counselor</button><button type="button" data-kind="location" aria-pressed="false">A place you serve</button></div></div>
+      <div id="pb-place-wrap" class="pb-new-place" hidden>
+        <div class="pb-place-row">
+          <div class="pb-field"><label for="pb-new-place">Which place is this page for?</label><input class="a-input" id="pb-new-place" maxlength="60" /><p class="i-hint">A city, a town or a part of town.</p></div>
+          <div class="pb-field"><label for="pb-new-state">State</label><select class="a-input" id="pb-new-state">${stateOptions('')}</select></div>
+        </div>
+        <div class="pb-field"><label>What's true about serving this place?</label>
+          <p class="i-hint">Google wants a real reason for a page like this. Pick the one that fits.</p>
+          <div class="pb-seg pb-reasons" id="pb-new-reason">${Object.entries(LOCATION_REASONS).map(([k, l]) => `<button type="button" data-why="${k}" aria-pressed="false"${k === 'online' ? ' hidden' : ''}>${esc(l)}</button>`).join('')}<button type="button" data-why="none" aria-pressed="false">None of these fit.</button></div></div>
+        <p class="pb-warnbox" id="pb-new-none" hidden></p>
+        <div class="pb-field" id="pb-new-fact-wrap"><label for="pb-new-fact">Tell us one thing that's true only here.</label>
+          <p class="i-hint">The drive, a landmark, the neighborhoods clients come from. This becomes the start of your page.</p>
+          <textarea class="a-input" id="pb-new-fact" rows="3" maxlength="500"></textarea></div>
+      </div>
       <div class="pb-field" id="pb-topic-wrap"><label>What's this page about?</label>
         <p class="i-hint">Is this page about a struggle (like anxiety), a goal (like a stronger marriage), or a type of therapy (like EMDR)? We'll recommend the framework that fits.</p>
         <div class="pb-seg" id="pb-topic"><button type="button" data-topic="problem" aria-pressed="true">A struggle</button><button type="button" data-topic="goal" aria-pressed="false">A goal</button><button type="button" data-topic="approach" aria-pressed="false">A type of therapy</button></div></div>
-      <div class="pb-field"><label for="pb-name">Page name</label><input class="a-input" id="pb-name" placeholder="Grief Counseling" maxlength="70" /></div>
+      <div id="pb-rest" class="pb-new-place"><div class="pb-field"><label for="pb-name">Page name</label><input class="a-input" id="pb-name" placeholder="Grief Counseling" maxlength="70" /></div>
       <div class="pb-field"><label for="pb-search">What should it show up for on Google? ${infoButton('Target search (keyword)')}</label>
         <p class="i-hint">Type what someone would search, or pick a suggestion. We show how many people search it each month in your area and how hard it is to rank for.</p>
         <div class="pb-inline"><input class="a-input" id="pb-search" placeholder="grief counseling louisville" maxlength="120" /><button type="button" class="a-btn" id="pb-check">Check this search</button></div></div>
       <div id="pb-result" aria-live="polite"></div>
       <div class="pb-field" id="pb-create-wrap" hidden><label for="pb-slug">Page address</label><input class="a-input" id="pb-slug" />
-        <button type="button" class="a-btn a-btn-primary" id="pb-create">Create the page</button><p class="i-hint" id="pb-create-status"></p></div>
+        <button type="button" class="a-btn a-btn-primary" id="pb-create">Create the page</button><p class="i-hint" id="pb-create-status"></p></div></div>
     </section>`;
   const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const seg = (id: string, attr: string, set: (v: string) => void) => $(id).addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(`[data-${attr}]`); if (!b) return;
     $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); set(b.getAttribute(`data-${attr}`)!);
   });
-  seg('pb-kind', 'kind', (v) => { st.kind = v as PageKind; $('pb-topic-wrap').hidden = v !== 'service'; });
+  const val = (id: string) => ($(id) as HTMLInputElement).value.trim();
+  let nameTyped = false;
+  let searchTyped = false;
+  // The practice's counselors (for licenses) and its main location page.
+  let team: SitePage[] = [];
+  let mainPlace: { title: string; id: string } | null = null;
+  void Promise.all([
+    supabase.from('pages').select(SITE_PAGE_COLUMNS).in('page_type', ['Counselor Profile', 'Service Area', 'Service Areas Overview', 'Homepage']).eq('status', 'content-complete').order('nav_order'),
+    supabase.from('business').select('address_locality, address_region').limit(1).maybeSingle(),
+  ]).then(([{ data: rows }, { data: b }]) => {
+    const all = (rows ?? []) as unknown as SitePage[];
+    team = all.filter((p) => p.page_type === 'Counselor Profile');
+    const areas = all.filter((p) => p.page_type === 'Service Area');
+    const home = String(b?.address_locality ?? '').toLowerCase();
+    mainPlace = (home && areas.find((p) => (p.area_served_name ?? p.title).toLowerCase().includes(home))) || areas[0] || all.find((p) => p.page_type === 'Service Areas Overview') || all.find((p) => p.page_type === 'Homepage') || null;
+    if (!val('pb-new-state')) ($('pb-new-state') as HTMLSelectElement).value = stateName(b?.address_region);
+    placeChanged();
+  });
+  const mainLink = () => (mainPlace ? `<a class="a-link" href="${withBase(`/admin/content/page-builder/?page=${mainPlace.id}`)}">${esc(mainPlace.title)}</a>` : 'main location');
+  const resetCheck = () => { st.check = null; $('pb-result').innerHTML = ''; $('pb-create-wrap').hidden = true; };
+  function placeChanged() {
+    if (st.kind !== 'location') return;
+    const online = $('pb-new-reason').querySelector<HTMLElement>('[data-why="online"]')!;
+    online.hidden = !canMeetOnline(val('pb-new-state'), team).length;
+    if (online.hidden && st.reason === 'online') { st.reason = ''; online.setAttribute('aria-pressed', 'false'); }
+    const none = st.reason === 'none';
+    $('pb-new-none').hidden = !none; $('pb-new-fact-wrap').hidden = none; $('pb-rest').hidden = none;
+    $('pb-new-none').innerHTML = `Then this place doesn't need its own page yet. Mention it on your ${mainLink()} page instead.`;
+    const place = val('pb-new-place');
+    if (place && !nameTyped) { ($('pb-name') as HTMLInputElement).value = `Counseling in ${place}`; ($('pb-slug') as HTMLInputElement).value = slugify(`${place} counseling`); }
+    if (place && !searchTyped) {
+      const code = Object.entries(STATES).find(([, n]) => n === val('pb-new-state'))?.[0] ?? '';
+      const next = `counseling ${place} ${code}`.trim().toLowerCase();
+      if (val('pb-search') !== next) { ($('pb-search') as HTMLInputElement).value = next; resetCheck(); }
+    }
+  }
+  $('pb-new-place').addEventListener('input', placeChanged);
+  $('pb-new-state').addEventListener('change', placeChanged);
+  $('pb-name').addEventListener('input', () => { nameTyped = !!val('pb-name'); });
+  $('pb-search').addEventListener('input', () => { searchTyped = !!val('pb-search'); });
+  seg('pb-new-reason', 'why', (v) => { st.reason = v; placeChanged(); });
+  seg('pb-kind', 'kind', (v) => {
+    st.kind = v as PageKind;
+    $('pb-topic-wrap').hidden = v !== 'service'; $('pb-place-wrap').hidden = v !== 'location'; $('pb-rest').hidden = v === 'location' && st.reason === 'none';
+    // Words filled in for another kind of page don't carry over.
+    if (!nameTyped) { ($('pb-name') as HTMLInputElement).value = ''; ($('pb-slug') as HTMLInputElement).value = ''; }
+    if (!searchTyped) { ($('pb-search') as HTMLInputElement).value = ''; resetCheck(); }
+    placeChanged();
+  });
   seg('pb-topic', 'topic', (v) => { st.topic = v as typeof st.topic; });
   $('pb-name').addEventListener('input', () => { ($('pb-slug') as HTMLInputElement).value = slugify(($('pb-name') as HTMLInputElement).value); });
 
@@ -894,6 +1096,11 @@ function initNewPage(user: AdminUser) {
           ${(await dfy) ? '<li>Ask Therapy Marketing Co. We\'ll suggest the right search for this page.</li>' : ''}</ul></div>`;
       return;
     }
+    if (r.result === 'low_demand' && st.kind === 'location') {
+      out.innerHTML = `${facts}<div class="pb-warnbox"><p>Almost nobody searches for counseling in ${esc(val('pb-new-place') || 'this place')} each month. A line on your ${esc(mainPlace?.title ?? 'main location')} page will do more for you than a page of its own.</p>
+        <p class="pb-inline-btns">${mainPlace ? `<a class="a-btn" href="${withBase(`/admin/content/page-builder/?page=${mainPlace.id}`)}">Open ${esc(mainPlace.title)} page</a>` : ''}<button type="button" class="a-btn" data-anyway>Create it anyway</button></p></div>`;
+      return;
+    }
     if (r.result === 'low_demand') {
       out.innerHTML = `${facts}<div class="pb-warnbox"><p>About ${esc(r.monthly_searches ?? 0)} people search this each month near you. The page can still help visitors who find it from your other pages, but it won't bring many from Google. Continue, or pick a search with more demand?</p>${sugg}</div>`;
     } else out.innerHTML = `${facts}<p class="pb-check is-ok">No other page aims at this search. You can create the page.</p>`;
@@ -907,17 +1114,22 @@ function initNewPage(user: AdminUser) {
   });
   $('pb-check').addEventListener('click', () => { const s = ($('pb-search') as HTMLInputElement).value.trim(); if (s) void check(s); });
   $('pb-result').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-anyway]')) { $('pb-create-wrap').hidden = false; return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-try]'); if (!b) return;
-    ($('pb-search') as HTMLInputElement).value = b.dataset.try!; void check(b.dataset.try!);
+    ($('pb-search') as HTMLInputElement).value = b.dataset.try!; searchTyped = true; void check(b.dataset.try!);
   });
   $('pb-create').addEventListener('click', async () => {
     const name = ($('pb-name') as HTMLInputElement).value.trim();
     const slug = ($('pb-slug') as HTMLInputElement).value.trim();
     if (!name || !slug || !st.check) { $('pb-create-status').textContent = 'Add a page name and check a search first.'; return; }
+    const place = st.kind === 'location';
+    if (place && (!val('pb-new-place') || !val('pb-new-state') || !st.reason)) { $('pb-create-status').textContent = 'Fill in the place, its state and what\'s true about serving it first.'; return; }
+    if (place && !val('pb-new-fact')) { $('pb-create-status').textContent = 'Tell us one thing that\'s true only here first.'; return; }
     const f: Framework = recommendedFramework(st.kind, st.kind === 'service' ? st.topic : null);
     const { data, error } = await supabase.rpc('builder_create_page', {
-      p_title: name, p_slug: slug, p_page_type: st.kind === 'service' ? 'Service Hub' : 'Counselor Profile',
+      p_title: name, p_slug: slug, p_page_type: place ? 'Service Area' : st.kind === 'service' ? 'Service Hub' : 'Counselor Profile',
       p_search: st.check.search, p_topic_kind: st.kind === 'service' ? st.topic : null, p_framework: f.id, p_layout: DEFAULT_LAYOUT,
+      ...(place ? { p_place: val('pb-new-place'), p_state: val('pb-new-state'), p_reason: st.reason, p_local_fact: val('pb-new-fact') } : {}),
     });
     if (error) { $('pb-create-status').textContent = error.message; return; }
     location.href = withBase(`/admin/content/page-builder/?page=${data}`);

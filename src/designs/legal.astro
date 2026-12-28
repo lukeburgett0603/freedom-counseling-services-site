@@ -15,11 +15,16 @@ interface Props {
 }
 
 const { page, allPages, business } = Astro.props;
+// Changes each time the text is saved in the Page Builder. Left out when the
+// text has its own "Last updated" line (saving moves that one to today).
+const [y, m, d] = (page.date_modified ?? '').slice(0, 10).split('-');
+const updated = d && !/last updated/i.test(page.copy ?? '') ? `${m}/${d}/${y}` : null;
 ---
 
 <SiteLayout page={page} allPages={allPages} business={business}>
   <div class="s-wrap lg">
     <h1>{page.h1 ?? page.title}</h1>
+    {updated && <p class="lg-date">Last updated {updated}</p>}
     <div class="s-rich lg-body" set:html={renderCopy(page.copy)} />
   </div>
 </SiteLayout>
@@ -28,6 +33,7 @@ const { page, allPages, business } = Astro.props;
   .lg { padding-top: 56px; }
   .lg > * { max-width: 760px; }
   h1 { font-size: clamp(2rem, 3.4vw, 2.6rem); font-weight: 800; }
+  .lg-date { margin-top: 12px; color: var(--muted); font-size: 0.95rem; }
   .lg-body { margin-top: 24px; }
   .lg-body :global(h2) { font-size: 1.4rem; margin-top: 32px; }
   .lg-body :global(h3) { font-size: 1.15rem; margin-top: 24px; }

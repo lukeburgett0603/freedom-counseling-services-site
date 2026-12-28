@@ -36,6 +36,12 @@ export const TERM_NOTES: Record<string, string> = {
   'Structured data (schema)': 'Hidden labels that tell Google and AI assistants the facts: your license, prices, address, services. The platform writes them from your settings.',
   'Page speed': 'How fast the page appears on a phone. Slow pages lose visitors and rank lower, so every layout is built to load fast.',
   'Search collision (cannibalization)': 'Two of your pages aiming at the same search. Google picks one and often ranks both lower, so the platform won\'t allow it.',
+  // The other page kinds (approved 12/28/2026).
+  'Location page': 'A page for one place you serve, like a city or a side of town. It helps people there find you, and it only works if it says something true about that place.',
+  'Doorway page': 'A page that copies another one with only the city name changed. Google can rank pages like that lower, or leave them out of its results.',
+  'Good Faith Estimate': 'A written estimate of what care will cost. Federal law gives it to people who pay on their own or don\'t use insurance, and asks practices to say so on their website.',
+  'Superbill': 'A detailed receipt a client can send to their insurance company to ask for part of the cost back.',
+  'Out-of-network': 'When a counselor doesn\'t have a contract with a client\'s insurance company. Some plans still pay back part of the cost.',
   'Alt text': 'A short description of a photo, read aloud to people who can\'t see it and read by Google.',
 };
 
@@ -92,6 +98,66 @@ const addOns: Record<string, SectionNote> = {
   card: { why: 'This line shows on your card on the homepage, service pages and the counselors page.', change: 'One short line on who you help.', leave: 'Your photo and rate. They come from Counselor settings.' },
 };
 
+// The other page kinds, word for word from page-builder/copy/02-other-pages.md
+// (approved by Luke 12/28/2026).
+const aboutWhy: Record<string, SectionNote> = {
+  why: { why: 'People trust a practice that knows why it\'s here.', change: 'The gap you saw and wanted to fill, in 2 or 3 short paragraphs.', leave: 'A list of dates. That\'s what Our history is for.', search: 'Say what your practice is, who it helps and where in the first two sentences.' },
+  work: { why: 'It tells visitors what they can count on.', change: '3 to 5 short promises you keep every time, like "Choose your counselor, or let us match you."', leave: 'Promises about results.' },
+  serve: { why: 'Visitors are checking whether you see people like them.', change: 'Ages, and whether you see individuals, couples or families.', leave: 'Everyone you could possibly help. Name who you see most.', search: 'Link to the service pages you mention.' },
+  team: { why: 'People choose a person, not a practice.', change: 'The heading and one line above the cards.', leave: 'The cards. They fill in for you from each counselor\'s page.' },
+  faith: { why: 'Some visitors are looking for it, and some are worried about it.', change: 'What faith looks like in your sessions, and what happens if a client doesn\'t want it.', leave: 'Pressure either way.' },
+  history: { why: 'Years in one place are a reason to trust you.', change: 'How long you\'ve been here and who leads the practice.', leave: 'Every milestone. Two or three sentences is enough.' },
+};
+const aboutBelieve: Record<string, SectionNote> = {
+  believe: { why: 'It\'s the reason people choose you, so it goes first.', change: 'Two or three beliefs, in words a client would use.', leave: 'Church or clinical terms without an explanation.', search: 'Say what your practice is, who it helps and where in the first two sentences.' },
+  session: { why: 'A belief means more when visitors can picture it.', change: 'What a counselor would and wouldn\'t do in the room.', leave: 'Promises about results.' },
+};
+const servicesNotes: Record<string, SectionNote> = {
+  services: { why: 'Visitors scan for their own situation.', change: 'The group headings, and the heading above them.', leave: 'The cards. Each one fills in from its service page, and new service pages show up here for you.', search: 'Each card links to its page, which helps Google find all of them.' },
+  unsure: { why: 'Many visitors don\'t know what to call what they\'re going through.', change: 'One or two sentences telling them they don\'t have to know, and that you\'ll help them figure it out.', leave: 'A quiz or a checklist of symptoms.' },
+  work: { why: 'What\'s the same no matter which service they pick.', change: '3 to 5 short points.', leave: 'Repeating your About page word for word.' },
+  refer: { why: 'Being honest about your limits builds trust.', change: 'What you don\'t treat, and that you\'ll help them find someone who does.', leave: 'A long list.' },
+};
+const counselorsNotes: Record<string, SectionNote> = {
+  team: { why: 'This is what they came for.', change: 'The heading and one line above the cards.', leave: 'The cards. They fill in from each counselor\'s page and settings.', search: 'Each card links to that counselor\'s page.' },
+  choose: { why: 'Picking a stranger to talk to is hard. This makes it easier.', change: 'A need in a client\'s words, like "My teen won\'t talk to me", and the counselor who fits.', leave: 'Ranking your counselors. Every one should fit at least one need.' },
+  faith: { why: 'It tells visitors whether every counselor works the same way with faith.', change: 'One short paragraph.', leave: '' },
+  cost: { why: 'Rates can decide which counselor someone picks.', change: 'One line about paying, if you need it.', leave: 'The rates. They fill in from Counselor settings.' },
+};
+const locationNotes: Record<string, SectionNote> = {
+  answer: { why: 'People want to know right away that you serve their area.', change: 'Who you help in this place and how they\'d meet with you, in 2 or 3 sentences.', leave: 'Facts about the city that have nothing to do with counseling.', search: 'Use the target search in the first sentence. AI assistants often quote this part.' },
+  local: { why: 'It shows you know the area.', change: 'Something true only here: the drive, the neighborhoods you see clients from, parking after work.', leave: 'Anything you could paste onto another city\'s page.', search: 'Name nearby neighborhoods if clients really come from them.' },
+  here: { why: 'It sends visitors to the right service.', change: 'The services people from this place ask for most, with a line on each.', leave: 'Every service you offer. The Services page does that.', search: 'Each line links to a service page.' },
+  team: { why: 'People choose a person.', change: 'The heading and one line above the cards.', leave: 'The cards. They fill in for you.' },
+  office: { why: 'A clear way in takes one worry away.', change: 'Landmarks and parking, the way you\'d tell a friend.', leave: 'The address and hours. They fill in from Business info.', search: 'Your address has to match your Google profile exactly. It does, because both come from Business info.' },
+  format: { why: 'They need to know how they\'d meet with you.', change: 'What the drive is like, or how online sessions work.', leave: 'Where online is allowed. It fills in from your counselors\' license states.' },
+  expect: { why: 'Not knowing what comes next stops people.', change: 'The first visit, in two or three sentences.', leave: 'Promises about results.' },
+  cost: { why: 'Cost is one of the first questions.', change: 'One line about paying, if you need it.', leave: 'The price range. It fills in for you.' },
+};
+const locationsNotes: Record<string, SectionNote> = {
+  places: { why: 'It sends visitors to the right page.', change: 'The heading and one line above the list.', leave: 'The list. It fills in from your location pages.' },
+  formats: { why: 'The rules can be different in each state.', change: 'One line, if something needs explaining.', leave: 'Which states allow online. It fills in from your counselors\' licenses.' },
+};
+const feesNotes: Record<string, SectionNote> = {
+  rates: { why: 'It\'s the question they came with.', change: 'One line under the list, like how long a session is.', leave: 'The rates. They fill in from Counselor settings, so every page shows the same number.', search: 'Clear prices help AI assistants answer "how much does counseling cost".' },
+  lower: { why: 'Someone worried about money may leave without asking.', change: 'What you offer: a student counselor, a sliding scale, or a conversation about hardship.', leave: 'Options you can\'t always offer.' },
+  insurance: { why: 'It\'s the second question almost everyone has.', change: 'Whether you bill insurance. If you don\'t, explain the superbill and what to ask their insurance company.', leave: 'Promises about what a plan will pay back.', search: 'Say yes or no in the first sentence.' },
+  paying: { why: 'It removes small surprises later.', change: 'How and when people pay, and your cancellation policy.', leave: 'Legal wording. Plain sentences are enough.' },
+  gfe: { why: 'Federal law asks you to post this for people who pay on their own.', change: 'A sentence of your own after the notice, if you want one.', leave: 'The notice. It stays on this page.' },
+};
+const contactNotes: Record<string, SectionNote> = {
+  top: { why: 'They\'re ready, so nothing should be in the way.', change: 'The heading and one line of reassurance.', leave: 'Extra questions. Each one gives people a reason to stop.' },
+  ways: { why: 'Some people would rather call.', change: 'When someone answers, and how soon you call back. Only what\'s true.', leave: 'Phone, email, address and hours. They fill in from Business info.', search: 'These match your Google profile, which helps Google trust them.' },
+  next: { why: 'Knowing the next step makes pressing the button easier.', change: 'Three short steps, from sending the form to the first session.', leave: 'Times you can\'t keep.' },
+  cost: { why: 'It saves them a question.', change: 'One line about paying, if you need it.', leave: 'The price range. It fills in for you.' },
+  refer: { why: 'Someone may need care you don\'t offer.', change: 'What you don\'t treat, and that you\'ll help them find it.', leave: '' },
+  crisis: { why: 'Someone in danger may land on this page.', change: 'Nothing here.', leave: 'The crisis line. It\'s always on this page.' },
+};
+const serviceCardNote: SectionNote = { why: 'This line shows under the service\'s name on your Services page, so visitors can tell your services apart.', change: 'One short line on who it\'s for.', leave: 'The name. It fills in from this page.' };
+
+/** Questions and Request use the notes already approved for the homepage. */
+const closing = { faq: homeStory.faq, request: homeStory.request };
+
 export const SECTION_NOTES: Record<string, Record<string, SectionNote>> = {
   'home-story': { ...addOns, ...homeStory },
   'home-aida': {
@@ -100,19 +166,19 @@ export const SECTION_NOTES: Record<string, Record<string, SectionNote>> = {
     desire: { why: 'Hope and trust make someone want to reach out.', change: 'Life after, your counselors, your training and colleagues who recommend you.', leave: 'Hype and promises.', search: 'Link each service you mention to its page.' },
   },
   'service-pas': {
-    ...addOns, ...serviceShared,
+    ...addOns, ...serviceShared, card: serviceCardNote,
     struggle: { why: 'Seeing their experience described tells visitors you understand.', change: 'Short lines in everyday words, like "You lie awake replaying the day."', leave: 'Diagnoses and checklists.', search: 'Use the target search in the first paragraph.' },
     'costs-them': { why: 'Naming what the struggle takes from them shows you get it.', change: 'Two or three gentle sentences: sleep, work, relationships.', leave: 'Scary or dramatic language. Name the cost; don\'t turn up the pain.' },
     help: { why: 'Once understood, they want to know what counseling looks like with you.', change: 'Your approach in plain words, short paragraphs.', leave: 'Long method histories.', search: 'Answer first: "We help with [problem] by ..." in the first sentence. Use a related search in this heading.' },
   },
   'service-bab': {
-    ...addOns, ...serviceShared,
+    ...addOns, ...serviceShared, card: serviceCardNote,
     now: { why: 'Starting where they are shows you see them.', change: 'A few honest lines about how things feel today.', leave: 'Blame. Many visitors feel they caused this.', search: 'Use the target search in the first paragraph.' },
     after: { why: 'A picture of something better is why they\'re searching.', change: 'Everyday moments that could be different.', leave: 'Promises. Write "imagine".' },
     bridge: { why: 'How counseling gets them there.', change: 'Your approach and what sessions focus on.', leave: 'Timelines.', search: 'Answer first in this section\'s first sentence. Use a related search in its heading.' },
   },
   'service-explain': {
-    ...addOns, ...serviceShared,
+    ...addOns, ...serviceShared, card: serviceCardNote,
     what: { why: 'Researchers want the answer first.', change: 'Two or three plain sentences: what it is and what it helps with.', leave: 'History and acronyms without explanation.', search: 'Answer first. This is the paragraph AI assistants are most likely to quote. Use the target search.' },
     feels: { why: 'Not knowing what happens is the biggest worry.', change: 'What the counselor does, what the client does, how long it takes.', leave: 'Promises about how many sessions.', search: 'Use a related search like "what does EMDR feel like" as the heading.' },
     helps: { why: 'Helps them see themselves in it.', change: 'The struggles it\'s used for, in everyday words.', leave: 'Claims it fixes everything.', search: 'Link to the service pages for those struggles.' },
@@ -120,12 +186,39 @@ export const SECTION_NOTES: Record<string, Record<string, SectionNote>> = {
   },
   // Same notes as the homepage's Story, focused on this one service.
   'service-story': {
-    ...addOns, ...homeStory, ...serviceShared,
+    ...addOns, ...homeStory, ...serviceShared, card: serviceCardNote,
     struggle: { why: 'People reach out when they feel understood.', change: 'Short lines in clients\' own words about this struggle.', leave: 'Clinical terms.', search: 'Use the target search in the first paragraph.' },
     help: { why: 'Once understood, they want to know what counseling looks like with you.', change: 'Your approach in plain words, short paragraphs.', leave: 'Long method histories.', search: 'Answer first in this section\'s first sentence. Use a related search in its heading.' },
   },
+  'about-why': { ...addOns, ...closing, ...aboutWhy },
+  'about-believe': { ...addOns, ...closing, ...aboutWhy, ...aboutBelieve },
+  'services-facing': { ...addOns, ...closing, ...servicesNotes },
+  'services-who': { ...addOns, ...closing, ...servicesNotes },
+  'counselors-choose': { ...addOns, ...closing, ...counselorsNotes },
+  'location-fit': { ...addOns, ...closing, ...locationNotes },
+  'locations-list': { ...addOns, ...closing, ...locationsNotes },
+  'fees-clear': { ...addOns, ...closing, ...feesNotes },
+  'contact-reach': { ...addOns, ...contactNotes },
   'profile-who': { ...addOns, ...profileShared },
   'profile-story': { ...addOns, ...profileShared },
+};
+
+/** In place of the framework cards on kinds with one structure (approved 12/28/2026). */
+export const BUILT_TITLE = 'How this page is built';
+/** In place of the layout cards on Locations overview, Fees and Contact. */
+export const SITE_LAYOUT_NOTE = 'This page follows your homepage\'s layout, so your site looks like one site.';
+export const LEGAL_NOTE = 'This page is one plain text, like a privacy policy. Have a lawyer review the wording.';
+/** Location pages: the real reason for the page. */
+export const LOCATION_REASONS = { office: 'We have an office here.', drive: 'People here drive to our office.', online: 'We see people here online.' } as const;
+
+/** Words that fill in by themselves and can't be typed over (section E). */
+export const GFE = {
+  heading: 'Your right to a Good Faith Estimate',
+  body: 'Under federal law, if you don\'t have insurance or you\'re paying on your own, you have the right to a Good Faith Estimate of what your care will cost. You can ask for one before you schedule, or at any time. Learn more at [cms.gov/nosurprises](https://www.cms.gov/nosurprises).',
+};
+export const CRISIS = {
+  heading: 'If you\'re in crisis',
+  body: 'Call or text **988** (Suicide & Crisis Lifeline), or call **911**. Please don\'t use this form in an emergency.',
 };
 
 export const LAYOUT_INTRO = 'Pick how this section looks. Every option matches your site\'s colors and fonts and loads fast.';

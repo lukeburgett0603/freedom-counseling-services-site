@@ -1,0 +1,45 @@
+---
+// Other ways to reach the practice (Contact page): phone, email, address and
+// hours, all from Business info. Rows with nothing set are left out.
+import type { Business } from '../../lib/pages';
+import { formatHours, fullAddress } from '../../lib/hours';
+import { renderCopy } from '../../lib/markdown';
+import Ph from './Ph.astro';
+
+interface Props { business: Business; heading: string; note?: string }
+const { business, heading, note } = Astro.props;
+const tel = business.telephone?.replace(/[^0-9+]/g, '');
+const address = fullAddress(business);
+const hours = formatHours(business.opening_hours);
+---
+
+{(tel || business.email || address) && (
+  <section class="s-section wy">
+    <div class="s-wrap wy-grid s-reveal">
+      <div>
+        <h2>{heading}</h2>
+        {note && <div class="s-rich wy-note" set:html={renderCopy(note)} />}
+      </div>
+      <div class="wy-card">
+        {tel && <p class="wy-row"><Ph name="phone" /><a href={`tel:${tel}`}>{business.telephone}</a></p>}
+        {business.email && <p class="wy-row"><Ph name="envelope-simple" /><a href={`mailto:${business.email}`}>{business.email}</a></p>}
+        {address && <p class="wy-row"><Ph name="map-pin" /><span>{address}</span></p>}
+        {hours.length > 0 && <p class="wy-row"><Ph name="clock" /><span>{hours.map((h, i) => <Fragment>{i > 0 && <br />}{h}</Fragment>)}</span></p>}
+        {address && business.google_maps_url && (
+          <a class="s-btn s-btn-ghost" href={business.google_maps_url} target="_blank" rel="noopener"><Ph name="navigation-arrow" />Get directions</a>
+        )}
+      </div>
+    </div>
+  </section>
+)}
+
+<style>
+  .wy-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
+  .wy-note { margin-top: 18px; }
+  .wy-card { background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow); padding: 28px; display: grid; gap: 18px; }
+  .wy-row { display: flex; gap: 12px; align-items: flex-start; }
+  .wy-row a { overflow-wrap: anywhere; }
+  .wy-row :global(.ph) { font-size: 1.35rem; color: var(--accent); margin-top: 3px; }
+  .wy-card .s-btn { justify-self: start; }
+  @media (max-width: 1023px) { .wy-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+</style>

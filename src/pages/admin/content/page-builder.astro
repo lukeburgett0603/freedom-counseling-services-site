@@ -21,7 +21,7 @@ import RichTextEditor from '../../../components/RichTextEditor.astro';
     <div id="pb-legacy-editor"><PageBlocksEditor /></div>
     <!-- Legal pages (privacy, terms): one text, pages.copy. -->
     <div id="pb-legal-editor">
-      <p class="i-hint">These are standard pages. Have a lawyer review the wording, and update the date in the text when you change it.</p>
+      <p class="i-hint">This page is one plain text, like a privacy policy. Have a lawyer review the wording. The "Last updated" date changes when you save.</p>
       <RichTextEditor id="pb-legal-copy" />
       <div class="pb-faq-actions">
         <button type="button" class="a-btn a-btn-primary" id="pb-legal-save">Save and publish</button>
@@ -218,6 +218,17 @@ import RichTextEditor from '../../../components/RichTextEditor.astro';
   .wf-form { grid-template-columns: 1fr 80px; } .wf-form i { grid-row: 1 / span 2; grid-column: 2; align-self: stretch; border-radius: 4px; display: grid; place-items: center; }
   .wf-fullbleed { background: var(--a-accent-soft); }
   .wf-close, .wf-request { border-color: var(--a-accent); }
+  .pb-built { font-size: 14px; line-height: 1.5; margin: 8px 0; max-width: 68ch; }
+  .pb-place-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin: 10px 0; align-items: start; }
+  .pb-reasons { margin-top: 4px; }
+  .pb-reasons button[hidden] { display: none; }
+  .pb-new-place { display: grid; gap: 16px; }
+  .pb-new-place[hidden] { display: none; }
+  .pb-inline-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+  .pb-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .pb-groups li { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 10px; align-items: center; font-size: 13px; }
+  .pb-same { grid-column: 2 / -1; margin: 4px 0 0; padding-left: 16px; display: grid; gap: 4px; font-size: 12.5px; }
+  @media (max-width: 640px) { .pb-place-row, .pb-groups li { grid-template-columns: minmax(0, 1fr); } }
   .pb-versions { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 13px; }
   .pb-versions li { display: flex; justify-content: space-between; }
   .pb-new { max-width: 760px; display: grid; gap: 16px; }

@@ -29,6 +29,8 @@ const { heading, body, icon = 'info' } = Astro.props;
 
 <style>
   .nc { padding-top: 0; }
+  /* After a tinted band the card needs its own space, or it touches the band. */
+  :global(.s-band) + .nc { padding-top: var(--section-y); }
   .nc-card { display: grid; grid-template-columns: auto 1fr; gap: 18px; padding: 28px 32px; border: 1.5px solid var(--line); border-radius: var(--radius-card); max-width: 900px; }
   .nc-card > :global(.ph) { font-size: 1.6rem; color: var(--accent); margin-top: 4px; }
   h2 { font-size: 1.35rem; margin-bottom: 10px; }

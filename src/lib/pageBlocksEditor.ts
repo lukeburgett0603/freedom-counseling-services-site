@@ -7,6 +7,7 @@
 // Who can save: the agency always; the practice owner on the 'full' plan
 // tier (can_edit_content_blocks()); everyone else's changes go to
 // content_suggestions as 'block:<key>' for Therapy Marketing Co. to review.
+import { pageKindOf } from '../designs/frameworks';
 import { supabase } from './adminAuth';
 import { initRichTextEditor, type RichTextEditorHandle } from './richTextEditor';
 import { triggerRebuild } from './publishFunction';
@@ -39,7 +40,6 @@ export function isLegalPage(page: BlocksPage): boolean {
 }
 
 // Page kinds the Page Builder has frameworks for.
-const FRAMEWORK_TYPES = ['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'];
 // Articles have their own screen, and AI info is built from the practice's data.
 const NOT_IN_BUILDER_TYPES = ['Blog Post', 'Blog Index'];
 
@@ -51,7 +51,7 @@ const NOT_IN_BUILDER_TYPES = ['Blog Post', 'Blog Index'];
 export function opensInPageBuilder(page: BlocksPage & { framework?: string | null; status?: string }): boolean {
   if (NOT_IN_BUILDER_TYPES.includes(page.page_type) || page.slug === 'ai-info') return false;
   if (hasDesignedBlocks(page) || isLegalPage(page)) return true;
-  return FRAMEWORK_TYPES.includes(page.page_type) && (!!page.framework || page.status === 'placeholder');
+  return pageKindOf(page.page_type, page.slug) !== null && (!!page.framework || page.status === 'placeholder');
 }
 
 export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEditor {
