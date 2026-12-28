@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { MODALITY_OPTIONS } from '../../lib/modalities';
+import { STATES } from '../../lib/places';
 ---
 
 <AdminLayout title="Counselor settings | Admin" current="counselor-settings">
@@ -64,9 +65,13 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
               <span class="i-hint">The spelled-out form of your credentials. Leave blank to hide it.</span>
             </div>
             <div class="i-field">
-              <label for="license-state-input">State you're licensed in</label>
-              <input id="license-state-input" type="text" placeholder="e.g. Kentucky" />
-              <span class="i-hint">More than one? Separate them with commas.</span>
+              <label for="license-state-add">States you're licensed in</label>
+              <div class="cs-states" id="license-state-list"></div>
+              <select id="license-state-add">
+                <option value="">Add a state</option>
+                {Object.values(STATES).map((s) => <option value={s}>{s}</option>)}
+              </select>
+              <span class="i-hint">Add every state where you hold a license. Pages made in the Page Builder only offer online sessions in these states.</span>
             </div>
             <div class="i-field">
               <label for="education-input">Degree</label>
@@ -196,6 +201,7 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
   import { triggerRebuild } from '../../lib/publishFunction';
   import { withBase } from '../../lib/url';
   import { MODALITY_OPTIONS } from '../../lib/modalities';
+  import { licensedStates } from '../../lib/places';
   import {
     ALMOST_FULL_THRESHOLD,
     CASELOAD_MULTIPLIER,
@@ -229,7 +235,22 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
   const settingsPageName = document.getElementById('settings-page-name')!;
   const telehealthCheckbox = document.getElementById('telehealth-checkbox') as HTMLInputElement;
   const inPersonCheckbox = document.getElementById('in-person-checkbox') as HTMLInputElement;
-  const licenseStateInput = document.getElementById('license-state-input') as HTMLInputElement;
+  // License states are picked, never typed; stored as "Kentucky, Indiana".
+  const stateAdd = document.getElementById('license-state-add') as HTMLSelectElement;
+  const stateList = document.getElementById('license-state-list')!;
+  let licenseStates: string[] = [];
+  function renderStates() {
+    stateList.innerHTML = licenseStates.map((s) => `<span class="cs-state">${escapeHtml(s)}<button type="button" data-state="${escapeHtml(s)}" aria-label="Remove ${escapeHtml(s)}">×</button></span>`).join('');
+    stateList.hidden = !licenseStates.length;
+    [...stateAdd.options].forEach((o) => { o.hidden = o.disabled = licenseStates.includes(o.value); });
+    stateAdd.options[0].textContent = licenseStates.length ? 'Add another state' : 'Add a state';
+    stateAdd.value = '';
+  }
+  stateAdd.addEventListener('change', () => { if (stateAdd.value) licenseStates.push(stateAdd.value); renderStates(); });
+  stateList.addEventListener('click', (e) => {
+    const s = (e.target as HTMLElement).dataset.state;
+    if (s) { licenseStates = licenseStates.filter((x) => x !== s); renderStates(); stateAdd.focus(); }
+  });
   const schoolInput = document.getElementById('school-input') as HTMLInputElement;
   const trainingsInput = document.getElementById('trainings-input') as HTMLTextAreaElement;
   const ageCheckboxes = document.querySelectorAll<HTMLInputElement>('.age-checkbox');
@@ -470,7 +491,8 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
     telehealthCheckbox.checked = selectedPage.telehealth_available;
     inPersonCheckbox.checked = selectedPage.in_person !== false;
     licenseInput.value = selectedPage.license_number ?? '';
-    licenseStateInput.value = selectedPage.license_state ?? '';
+    licenseStates = licensedStates(selectedPage);
+    renderStates();
     schoolInput.value = selectedPage.school ?? '';
     trainingsInput.value = (selectedPage.trainings ?? []).join('\n');
     ageCheckboxes.forEach((cb) => { cb.checked = (selectedPage!.ages ?? []).includes(cb.value); });
@@ -584,7 +606,7 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
         license_number: licenseInput.value.trim() || null,
         professional_title: professionalTitleInput.value.trim() || null,
         education: educationInput.value.trim() || null,
-        license_state: licenseStateInput.value.trim() || null,
+        license_state: licenseStates.join(', ') || null,
         school: schoolInput.value.trim() || null,
         trainings: trainingsInput.value.split('\n').map((t) => t.trim()).filter(Boolean),
         ages: Array.from(ageCheckboxes).filter((cb) => cb.checked).map((cb) => cb.value),
@@ -654,4 +676,9 @@ import { MODALITY_OPTIONS } from '../../lib/modalities';
   .cs-leaving { margin-top: 16px; }
   .cs-leaving .a-btn { margin-top: 10px; }
   .cs-archived-link { display: inline-block; margin: 10px 0 0 12px; }
+  .cs-states { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .cs-states[hidden] { display: none; }
+  :global(.cs-state) { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border: 1px solid var(--a-line2); border-radius: 999px; background: var(--a-raise); color: var(--a-fg); font-size: 0.85rem; font-weight: 600; }
+  :global(.cs-state button) { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--a-muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+  :global(.cs-state button:hover) { color: var(--a-fg); }
 </style>

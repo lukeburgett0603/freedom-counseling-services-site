@@ -188,6 +188,12 @@ export const SECTION_GUIDES: Record<string, Record<string, SectionGuide>> = {
     },
   },
   page: {
+    'Top of page': {
+      does: 'Tells a visitor in a few seconds what this page is for.',
+      why: 'Most visitors decide within seconds whether to keep reading.',
+      change: 'The line under the headline, and whether your counselors\' photos show beside it.',
+      leave: 'The headline itself (Therapy Marketing Co. looks after it so the page keeps its place on Google).',
+    },
     'Facts under the top': {
       does: 'Quick facts right under the headline.',
       why: 'A few short facts answer practical questions before a visitor starts reading.',
@@ -223,6 +229,54 @@ export const SECTION_GUIDES: Record<string, Record<string, SectionGuide>> = {
       why: 'Some details make more sense once a visitor has seen who they\'d work with.',
       change: 'Optional. Use it for anything that belongs lower on the page.',
       leave: 'The main point of the page. That goes higher up, in Main sections.',
+    },
+    Faith: {
+      does: 'Explains how faith fits into counseling with you.',
+      why: 'For many visitors this is a deciding question, so it gets a plain answer.',
+      change: 'Say how faith can be part of counseling and that it\'s never forced.',
+      leave: 'Leave both boxes empty if faith isn\'t part of your practice. The section then won\'t show.',
+    },
+    Counselors: {
+      does: 'Shows your counselors\' cards: photo, name and rate.',
+      why: 'People choose a person, not a page. Faces and names make the next step feel real.',
+      change: 'Pick where the cards go, then write the title and one line above them.',
+      leave: 'The cards themselves. They fill in from each counselor\'s own page.',
+    },
+    Rates: {
+      does: 'Lists every counselor\'s rate.',
+      why: 'Cost is one of the first things people wonder about. Showing it openly builds trust.',
+      change: 'The title, and one line below the list.',
+      leave: 'The rates. They fill in from Counselor settings.',
+    },
+    Office: {
+      does: 'Shows where you are and how to find you.',
+      why: 'Someone coming for the first time is often nervous. Clear directions take away one worry.',
+      change: 'The title, and the directions: parking, the entrance, nearby roads.',
+      leave: 'Your address and hours. They fill in from Business info.',
+    },
+    'What to expect and cost': {
+      does: 'Explains the first visit and how paying works.',
+      why: 'People hold back when they don\'t know what happens next or what it costs.',
+      change: 'What the first session is like, and how insurance or payment works.',
+      leave: 'The price range. It fills in from your counselors\' rates.',
+    },
+    'Good to know': {
+      does: 'An optional note.',
+      why: 'One honest note, like who you refer elsewhere, helps people trust the rest of the page.',
+      change: 'Use it only if this page needs it. Leave it empty and it won\'t show.',
+      leave: 'Anything already said higher up.',
+    },
+    'Common questions': {
+      does: 'Answers the questions people still have.',
+      why: 'Last doubts get answered right before the request form.',
+      change: 'The heading only.',
+      leave: 'The questions. They\'re written under Common questions, further down this screen.',
+    },
+    'Request an appointment': {
+      does: 'The one place to ask for an appointment.',
+      why: 'By now a visitor has what they need to decide. Every "Request" button on the page scrolls here.',
+      change: 'A short, warm heading and one line of reassurance.',
+      leave: 'Extra choices or links here. One clear next step works best.',
     },
   },
   profile: {
@@ -311,7 +365,7 @@ export const SECTION_GUIDES: Record<string, Record<string, SectionGuide>> = {
     'Featured article': {
       does: 'Picks the article shown first.',
       why: 'Featuring your most helpful article gives new visitors a good place to start.',
-      change: 'Enter one article\'s address, or leave it blank to feature the newest.',
+      change: 'Pick one article, or let the newest one show first.',
       leave: 'The list of articles. It fills in on its own.',
     },
   },

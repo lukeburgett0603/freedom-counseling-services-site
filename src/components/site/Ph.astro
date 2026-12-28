@@ -19,7 +19,9 @@ let svg = '';
 try {
   svg = readFileSync(require.resolve(`@phosphor-icons/core/assets/regular/${name}.svg`), 'utf8');
 } catch {
-  throw new Error(`Ph.astro: unknown Phosphor icon "${name}"`);
+  // Never stop a practice's site from publishing over one icon.
+  console.warn(`Ph.astro: unknown Phosphor icon "${name}", using a check mark`);
+  svg = readFileSync(require.resolve('@phosphor-icons/core/assets/regular/check-circle.svg'), 'utf8');
 }
 const a11y = label ? `role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : 'aria-hidden="true" focusable="false"';
 const html = svg.replace('<svg ', `<svg class="ph ${className ?? ''}" ${a11y} `);

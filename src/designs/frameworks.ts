@@ -103,7 +103,7 @@ const facts: FrameworkSection = {
   id: 'facts', name: 'Facts under the top', kind: 'facts', required: false, optional: true,
   blocks: [{
     section: 'Facts under the top', key: 'facts', label: 'Facts (2 to 4)', kind: 'list', fallback: [],
-    fields: [{ key: 'icon', label: 'Icon', kind: 'text' }, { key: 'text', label: 'Fact', kind: 'text' }],
+    fields: [{ key: 'icon', label: 'Icon', kind: 'text', from: 'icons', empty: 'Choose an icon' }, { key: 'text', label: 'Fact', kind: 'text' }],
   }],
 };
 
@@ -220,7 +220,7 @@ const homeStruggle: FrameworkSection = {
     { section: 'The struggle', key: 'brings.lede', label: 'Intro (optional)', kind: 'text', fallback: '' },
     {
       section: 'The struggle', key: 'brings.items', label: 'Lines, in clients\' own words', kind: 'list',
-      fields: [{ key: 'quote', label: 'What they might say', kind: 'text' }, { key: 'label', label: 'Service name', kind: 'text' }, { key: 'href', label: 'Links to', kind: 'link' }],
+      fields: [{ key: 'quote', label: 'What they might say', kind: 'text' }, { key: 'label', label: 'Service name', kind: 'text' }, { key: 'href', label: 'Page it opens', kind: 'link', from: 'pages', empty: 'Choose a page' }],
     },
   ],
 };
@@ -231,7 +231,7 @@ const plan: FrameworkSection = {
     { section: 'The plan', key: 'start.heading', label: 'Heading', kind: 'text' },
     {
       section: 'The plan', key: 'start.steps', label: 'Steps (3 is best)', kind: 'list',
-      fields: [{ key: 'icon', label: 'Icon', kind: 'text' }, { key: 'title', label: 'Step', kind: 'text' }, { key: 'text', label: 'Text', kind: 'text' }],
+      fields: [{ key: 'icon', label: 'Icon', kind: 'text', from: 'icons', empty: 'Choose an icon' }, { key: 'title', label: 'Step', kind: 'text' }, { key: 'text', label: 'Text', kind: 'text' }],
     },
   ],
 };

@@ -4,7 +4,7 @@
 import { defineBlocks } from '../lib/blocks';
 
 export const PROFILE_BLOCKS = defineBlocks([
-  { section: 'Card on other pages', key: 'card.credential', label: 'Credential line on cards', kind: 'text', fallback: '', help: 'Blank uses the credentials field.' },
+  { section: 'Card on other pages', key: 'card.credential', label: 'Credential line on cards', kind: 'text', fallback: '', help: 'The letters after their name on cards, like "LPCA, EMDR-trained". Leave it empty to use their credentials.' },
   { section: 'Card on other pages', key: 'card.summary', label: 'Who they help (one line, for cards)', kind: 'text', maxLength: 90 },
   { section: 'Top of page', key: 'hero.eyebrow', label: 'Small label above the name', kind: 'text', fallback: '' },
   { section: 'Top of page', key: 'hero.subhead', label: 'Who they help (a sentence or two)', kind: 'text', maxLength: 260 },

@@ -9,16 +9,31 @@ import type { ImageSlot } from './pages';
 
 export type BlockKind = 'text' | 'rich' | 'list' | 'image';
 
+/** One option in a picker. */
+export interface ChoiceOption { value: string; label: string; help?: string }
+
+/**
+ * A value chosen from a list instead of typed (src/designs/fieldChoices.ts).
+ * It's still stored as text, so nothing else needs to know. `options` is a
+ * short fixed list; `from` lists icons or the practice's own pages.
+ */
+export interface Choice {
+  options?: ChoiceOption[];
+  from?: 'icons' | 'pages' | 'counselors' | 'articles';
+  /** What the picker says when nothing is chosen. */
+  empty?: string;
+}
+
 // One field of a list item (e.g. a "what brings you here" line has a
 // quote, a label, and a link).
-export interface ListFieldDef {
+export interface ListFieldDef extends Choice {
   key: string;
   label: string;
   kind: 'text' | 'rich' | 'link';
   help?: string;
 }
 
-export interface BlockDef {
+export interface BlockDef extends Choice {
   key: string;
   label: string;
   kind: BlockKind;
@@ -30,6 +45,8 @@ export interface BlockDef {
   maxLength?: number;
   // Admin grouping, usually the page section ("Hero", "Faith").
   section: string;
+  /** Only shown when this other block has a value (a picker that hides the section). */
+  needs?: string;
   // list only
   fields?: ListFieldDef[];
   // Rendered when no value is stored yet. Real page text belongs in the

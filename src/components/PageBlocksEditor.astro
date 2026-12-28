@@ -11,6 +11,9 @@ import RichTextEditor from './RichTextEditor.astro';
 import { DESIGN_BLOCKS } from '../designs/site';
 import type { BlockDef } from '../lib/blocks';
 import { SECTION_GUIDES, PAGE_INTROS } from '../designs/sectionGuides';
+import { helpFor } from '../designs/fieldHelp';
+import { ICON_CHOICES } from '../designs/fieldChoices';
+import Ph from './site/Ph.astro';
 
 const fieldId = (design: string, key: string) => `bk-${design}-${key.replace(/[^a-z0-9]/gi, '-')}`;
 const sections = (defs: BlockDef[]) => {
@@ -25,6 +28,7 @@ const sections = (defs: BlockDef[]) => {
 ---
 
 <div class="pt-editor">
+  <div id="pt-icons" hidden>{ICON_CHOICES.map((i) => <span data-icon={i.value}><Ph name={i.value} /></span>)}</div>
   {Object.entries(PAGE_INTROS).map(([design, text]) => (
     <div class="pt-intro" data-intro={design} hidden>
       <div>
@@ -60,9 +64,18 @@ const sections = (defs: BlockDef[]) => {
               </dl>
             )}
             {sec.defs.map((d) => (
-              <div class="pt-field" data-key={d.key} data-kind={d.kind} data-max={d.maxLength ?? ''}>
-                <label for={fieldId(design, d.key)}>{d.label}</label>
-                {d.kind === 'text' ? (
+              <div class="pt-field" data-key={d.key} data-kind={d.kind} data-max={d.maxLength ?? ''} data-needs={d.needs}>
+                {d.options ? <span class="pt-label" id={`${fieldId(design, d.key)}-l`}>{d.label}</span> : <label for={fieldId(design, d.key)}>{d.label}</label>}
+                {helpFor(design, d) && <p class="pt-help">{helpFor(design, d)}</p>}
+                {d.options ? (
+                  <div class="pt-choice" id={fieldId(design, d.key)} role="radiogroup" aria-labelledby={`${fieldId(design, d.key)}-l`}>
+                    {d.options.map((o) => (
+                      <label class="pt-opt"><input type="radio" name={fieldId(design, d.key)} value={o.value} /><span><b>{o.label}</b>{o.help && <small>{o.help}</small>}</span></label>
+                    ))}
+                  </div>
+                ) : d.from ? (
+                  <select id={fieldId(design, d.key)} class="pt-input a-input"></select>
+                ) : d.kind === 'text' ? (
                   <textarea id={fieldId(design, d.key)} rows="1" class="pt-input pt-grow"></textarea>
                 ) : d.kind === 'rich' ? (
                   <RichTextEditor id={fieldId(design, d.key)} />
@@ -78,7 +91,6 @@ const sections = (defs: BlockDef[]) => {
                     <button type="button" class="a-btn i-btn pt-add">+ Add</button>
                   </div>
                 )}
-                {d.help && <p class="pt-help">{d.help}</p>}
                 <p class="pt-warn" hidden></p>
               </div>
             ))}
@@ -130,13 +142,24 @@ const sections = (defs: BlockDef[]) => {
   :global(.pt-sec-body .pt-row-field) { align-self: start; }
   :global(.pt-sec-body .pt-row-tools .a-btn) { padding: 4px 10px; font-size: 0.8rem; }
   .pt-field { display: grid; gap: 6px; }
-  .pt-field > label { font-weight: 600; font-size: 0.9rem; color: var(--a-fg); }
+  .pt-field > label, .pt-label { font-weight: 600; font-size: 0.9rem; color: var(--a-fg); }
   :global(.a-view .pt-input) { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--a-line2); border-radius: 8px; padding: 9px 11px; background: var(--a-field); color: var(--a-fg); font: 14px/1.5 var(--a-font); }
   :global(.a-view textarea.pt-input) { min-height: 76px; resize: vertical; }
   :global(.a-view .pt-input:hover) { border-color: var(--a-edge); }
   :global(.a-view .pt-input:focus) { outline: none; border-color: var(--a-accent); box-shadow: 0 0 0 3px var(--a-accent-soft); }
   .pt-help { font-size: 0.8rem; color: var(--a-muted); }
   .pt-warn { font-size: 0.8rem; color: var(--a-warn); }
+  .pt-choice { display: grid; gap: 8px; }
+  .pt-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--a-line2); border-radius: 10px; background: var(--a-field); cursor: pointer; }
+  .pt-opt:hover { border-color: var(--a-edge); }
+  .pt-opt:has(input:checked) { border-color: var(--a-accent); background: var(--a-accent-soft); }
+  .pt-opt:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--a-accent-soft); }
+  .pt-opt input { margin-top: 3px; accent-color: var(--a-accent); }
+  .pt-opt span { display: grid; gap: 2px; font-size: 0.9rem; color: var(--a-fg); }
+  .pt-opt small { font-size: 0.8rem; color: var(--a-muted); }
+  :global(.pt-iconpick) { display: flex; align-items: center; gap: 10px; }
+  :global(.pt-iconpick .pt-iconshow) { flex: none; width: 24px; font-size: 24px; line-height: 0; color: var(--a-fg); }
+  :global(.pt-iconpick select) { flex: 1; min-width: 0; }
   .pt-image { display: grid; gap: 8px; }
   .pt-rows { display: grid; gap: 10px; }
   :global(.pt-row) { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--a-line2); border-radius: 10px; background: var(--a-raise); }

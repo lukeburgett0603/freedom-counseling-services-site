@@ -180,4 +180,30 @@ if (failed) { console.error(`\n${failed} Page Builder check(s) failed.`); proces
   if (sample.some((c) => c.level === 'block' && !c.label)) fail('every needed check has a to-do label');
   if (!sample.filter((c) => c.id.startsWith('section:')).every((c) => c.todo)) fail('empty sections show as a to-do, not red');
 }
+// Every section has a note, every field says what to put in it, and nothing
+// with a fixed set of answers is typed (Luke, 12/28/2026). Read as text
+// because the block files import without extensions.
+{
+  const read = (f) => readFileSync(new URL(`../src/designs/${f}`, import.meta.url), 'utf8');
+  const guides = await import('../src/designs/sectionGuides.ts');
+  const { FIELD_HELP } = await import('../src/designs/fieldHelp.ts');
+  const { ICON_CHOICES, optionsHtml } = await import('../src/designs/fieldChoices.ts');
+  for (const design of ['home', 'service', 'page', 'profile', 'contact', 'articles', 'ai-info']) {
+    const src = read(`${design}.blocks.ts`);
+    const defs = [...src.matchAll(/section: '((?:[^'\\]|\\.)+)',\s*key: '([\w.]+)'|^\s*(?:text|rich|items)\('([^']+)', '([\w.]+)'/gm)].map((m) => ({ section: m[1] ?? m[3], key: m[2] ?? m[4], at: m.index }));
+    ok(defs.length > 0, `${design}: fields found`);
+    defs.forEach((d, n) => {
+      const own = src.slice(d.at, defs[n + 1]?.at ?? src.length);
+      ok(guides.SECTION_GUIDES[design]?.[d.section], `${design}: the "${d.section}" section has a note`);
+      ok(design === 'ai-info' || /help: /.test(own) || FIELD_HELP[`${design}:${d.key}`] || FIELD_HELP[d.key], `${design}: ${d.key} says what to put in it`);
+    });
+    ok(!/Phosphor|or blank'|e\.g\. [a-z]+-[a-z]+|its address/.test(src), `${design}: no field asks someone to type a code`);
+    ok(!/key: '(icon|slug|href)'(?![^}]*from: )/.test(src), `${design}: icons, counselors and links are pickers`);
+  }
+  for (const i of ICON_CHOICES) ok(existsSync(new URL(`../node_modules/@phosphor-icons/core/assets/regular/${i.value}.svg`, import.meta.url)), `icon ${i.value} exists`);
+  const pages = [{ title: 'Fees', slug: 'fees', page_type: 'Other', status: 'content-complete' }, { title: 'Sam Lee', slug: 'sam-lee', page_type: 'Counselor Profile', status: 'archived' }];
+  ok(optionsHtml('pages', '/fees/', 'Choose', pages).includes('value="/fees/" selected'), 'a saved link keeps its exact value');
+  ok(/value="sam-lee" selected>Sam Lee \(not on your site now\)/.test(optionsHtml('counselors', 'sam-lee', 'Choose', pages)), 'a counselor who left stays until someone changes it');
+  ok(optionsHtml('pages', 'https://example.org', 'Choose', pages).includes('value="https://example.org" selected'), 'an outside link is kept');
+}
 console.log(`Page Builder: ${FRAMEWORKS.length} frameworks x ${LAYOUTS.length} layouts x every top style passed.`);

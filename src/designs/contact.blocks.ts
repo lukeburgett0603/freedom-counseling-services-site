@@ -10,7 +10,7 @@ export const CONTACT_BLOCKS = defineBlocks([
   { section: 'Other ways to reach us', key: 'office.heading', label: 'Heading', kind: 'text', fallback: 'Prefer to call?' },
   { section: 'Other ways to reach us', key: 'office.directions', label: 'Text', kind: 'rich' },
   { section: 'What happens next', key: 'next.heading', label: 'Heading', kind: 'text' },
-  { section: 'What happens next', key: 'next.steps', label: 'Steps', kind: 'list', fields: [{ key: 'icon', label: 'Icon (Phosphor name)', kind: 'text' }, { key: 'title', label: 'Step', kind: 'text' }, { key: 'text', label: 'Text', kind: 'text' }] },
+  { section: 'What happens next', key: 'next.steps', label: 'Steps', kind: 'list', fields: [{ key: 'icon', label: 'Icon', kind: 'text', from: 'icons', empty: 'Choose an icon' }, { key: 'title', label: 'Step', kind: 'text' }, { key: 'text', label: 'Text', kind: 'text' }] },
   { section: 'What happens next', key: 'cost.heading', label: 'Cost heading', kind: 'text', fallback: 'What it costs' },
   { section: 'What happens next', key: 'cost.body', label: 'Cost text', kind: 'rich' },
   { section: 'Good to know', key: 'note.heading', label: 'Heading', kind: 'text', fallback: '' },

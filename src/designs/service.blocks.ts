@@ -9,7 +9,7 @@ export const SERVICE_BLOCKS = defineBlocks([
   {
     section: 'Facts under the top', key: 'facts', label: 'Facts (2 to 4)', kind: 'list',
     fields: [
-      { key: 'icon', label: 'Icon (Phosphor name)', kind: 'text' },
+      { key: 'icon', label: 'Icon', kind: 'text', from: 'icons', empty: 'Choose an icon' },
       { key: 'text', label: 'Fact', kind: 'text' },
     ],
   },
@@ -17,7 +17,7 @@ export const SERVICE_BLOCKS = defineBlocks([
   { section: 'You might be here because', key: 'signs.items', label: 'Lines', kind: 'list', fields: [{ key: 'text', label: 'Line', kind: 'text' }] },
   {
     section: 'Main sections', key: 'sections', label: 'Sections, in order', kind: 'list',
-    help: 'Each has a heading and text. Faith, counselors, and costs have their own places below.',
+    help: 'One heading and a few short paragraphs per section. They show in this order. Faith, counselors and cost have their own places below.',
     fields: [
       { key: 'heading', label: 'Heading', kind: 'text' },
       { key: 'body', label: 'Text', kind: 'rich' },
@@ -29,7 +29,7 @@ export const SERVICE_BLOCKS = defineBlocks([
   {
     section: 'Counselors', key: 'team.items', label: 'Counselors for this service', kind: 'list',
     fields: [
-      { key: 'slug', label: 'Counselor page (e.g. tony-gore)', kind: 'text' },
+      { key: 'slug', label: 'Counselor', kind: 'text', from: 'counselors', empty: 'Choose a counselor' },
       { key: 'text', label: 'What they do here', kind: 'text' },
     ],
   },
@@ -37,7 +37,7 @@ export const SERVICE_BLOCKS = defineBlocks([
   { section: 'What to expect', key: 'expect.heading', label: 'Heading', kind: 'text' },
   { section: 'What to expect', key: 'expect.body', label: 'Text', kind: 'rich' },
   { section: 'What it costs', key: 'cost.heading', label: 'Heading', kind: 'text', fallback: 'What it costs' },
-  { section: 'What it costs', key: 'cost.body', label: 'Text', kind: 'rich', help: 'The price range above it comes from the counselors listed.' },
+  { section: 'What it costs', key: 'cost.body', label: 'Text', kind: 'rich' },
   { section: 'Good to know', key: 'note.heading', label: 'Heading (optional)', kind: 'text', fallback: '' },
   { section: 'Good to know', key: 'note.body', label: 'Text (optional)', kind: 'rich', fallback: '' },
   { section: 'Common questions', key: 'faq.heading', label: 'Heading', kind: 'text', fallback: 'Common questions' },

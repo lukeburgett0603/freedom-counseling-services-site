@@ -20,7 +20,7 @@ import { supabase, type AdminUser } from './adminAuth';
 import { triggerRebuild } from './publishFunction';
 import { uploadImage } from './imageUpload';
 import { withBase } from './url';
-import type { BlockDef } from './blocks';
+import type { BlockDef, ListFieldDef } from './blocks';
 import {
   FRAMEWORK_BY_ID, frameworksFor, pageKindOf, recommendedFramework, carryOver, fitFramework, fromOriginal, guessServiceGroup,
   SERVICE_GROUPS, SITE_LAYOUT_KINDS, SEARCH_KINDS, type ServiceGrouping,
@@ -38,6 +38,7 @@ import { LAYOUT_EXAMPLES, LAYOUT_EXAMPLES_VERSION } from '../designs/layoutExamp
 import { runPageChecks, canPublish, difficultyLabel, AUTO_KINDS, type PageCheck } from './pageChecks';
 import { STATES, canMeetOnline, closestCopy, formatSentence, pageSentences, stateName } from './places';
 import { placeWords, sameMeaning } from '../../supabase/functions/_shared/searchTargets';
+import { optionsHtml } from '../designs/fieldChoices';
 import { initPageBlocksEditor, hasDesignedBlocks, isLegalPage, opensInPageBuilder } from './pageBlocksEditor';
 import { initRichTextEditor } from './richTextEditor';
 import { initPageWordHistory } from './pageWordHistory';
@@ -590,10 +591,17 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       ${long ? `<textarea class="a-input pb-grow" id="${id}" data-block="${b.key}" rows="3"${max}>${esc(v ?? '')}</textarea>`
         : `<input class="a-input" id="${id}" data-block="${b.key}" value="${esc(v ?? '')}"${max}${typeof b.fallback === 'string' && b.fallback ? ` placeholder="${esc(b.fallback)}"` : ''} />`}${help}</div>`;
   }
-  function listRow(key: string, fields: { key: string; label: string; kind: string }[], r: Record<string, string>, i: number, total: number) {
+  function listRow(key: string, fields: ListFieldDef[], r: Record<string, string>, i: number, total: number) {
     return `<li class="pb-row">${fields.map((f) => {
       if (key === 'team.items' && f.key === 'slug') {
         return `<select class="a-input" data-row="${key}" data-i="${i}" data-field="slug" aria-label="Counselor"><option value="">Choose a counselor</option>${(allPages ?? []).map((p) => `<option value="${esc(p.slug)}"${p.slug === r.slug ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select>`;
+      }
+      if (f.from === 'icons') {
+        const drawn = document.querySelector(`#pt-icons [data-icon="${CSS.escape(r.icon || 'check-circle')}"]`)?.innerHTML ?? '';
+        return `<span class="pt-iconpick"><span class="pt-iconshow" aria-hidden="true">${drawn}</span><select class="a-input" data-row="${key}" data-i="${i}" data-field="${f.key}" aria-label="${esc(f.label)}">${optionsHtml('icons', r[f.key] ?? '', f.empty ?? 'Choose an icon', [])}</select></span>`;
+      }
+      if (f.from === 'pages') {
+        return `<select class="a-input" data-row="${key}" data-i="${i}" data-field="${f.key}" aria-label="${esc(f.label)}">${optionsHtml('pages', r[f.key] ?? '', f.empty ?? 'Choose a page', site as never)}</select>`;
       }
       const choices = key === 'here.items' && f.key === 'slug' ? services.map((p) => [p.slug, p.title])
         : key === 'chooser.items' && f.key === 'href' ? [...allPages, ...services].map((p) => [`/${p.slug}`, p.title]) : null;
@@ -670,6 +678,8 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
       markDirty(); return;
     }
     if (el.dataset.row) {
+      const drawn = el.parentElement?.querySelector('.pt-iconshow');
+      if (drawn) drawn.innerHTML = document.querySelector(`#pt-icons [data-icon="${CSS.escape(el.value || 'check-circle')}"]`)?.innerHTML ?? '';
       const l = [...((state.blocks.get(el.dataset.row) as Record<string, string>[] | undefined) ?? [])];
       l[Number(el.dataset.i)] = { ...l[Number(el.dataset.i)], [el.dataset.field!]: el.value };
       state.blocks.set(el.dataset.row, l); markDirty();

@@ -13,6 +13,7 @@ import { initRichTextEditor, type RichTextEditorHandle } from './richTextEditor'
 import { triggerRebuild } from './publishFunction';
 import { designIdFor, DESIGN_BLOCKS } from '../designs/site';
 import type { BlockDef, ListFieldDef } from './blocks';
+import { optionsHtml, type PickerPage } from '../designs/fieldChoices';
 
 export interface BlocksPage {
   id: string;
@@ -66,6 +67,21 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
   const editors = new Map<string, RichTextEditorHandle>();
   let current: BlocksPage | null = null;
   let stored = new Map<string, unknown>();
+  let pages: PickerPage[] = [];
+  /** The chosen icon, drawn beside its picker. */
+  const showIcon = (sel: HTMLSelectElement) => {
+    const box = sel.parentElement!.querySelector<HTMLElement>('.pt-iconshow');
+    if (box) box.innerHTML = document.querySelector(`#pt-icons [data-icon="${CSS.escape(sel.value || 'check-circle')}"]`)?.innerHTML ?? '';
+  };
+  /** A picker that hides its section also hides the section's other fields. */
+  function applyNeeds(design: string) {
+    document.querySelectorAll<HTMLElement>(`.pt-form[data-design="${design}"] [data-needs]`).forEach((f) => {
+      const d = DESIGN_BLOCKS[design].find((x) => x.key === f.dataset.needs);
+      f.hidden = !!d && !readValue(design, d);
+      // A box measured while hidden has no height, so measure it again.
+      if (!f.hidden) f.querySelectorAll<HTMLTextAreaElement>('textarea.pt-grow').forEach((t) => { if (t.offsetParent) grow(t); });
+    });
+  }
 
   function editorFor(design: string, key: string) {
     const id = fieldId(design, key);
@@ -79,9 +95,10 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     const row = document.createElement('div');
     row.className = 'pt-row';
     row.innerHTML =
-      fields.map((f) => `<label class="pt-row-field"><span>${esc(f.label)}:</span>${f.kind === 'rich' ? `<textarea class="pt-input pt-grow" rows="2" data-f="${f.key}"></textarea>` : `<input class="pt-input" type="text" data-f="${f.key}" />`}</label>`).join('') +
+      fields.map((f) => `<label class="pt-row-field"><span>${esc(f.label)}:</span>${f.from ? `<span class="pt-iconpick">${f.from === 'icons' ? '<span class="pt-iconshow" aria-hidden="true"></span>' : ''}<select class="pt-input a-input" data-f="${f.key}">${optionsHtml(f.from, item[f.key] ?? '', f.empty ?? 'Choose one', pages)}</select></span>` : f.kind === 'rich' ? `<textarea class="pt-input pt-grow" rows="2" data-f="${f.key}"></textarea>` : `<input class="pt-input" type="text" data-f="${f.key}" />`}</label>`).join('') +
       `<div class="pt-row-tools"><button type="button" class="a-btn i-btn" data-act="up">Move up</button><button type="button" class="a-btn i-btn" data-act="down">Move down</button><button type="button" class="a-btn i-btn i-danger" data-act="remove">Remove</button></div>`;
     fields.forEach((f) => { (row.querySelector(`[data-f="${f.key}"]`) as HTMLInputElement).value = item[f.key] ?? ''; });
+    fields.filter((f) => f.from === 'icons').forEach((f) => { const sel = row.querySelector<HTMLSelectElement>(`[data-f="${f.key}"]`)!; showIcon(sel); sel.addEventListener('change', () => showIcon(sel)); });
     row.querySelector('.pt-row-tools')!.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).dataset.act;
       if (act === 'remove') row.remove();
@@ -94,6 +111,7 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
 
   function readValue(design: string, d: BlockDef): unknown {
     const el = document.getElementById(fieldId(design, d.key))!;
+    if (d.options) return el.querySelector<HTMLInputElement>('input:checked')?.value ?? '';
     if (d.kind === 'text') return (el as HTMLInputElement).value.trim();
     if (d.kind === 'rich') return editorFor(design, d.key).getMarkdown().trim();
     if (d.kind === 'image') {
@@ -109,7 +127,11 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
 
   function writeValue(design: string, d: BlockDef, v: unknown) {
     const el = document.getElementById(fieldId(design, d.key))!;
-    if (d.kind === 'text') (el as HTMLInputElement).value = typeof v === 'string' ? v : '';
+    if (d.options) {
+      const now = d.options.find((o) => o.value === v) ?? d.options.find((o) => o.value === '') ?? d.options[0];
+      el.querySelectorAll<HTMLInputElement>('input').forEach((i) => { i.checked = i.value === now.value; });
+    } else if (d.from) el.innerHTML = optionsHtml(d.from, typeof v === 'string' ? v : '', d.empty ?? 'Choose one', pages);
+    else if (d.kind === 'text') (el as HTMLInputElement).value = typeof v === 'string' ? v : '';
     else if (d.kind === 'rich') editorFor(design, d.key).setMarkdown(typeof v === 'string' ? v : '');
     else if (d.kind === 'image') {
       const img = (v ?? {}) as Record<string, string>;
@@ -160,8 +182,8 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     const defs = DESIGN_BLOCKS[design];
     const texts = [...sec.querySelectorAll<HTMLElement>('.pt-field')]
       .map((f) => defs.find((d) => d.key === f.dataset.key))
-      .filter((d): d is BlockDef => !!d)
-      .map((d) => plain(readValue(design, d)))
+      .filter((d): d is BlockDef => !!d && !d.options && !(d.needs && !readValue(design, DESIGN_BLOCKS[design].find((x) => x.key === d.needs)!)))
+      .map((d) => plain(d.from && (d.from === 'articles' || readValue(design, d)) ? (document.getElementById(fieldId(design, d.key)) as HTMLSelectElement).selectedOptions[0]?.text : readValue(design, d)))
       .filter(Boolean);
     const peek = sec.querySelector<HTMLElement>('[data-peek]')!;
     const words = texts.find((t) => !/^\d+ items?$/.test(t)) ?? texts[0] ?? '';
@@ -188,7 +210,7 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
   }));
   const refresh = (e: Event) => {
     const sec = (e.target as HTMLElement).closest<HTMLElement>('.pt-sec');
-    if (sec && current) summarize(designIdFor(current as never)!, sec);
+    if (sec && current) { applyNeeds(designIdFor(current as never)!); summarize(designIdFor(current as never)!, sec); }
   };
   document.addEventListener('input', refresh);
   document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.pt-add, .pt-row-tools')) setTimeout(() => refresh(e), 0); });
@@ -266,9 +288,14 @@ export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEdit
     document.querySelectorAll<HTMLFormElement>('.pt-form').forEach((f) => { f.hidden = f.dataset.design !== design; });
     actions.hidden = false;
     status.textContent = '';
-    const { data } = await supabase.from('content_blocks').select('block_key, value').eq('page_id', page.id);
+    const [{ data }, { data: pageRows }] = await Promise.all([
+      supabase.from('content_blocks').select('block_key, value').eq('page_id', page.id),
+      supabase.from('pages').select('title, slug, page_type, status'),
+    ]);
+    pages = (pageRows ?? []) as PickerPage[];
     stored = new Map((data ?? []).map((r) => [r.block_key, r.value]));
     for (const d of DESIGN_BLOCKS[design]) writeValue(design, d, stored.get(d.key) ?? d.fallback);
+    applyNeeds(design);
     const form = document.querySelector<HTMLElement>(`.pt-form[data-design="${design}"]`)!;
     form.querySelectorAll<HTMLElement>('.pt-sec').forEach((sec) => summarize(design, sec));
     setOpen(null);
