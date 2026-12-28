@@ -4618,6 +4618,37 @@ Before, they loaded the full history every visit (1,182 gap rows to show
 96), and ranking history would have hit Supabase's 1,000-row limit in
 early January. Checked against live data: identical results.
 
+## Referral partners, most urgent first (12/28/2026, no migration)
+
+Approved by Luke. Replaces the layout described in the older Referral partners
+sections below (the data rules there still hold). Audit and pictures:
+Counselor Marking Co./platform-ux/screens/referral-partners/.
+
+- **List:** a one-sentence summary; "Be in touch with these first"
+  (`reasonFor()`: stopped sending, overdue, due today, going cold, due by
+  rhythm, then due within 7 days; one row per partner, 5 then "Show N more");
+  "Good reasons to reach out now" (`#avail-card`, a talk, `#seasonal-card`;
+  Today links to both ids); then all partners. Rare tools sit under More.
+- **One partner:** 1 write, 2 what did you do (one click saves it), 3 when to
+  remind you. Stage saves on change; the rest of the details sit behind
+  "Change details". One history holds contact, notes, stages and inquiries.
+- **Rules in `src/lib/partnerNextMove.ts`** (`npm run test:partners`):
+  - `suggestMessage()` picks the message. A thank-you only goes to an active
+    partner who has sent someone, and not twice in 90 days.
+  - `nextReminder()` runs after every contact: 14 days while waiting on a first
+    answer, 7 after a reply from someone not active yet, otherwise their
+    rhythm. A later date already set, and a coming meeting day, are kept.
+- **Any new way to log contact must set the reminder too** (`remindAfter()`
+  here; Talks does it when a talk is marked given).
+- **Never prompt a note because a referral came in.** Partners can't be told
+  who called or booked, so the screen never times a thank-you to a referral.
+- History is add-only in the database, so a wrong one-click log can't be undone.
+- Changed words are kept per message (`drafts`) while moving between messages;
+  changing the signer or recipient never overwrites them.
+- Inactive partners get no reminders anywhere, Today included.
+- The admin scrolls inside `.a-main`: never use `window.scrollTo`
+  on an admin screen (fixed on the five other screens that did, same day).
+
 ## Inquiries, most urgent first (12/28/2026, no migration)
 
 Approved by Luke; audit and mockups in `Counselor Marking Co./platform-ux/screens/inquiries/`.

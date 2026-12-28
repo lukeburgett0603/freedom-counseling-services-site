@@ -330,7 +330,7 @@ import { SEQUENCE_SCHEDULE_DAYS } from '../../lib/nurtureSequence';
     const magnet = magnets.find((m) => m.id === card.dataset.editId);
     if (magnet) {
       showEdit();
-      window.scrollTo(0, 0);
+      document.querySelector('.a-main')?.scrollTo(0, 0);
       await loadMagnetIntoForm(magnet);
     }
   });

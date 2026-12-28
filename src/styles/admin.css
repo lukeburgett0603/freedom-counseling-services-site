@@ -2088,6 +2088,93 @@ html.cmc-admin .hidden {
   margin: 0 0 4px;
 }
 
+/* Referral partners, on the Inquiries styles above (12/28/2026). */
+.rp-sum {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--a-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rp-sum b {
+  color: var(--a-fg);
+  font-weight: 500;
+}
+.rp-more {
+  margin-bottom: 14px;
+}
+.rp-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--a-line);
+}
+.rp-tool:first-child {
+  padding-top: 0;
+}
+.rp-tool[hidden],
+.iq-row[hidden] {
+  display: none;
+}
+.rp-tool b {
+  font-weight: 500;
+}
+.rp-tool small {
+  display: block;
+  color: var(--a-muted);
+  font-size: 12.5px;
+}
+.rp-tool > :last-child {
+  flex: none;
+}
+.rp-tool select {
+  width: auto;
+  padding: 7px 10px;
+  border: 1px solid var(--a-line2);
+  border-radius: 8px;
+  font: 13.5px var(--a-font);
+}
+.rp-more > .i-check {
+  margin-top: 14px;
+}
+#first-list .i-btn {
+  min-width: 132px;
+}
+.iq-row.rp-reason {
+  grid-template-columns: minmax(0, 1fr) 150px 132px;
+}
+.rp-head {
+  margin: 0;
+}
+.rp-privacy {
+  margin: 14px 0;
+}
+.iq-steps .rp-body {
+  margin: 10px 0;
+  overflow: hidden;
+  resize: none;
+}
+.rp-options {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--a-line);
+  border-radius: 8px;
+}
+.rp-options .i-hint {
+  margin: 0;
+}
+.rp-log {
+  margin-top: 10px;
+}
+.rp-qr {
+  margin-top: 14px;
+}
+.rp-ref::before {
+  background: var(--a-good);
+}
+
 @media (max-width: 1000px) {
   .i-detail {
     grid-template-columns: minmax(0, 1fr);
@@ -2124,8 +2211,15 @@ html.cmc-admin .hidden {
   .iq-row .iq-for {
     display: none;
   }
-  .iq-row > div {
+  .iq-row > div,
+  .iq-row.rp-reason > small {
     grid-column: 1;
+  }
+  .iq-row.rp-reason {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rp-tool {
+    flex-wrap: wrap;
   }
   .iq-row .i-btn {
     grid-column: 2;
@@ -2625,9 +2719,6 @@ html.cmc-admin .hidden {
   color: var(--a-good);
   font-weight: 500;
 }
-.r-quiet {
-  color: var(--a-warn);
-}
 .r-ok {
   color: var(--a-good);
 }
@@ -2655,9 +2746,6 @@ html.cmc-admin .hidden {
   max-width: 62ch;
   color: var(--a-fg2);
 }
-.r-faith {
-  margin-top: 14px;
-}
 .r-rules {
   margin-top: 12px;
   padding-top: 12px;
@@ -2680,56 +2768,11 @@ html.cmc-admin .hidden {
 .r-head-stage {
   margin-left: auto;
 }
-.r-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.r-stats div {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--a-line);
-  border-radius: 10px;
-  background: var(--a-raise);
-}
-.r-stats span {
-  color: var(--a-faint);
-  font-size: 12px;
-}
-.r-stats b {
-  color: var(--a-fg);
-  font-size: 18px;
-  font-weight: 500;
-}
 .r-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
-}
-.r-email-write {
-  margin-top: 6px;
-  align-self: flex-start;
-  justify-self: start;
-  width: fit-content;
-  text-align: left;
-  font-size: 13px;
-}
-.r-email-write[hidden] {
-  display: none;
-}
-.r-kit {
-  display: grid;
-  gap: 12px;
-}
-.r-kit h2 {
-  margin-bottom: 2px;
-}
-.r-kit-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 .i-field textarea,
 .i-field input[type='number'],
@@ -2744,39 +2787,6 @@ html.cmc-admin .hidden {
 }
 .i-field textarea {
   resize: vertical;
-}
-.r-kit-actions .i-hint {
-  margin-left: 4px;
-}
-.r-activity-form {
-  display: grid;
-  grid-template-columns: 150px 150px minmax(0, 1fr) auto;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.r-activity-form select,
-.r-activity-form input {
-  padding: 7px 10px;
-  border: 1px solid var(--a-line2);
-  border-radius: 8px;
-  font: 13.5px var(--a-font);
-}
-.r-activity {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.r-activity small b {
-  color: var(--a-fg2);
-  font-weight: 500;
-}
-.r-activity-empty {
-  padding: 8px 0;
-  text-align: left;
-}
-.r-ref-summary {
-  margin: 0 0 10px;
-  color: var(--a-fg);
 }
 .r-ref-list {
   display: grid;
@@ -2807,16 +2817,7 @@ html.cmc-admin .hidden {
 .r-ref-list:empty {
   display: none;
 }
-@media (max-width: 1000px) {
-  .r-activity-form {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
 @media (max-width: 640px) {
-  .r-kit-grid,
-  .r-activity-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .r-kpis {
     gap: 8px;
   }
@@ -2828,15 +2829,6 @@ html.cmc-admin .hidden {
   }
   .r-kpis .t-delta {
     display: none;
-  }
-  .r-stats {
-    gap: 6px;
-  }
-  .r-stats div {
-    padding: 8px 10px;
-  }
-  .r-stats b {
-    font-size: 15px;
   }
   .i-person-head:has(.r-head-stage) {
     flex-wrap: wrap;
@@ -6352,21 +6344,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   color: var(--a-fg);
   font-weight: 600;
 }
-.r-ev::before {
-  background: var(--a-line2);
-  box-shadow: none;
-}
-.r-ev p {
-  color: var(--a-muted);
-}
-.r-reply::before {
-  background: var(--a-ok, #16a34a);
-  box-shadow: none;
-}
-.r-ref::before {
-  background: var(--a-ok, #16a34a);
-  box-shadow: none;
-}
 .r-sent {
   margin-top: 2px;
 }
@@ -6394,12 +6371,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 }
 
 /* Referral partners: referral link + QR (0084, 2026-11-20) */
-.r-ref-link {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-}
 .r-ref-qr {
   width: 120px;
   height: 120px;
@@ -6415,9 +6386,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   display: grid;
   gap: 10px;
   min-width: 0;
-}
-.r-ref-intro {
-  margin: 0;
 }
 .r-ref-body input {
   width: 100%;
@@ -6472,28 +6440,11 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 }
 
 /* Referral partners: weekly email card (0086, 2026-11-20) */
-.r-digest {
-  display: grid;
-  gap: 12px;
-  margin-top: 14px;
-}
-.r-digest h2 {
-  margin-bottom: 0;
-}
 .r-digest-to input {
   max-width: 460px;
 }
 
 /* Referral partners: availability update card (0087, 2026-11-20) */
-.r-avail-intro {
-  margin: -4px 0 0;
-}
-.r-avail-cadence select {
-  padding: 5px 8px;
-  border: 1px solid var(--a-line2);
-  border-radius: 7px;
-  font: 13px var(--a-font);
-}
 
 /* Referral partners: other contacts (0089, 2026-11-21) */
 .r-contacts {
@@ -6521,9 +6472,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   gap: 4px 12px;
   font-size: 12.5px;
 }
-.r-contact-empty {
-  font-size: 13px;
-}
 .r-contact-form {
   display: grid;
   gap: 8px;
@@ -6534,9 +6482,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   border: 1px solid var(--a-line2);
   border-radius: 8px;
   font: 13.5px var(--a-font);
-}
-.r-contact-add {
-  justify-self: start;
 }
 .i-danger-link {
   color: var(--a-bad);
@@ -6549,17 +6494,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 }
 
 /* Referral partners: seasonal touches (0091, 2026-11-21) */
-.r-season {
-  display: grid;
-  gap: 18px;
-  margin-bottom: 14px;
-}
-.r-season-touch h2 {
-  margin-bottom: 4px;
-}
-.r-season-why {
-  margin: 0 0 10px;
-}
 .r-season-list {
   display: grid;
   margin: 0;
@@ -6929,12 +6863,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 
 /* Referral partners: one line pointing to the Monday email on Emails
    (phase 5 step 4, 2026-12-09) */
-.r-digest-link {
-  margin: 14px 0 0;
-}
-.r-digest-link a {
-  margin-left: 4px;
-}
 
 /* Phones (phase 5 step 5, 2026-12-09) */
 @media (max-width: 640px) {

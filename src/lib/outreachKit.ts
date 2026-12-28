@@ -11,9 +11,10 @@
 //     client. The thank-you note is deliberately general. Coordinating
 //     care with a partner always needs the client's signed release.
 
-import { talkAudience } from './talkKit';
+import { talkAudience } from './talkKit.ts';
 
 export type OutreachTemplateKey =
+  | 'check_in'
   | 'intro_email'
   | 'follow_up_email'
   | 'drop_off_note'
@@ -28,6 +29,9 @@ export const OUTREACH_TEMPLATES: { key: OutreachTemplateKey; label: string; acti
   { key: 'follow_up_email', label: 'Follow-up email (no reply after ~2 weeks)', activityType: 'email', hasSubject: true },
   { key: 'drop_off_note', label: 'Note to leave with the practice handout', activityType: 'visit', hasSubject: false },
   { key: 'thank_you_note', label: 'Thank-you note (after they start referring)', activityType: 'thank_you', hasSubject: true },
+  // For partners with no referrals to thank them for, and anyone who has
+  // gone quiet (wording approved by Luke 12/28/2026).
+  { key: 'check_in', label: 'Check in', activityType: 'email', hasSubject: true },
   // Step 6 (0087): who has openings, from live counselor availability.
   { key: 'availability_update', label: 'Availability update (who has openings)', activityType: 'email', hasSubject: true },
   // Talk kit (half-done steps, piece 3, approved 2026-12-21). [topic] is
@@ -299,6 +303,17 @@ export function buildOutreachMessage(key: OutreachTemplateKey, input: OutreachIn
           `Thank you for having me at ${partner}. It was a real pleasure to talk with your group.`,
           `If anyone would like a copy of the handout, I'm glad to send more. And if there's another topic that would help your group, I'd be happy to come back.`,
           `With gratitude,`,
+          signature(input, false),
+        ].join('\n\n'),
+      };
+    case 'check_in':
+      return {
+        subject: `Checking in from ${input.practiceName}`,
+        body: [
+          greeting(input).replace(/^Hi /, 'Hello '),
+          `I wanted to check in and see how things are going at ${partner}. We're still here for ${ctx.audience} whenever counseling would help.`,
+          `Is there anything that would make it easier to point people our way, like a few handouts or a quick call about what we do?`,
+          `Thank you for the work you do.`,
           signature(input, false),
         ].join('\n\n'),
       };

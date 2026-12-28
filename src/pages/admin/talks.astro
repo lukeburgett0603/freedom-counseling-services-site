@@ -706,6 +706,8 @@ import {
 <script>
   import { supabase, initAdminAuth, type AdminUser } from '../../lib/adminAuth';
   import { withBase } from '../../lib/url';
+  import { nextReminder } from '../../lib/partnerNextMove';
+  import { rhythmDays } from '../../lib/referralPartners';
   import {
     ANSWER_FIRST_AUDIENCES,
     MAX_OBJECTIVES,
@@ -920,7 +922,7 @@ import {
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
     showTab(startTab);
-    window.scrollTo(0, 0);
+    document.querySelector('.a-main')?.scrollTo(0, 0);
   }
 
   function renderHead() {
@@ -1592,6 +1594,14 @@ import {
       else {
         change({ given_logged_at: new Date().toISOString() });
         await flush();
+        // A talk is contact, so it sets the host's next reminder too
+        // (same rules as Referral partners).
+        const { data: host } = await supabase.from('referral_partners').select('status, archived_at, priority, next_follow_up').eq('id', t.partner_id).maybeSingle();
+        if (host) {
+          const today = todayIso();
+          const date = nextReminder({ status: host.status, archived: Boolean(host.archived_at), rhythm: rhythmDays(host.priority), hasReplied: true, justMet: true, current: host.next_follow_up, contactedOn: t.talk_date && t.talk_date <= today ? t.talk_date : today, today });
+          if (date) await supabase.from('referral_partners').update({ next_follow_up: date }).eq('id', t.partner_id);
+        }
         $('tb-after-status').textContent = 'Marked as given.';
       }
     } else $('tb-after-status').textContent = 'Marked as given.';

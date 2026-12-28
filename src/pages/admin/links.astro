@@ -493,7 +493,7 @@ import { LINK_CATEGORIES, LINK_RULES, LINK_STATUSES, OWNER_PARTIES } from '../..
     renderSteps();
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
-    window.scrollTo(0, 0);
+    document.querySelector('.a-main')?.scrollTo(0, 0);
   }
 
   document.getElementById('lk-back')!.addEventListener('click', () => {

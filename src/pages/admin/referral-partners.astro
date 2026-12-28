@@ -1,64 +1,116 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { ACTIVITY_TYPES, PARTNER_CATEGORIES, PARTNER_PRIORITIES, PARTNER_STATUSES } from '../../lib/referralPartners';
+import { PARTNER_CATEGORIES, PARTNER_PRIORITIES, PARTNER_STATUSES } from '../../lib/referralPartners';
 import { OUTREACH_GUIDELINES, OUTREACH_TEMPLATES } from '../../lib/outreachKit';
 import { withBase } from '../../lib/url';
+
+// "What did you do?" Values must match the activity types in 0106_talks.sql.
+const LOG_CHOICES = [
+  { value: 'call', label: 'Called them' },
+  { value: 'visit', label: 'Stopped by' },
+  { value: 'meeting', label: 'Met with them' },
+  { value: 'thank_you', label: 'Sent a thank-you card' },
+  { value: 'materials', label: 'Gave them a handout' },
+  { value: 'email', label: 'Emailed from my own inbox' },
+  { value: 'reply', label: 'They replied' },
+];
 ---
 
 <!--
-  Referral partner tracker: the "Get Referred" step of the Full Caseload
-  System. A small CRM for the practice's referral relationships (doctors,
-  attorneys, churches...): relationship stage, follow-up reminders, an
-  append-only activity log, and the leads/clients each partner actually
-  sent (leads.referral_partner_id, linked in the Lead CRM or automatically
-  on an exact "Who referred you?" match). Same list/detail toggle and
-  "due this week" patterns as admin/crm.astro. See
-  0068_referral_partners.sql. Redesigned in phase 3 of the admin
-  redesign (2026-10-06): same features and element ids, new layout
-  (stage counts as the filter, follow-ups due, a partner list, and a
-  two-column detail view). Owners and agency only.
+  Referral partners: the "Get Referred" step of the Full Caseload System. A
+  small CRM for the practice's referral relationships (doctors, attorneys,
+  churches...). See 0068_referral_partners.sql and the later migrations
+  named below.
+  Redesigned 12/28/2026 (approved by Luke, plan in Counselor Marking Co./
+  platform-ux/screens/referral-partners): one list of who to be in touch
+  with first, good reasons to reach out, then everyone; and one partner is
+  three steps (write to them, say what you did, set a reminder). Any contact
+  sets the next reminder (src/lib/partnerNextMove.ts). It shares the iq-
+  styles with Inquiries. Counselors see only the partners they own (0090).
 -->
 <AdminLayout title="Referral partners | Admin" current="referral-partners">
   <div id="partners-list-view">
-    <p class="i-intro" id="r-intro">The professionals who send you clients, and where each relationship stands. <a class="a-link" href={withBase('/admin/analytics/referrals')} data-practice-only>See the Referral report</a></p>
+    <p class="i-intro" id="r-intro">Who to be in touch with, and how each relationship is going. <a class="a-link" href={withBase('/admin/analytics/referrals')} data-practice-only>See the Referral report</a></p>
 
-    <div class="r-kpis">
-      <div class="t-kpi">
-        <span class="t-lbl">Active partners</span>
-        <span id="stat-active" class="t-v a-num">—</span>
-        <span id="stat-pipeline" class="t-delta"></span>
-      </div>
-      <div class="t-kpi">
-        <span class="t-lbl">Inquiries they sent</span>
-        <span id="stat-referred-leads" class="t-v a-num">—</span>
-        <span class="t-delta">All time, linked to a partner</span>
-      </div>
-      <div class="t-kpi">
-        <span class="t-lbl">Became clients</span>
-        <span id="stat-referred-clients" class="t-v a-num">—</span>
-        <span class="t-delta">Referred inquiries marked Scheduled</span>
+    <div class="i-toolbar">
+      <p class="rp-sum" id="r-summary"></p>
+      <div class="i-actions">
+        <button id="finder-button" type="button" class="a-btn i-btn">Find partners near you</button>
+        <button id="add-partner-button" type="button" class="a-btn a-btn-primary i-btn">+ Add partner</button>
+        <button id="more-button" type="button" class="a-btn i-btn" aria-expanded="false" aria-controls="more-panel">More</button>
       </div>
     </div>
+
+    <!-- Rarely used tools and settings. -->
+    <section class="t-card rp-more" id="more-panel" hidden>
+      <div class="rp-tool">
+        <div><b>Practice handout</b><small>One page about your practice to leave with partners. Each partner's page can print one with their own QR code.</small></div>
+        <button id="print-handout-button" type="button" class="a-btn i-btn">Print the handout</button>
+      </div>
+      <div class="rp-tool" data-practice-only>
+        <div><b>Import partners</b><small>Already have a list? Bring it in from a spreadsheet.</small></div>
+        <button id="import-button" type="button" class="a-btn i-btn">Import</button>
+      </div>
+      <div class="rp-tool" data-practice-only>
+        <div><label for="avail-cadence"><b>Remind us to share who has openings</b></label><small>Partners send people to the counselor they know has room.</small></div>
+        <select id="avail-cadence">
+          <option value="monthly">Monthly</option>
+          <option value="quarterly">Quarterly</option>
+          <option value="off">Never</option>
+        </select>
+      </div>
+      <div class="rp-tool" data-practice-only>
+        <div>
+          <b>Monday email</b>
+          <!-- The setting lives on Emails (phase 5 step 4). -->
+          <small id="digest-line">Partner news can come to you every Monday by email.</small>
+        </div>
+        <a id="digest-link" class="a-link" href={withBase('/admin/emails') + '#weekly-email'}>Set up the Monday email</a>
+      </div>
+      <label class="i-check" data-practice-only>
+        <input id="faith-integration-checkbox" type="checkbox" />
+        <span>We offer faith-integrated counseling (mentioned in church messages and on the handout)</span>
+      </label>
+      <p id="faith-status" class="i-hint" role="status"></p>
+      <details class="r-rules">
+        <summary>Ground rules for referral outreach</summary>
+        <ul>
+          {OUTREACH_GUIDELINES.map((g) => <li>{g}</li>)}
+        </ul>
+      </details>
+    </section>
+
+    <!-- One row per partner: stopped sending people, overdue, going cold,
+         due, then coming up this week (rhythm: 0083). -->
+    <section id="first-section" class="t-card iq-group" hidden>
+      <h2>Be in touch with these first<span class="t-aside" id="first-count"></span></h2>
+      <p class="iq-why">People refer to the counselor they've heard from lately. A two-minute note keeps you the name they think of.</p>
+      <div id="first-list"></div>
+      <p id="first-none" class="iq-why" hidden></p>
+    </section>
+
+    <!-- Reasons to write: who has openings (0087), a talk, and the cards in
+         season (0091). Today links to #avail-card and #seasonal-card. -->
+    <section id="reasons-section" class="t-card iq-group" hidden>
+      <h2>Good reasons to reach out now</h2>
+      <p class="iq-why">It's easier to write when you have something to say.</p>
+      <div class="iq-row rp-reason" id="avail-card" hidden>
+        <div><b>Tell partners who has openings</b><small>Partners send people to the counselor they know has room. We write the note from your current openings, and you send it one partner at a time.</small></div>
+        <small id="avail-status"></small>
+        <button id="avail-next" type="button" class="a-btn i-btn">Write to the next</button>
+      </div>
+      <div class="iq-row rp-reason">
+        <div><b>Plan a talk</b><small>One talk puts you in front of a whole room of people who might refer to you.</small></div>
+        <small id="talk-last"></small>
+        <button id="talk-button" type="button" class="a-btn i-btn">Plan a talk</button>
+      </div>
+      <div id="seasonal-card"></div>
+    </section>
+
+    <h2 class="iq-all">All partners</h2>
 
     <!-- Stage counts double as the stage filter. -->
     <div class="i-pipeline" id="r-pipeline" role="group" aria-label="Filter by stage"></div>
-
-    <!-- Seasonal touches (step 9, 0091): in-season reasons to be in touch,
-         by partner type (src/lib/seasonalTouches.ts). Each active partner
-         it applies to gets it once a year; Mark done logs it. -->
-    <div id="seasonal-card" class="t-card r-season" hidden></div>
-
-    <!-- Rhythm and going cold (step 2, 0083): active partners due for a
-         touch, going cold, or no longer referring. -->
-    <div id="reach-section" class="t-card i-due hidden">
-      <h2>Time to reach out<span class="t-aside" id="r-reach-count"></span></h2>
-      <div id="reach-list" class="i-due-list"></div>
-    </div>
-
-    <div id="due-section" class="t-card i-due hidden">
-      <h2>Follow-ups due<span class="t-aside" id="r-due-count"></span></h2>
-      <div id="due-list" class="i-due-list"></div>
-    </div>
 
     <div class="i-filters">
       <label class="i-search">
@@ -69,8 +121,8 @@ import { withBase } from '../../lib/url';
         <option value="">All</option>
         {PARTNER_STATUSES.map((s) => <option value={s.value}>{s.label}</option>)}
       </select>
-      <select id="owner-filter" aria-label="Owner" data-practice-only>
-        <option value="">All owners</option>
+      <select id="owner-filter" aria-label="Looked after by" data-practice-only>
+        <option value="">Looked after by anyone</option>
       </select>
       <select id="category-filter" aria-label="Type">
         <option value="">All types</option>
@@ -81,10 +133,6 @@ import { withBase } from '../../lib/url';
         <span>Show archived</span>
       </label>
       <p id="partners-count" class="i-count"></p>
-      <button id="finder-button" type="button" class="a-btn i-btn">Find partners near you</button>
-      <button id="talk-button" type="button" class="a-btn i-btn">Plan a talk</button>
-      <button id="import-button" type="button" class="a-btn i-btn" data-practice-only>Import</button>
-      <button id="add-partner-button" type="button" class="a-btn a-btn-primary i-btn">+ Add partner</button>
     </div>
 
     <div class="i-list t-card">
@@ -92,10 +140,9 @@ import { withBase } from '../../lib/url';
         <thead>
           <tr>
             <th>Partner</th>
-            <th class="i-hide-md">Type</th>
             <th>Stage</th>
-            <th class="i-hide-sm">Last touch</th>
-            <th class="i-hide-sm">Follow-up</th>
+            <th class="i-hide-sm">Last contact</th>
+            <th class="i-hide-sm">Reminder</th>
             <th class="i-hide-md r-num">Inquiries</th>
             <th class="r-num">Clients</th>
           </tr>
@@ -110,53 +157,6 @@ import { withBase } from '../../lib/url';
         <button type="button" class="a-btn i-btn" id="list-next">Next</button>
       </nav>
     </div>
-
-    <!-- Outreach kit, practice-wide half: the printable handout and the
-         ground rules. The per-partner messages live in the detail view. -->
-    <section class="t-card r-kit-card">
-      <h2>Outreach kit</h2>
-      <div class="r-kit-row">
-        <p>A one-page overview of your practice to leave with partners. Each partner's page has ready-to-send messages written for them.</p>
-        <button id="print-handout-button" type="button" class="a-btn i-btn">Print practice handout</button>
-      </div>
-      <label class="i-check r-faith" data-practice-only>
-        <input id="faith-integration-checkbox" type="checkbox" />
-        <span>We offer faith-integrated counseling (mentioned in church outreach and on the handout)</span>
-      </label>
-      <p id="faith-status" class="i-hint" role="status"></p>
-      <details class="r-rules">
-        <summary>Ground rules for referral outreach</summary>
-        <ul>
-          {OUTREACH_GUIDELINES.map((g) => <li>{g}</li>)}
-        </ul>
-      </details>
-    </section>
-
-    <!-- The Monday email (0086/0098) moved to Emails in phase 5 step 4
-         (2026-12-09); this line points there. -->
-    <p class="i-hint r-digest-link" data-practice-only>
-      <span id="digest-line">Partner news can come to you every Monday by email.</span>
-      <a id="digest-link" class="a-link" href={withBase('/admin/emails') + '#weekly-email'}>Set up the Monday email</a>
-    </p>
-
-    <!-- Availability update (step 6, 0087): who has openings, sent one
-         partner at a time from each partner's page. Never a mass email. -->
-    <section class="t-card r-digest" id="avail-card" data-practice-only>
-      <h2>Availability update<span class="t-aside" id="avail-progress"></span></h2>
-      <p class="i-hint r-avail-intro">A short note telling active partners which counselors have openings, written from each counselor's current availability. You send it one partner at a time, so each one is personal and lands on their timeline.</p>
-      <div class="i-inline">
-        <button id="avail-next" type="button" class="a-btn i-btn">Send to the next partner</button>
-        <label class="i-inline r-avail-cadence">
-          <span class="i-faint">Remind me</span>
-          <select id="avail-cadence" aria-label="How often to suggest the availability update">
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="off">Never</option>
-          </select>
-        </label>
-        <span id="avail-status" class="i-hint" role="status"></span>
-      </div>
-    </section>
   </div>
 
   <div id="partner-detail-view" class="hidden">
@@ -172,209 +172,229 @@ import { withBase } from '../../lib/url';
 
     <div class="i-detail">
       <div class="i-detail-main">
-        <section class="t-card i-person">
-          <div class="i-person-head">
+        <section class="t-card">
+          <div class="i-person-head rp-head">
             <span class="i-avatar" id="r-detail-avatar"></span>
             <div>
               <h2 id="r-detail-name"></h2>
+              <p id="r-detail-when"></p>
               <p id="r-detail-meta"></p>
             </div>
-            <span id="r-detail-stage" class="r-head-stage"></span>
           </div>
-          <div class="r-stats">
-            <div><span>Inquiries sent</span><b class="a-num" id="r-detail-leads">0</b></div>
-            <div><span>Became clients</span><b class="a-num" id="r-detail-clients">0</b></div>
-            <div><span>Last contact</span><b id="r-detail-touch">Never</b></div>
+        </section>
+
+        <section class="t-card iq-work">
+          <h2>What to do now</h2>
+          <p class="iq-why" id="work-why"></p>
+          <ol class="iq-steps">
+            <!-- Outreach kit: messages filled in with this partner's name,
+                 type and the practice's live details. Emails send from here
+                 and land in the history (0082). -->
+            <li class="r-kit">
+              <h3 id="write-title"></h3>
+              <div class="iq-choices" id="kit-choices" role="group" aria-label="Which message"></div>
+              <select id="kit-template" hidden aria-hidden="true" tabindex="-1">
+                {OUTREACH_TEMPLATES.map((t) => <option value={t.key}>{t.label}</option>)}
+                <option value="blank">Blank email</option>
+              </select>
+              <p class="iq-note rp-privacy"><span><b>Never name a client, and keep thank-yous general.</b> Even "thanks for this week's referral" can tell a partner that someone called you.</span></p>
+              <div id="kit-subject-wrap" class="i-field">
+                <label for="kit-subject">Subject</label>
+                <input id="kit-subject" type="text" />
+              </div>
+              <textarea id="kit-body" class="i-script-text pt-grow rp-body" rows="8" aria-label="Message. Change anything you like before sending."></textarea>
+              <div class="i-inline">
+                <button id="kit-send" type="button" class="a-btn a-btn-primary i-btn" hidden>Send email</button>
+                <button id="kit-copy" type="button" class="a-btn i-btn">Copy</button>
+                <span class="i-hint"><span id="kit-to-line"></span> <button type="button" class="a-link" id="kit-options-toggle" aria-expanded="false" aria-controls="kit-options">Change</button></span>
+              </div>
+              <div id="kit-options" class="i-fields rp-options" hidden>
+                <div id="kit-to-wrap" class="i-field" hidden>
+                  <label for="kit-to">Send it to</label>
+                  <select id="kit-to"></select>
+                </div>
+                <div id="kit-send-wrap" class="i-field" hidden>
+                  <label for="kit-reply-to">Replies go to</label>
+                  <select id="kit-reply-to">
+                    <option value="me">My email</option>
+                    <option value="practice">The practice inbox</option>
+                  </select>
+                </div>
+                <div class="i-field">
+                  <label for="kit-signer">Signed by (your name and title)</label>
+                  <input id="kit-signer" type="text" placeholder="Dana Ellis, LPC" />
+                </div>
+                <p class="i-hint" id="kit-mailto-wrap" hidden>Rather send it yourself? <a id="kit-mailto" href="#" class="a-link">Open it in my email app</a>, then pick "Emailed from my own inbox" below.</p>
+              </div>
+              <p id="kit-no-email" class="i-hint r-warn" hidden>We don't have an email address for them yet. <button type="button" class="a-link" id="kit-add-email">Add their email address</button></p>
+              <p id="kit-status" class="i-hint" role="status"></p>
+              <p class="i-hint"><span id="or-line"></span> <button type="button" class="a-link" id="kit-handout">Print the handout</button></p>
+            </li>
+            <li>
+              <h3>What did you do?</h3>
+              <p class="iq-why">Emails sent from here are saved for you. Pick one if you did it another way.</p>
+              <button type="button" class="a-link iq-left" id="log-more" aria-expanded="false" aria-controls="log-fields">Add a note or a different day first</button>
+              <div id="log-fields" class="i-fields rp-options" hidden>
+                <div class="i-field">
+                  <label for="log-note">What happened? Leave out client names. Then pick what you did.</label>
+                  <input id="log-note" type="text" maxlength="500" placeholder="Dropped off handouts and met the office manager" />
+                </div>
+                <div class="i-field">
+                  <label for="log-date">What day?</label>
+                  <input id="log-date" type="date" />
+                </div>
+              </div>
+              <div class="iq-choices rp-log" id="log-choices">
+                {LOG_CHOICES.map((c) => <button type="button" class="a-btn i-btn" data-log={c.value}>{c.label}</button>)}
+              </div>
+              <p id="log-status" class="i-hint" role="status"></p>
+            </li>
+            <li>
+              <h3>When should we remind you?</h3>
+              <p class="iq-why" id="remind-why"></p>
+              <div id="remind-wrap">
+                <div class="iq-choices" id="remind-choices"></div>
+                <div class="i-inline iq-date" id="remind-date-wrap" hidden>
+                  <label for="remind-date">Remind me on</label>
+                  <input id="remind-date" type="date" />
+                </div>
+              </div>
+              <p id="remind-status" class="i-hint" role="status"></p>
+            </li>
+          </ol>
+        </section>
+      </div>
+
+      <aside class="i-detail-side">
+        <section class="t-card i-fields">
+          <div class="i-field">
+            <label for="detail-stage">Stage</label>
+            <select id="detail-stage">
+              {PARTNER_STATUSES.map((s) => <option value={s.value}>{s.label}</option>)}
+            </select>
+            <span id="stage-status" class="i-hint" role="status"></span>
           </div>
-          <div class="r-links" id="r-detail-links"></div>
+          <div id="detail-facts" class="i-fields"></div>
+          <button type="button" class="a-link iq-left" id="change-details" aria-expanded="false" aria-controls="partner-form">Change details</button>
+          <form id="partner-form" class="i-fields iq-edit" hidden>
+            <div class="i-field">
+              <label for="pf-name">Name of the office, practice, church or school</label>
+              <input id="pf-name" name="name" type="text" required />
+            </div>
+            <div class="i-field">
+              <label for="pf-category">Type (we write the messages to fit it)</label>
+              <select id="pf-category" name="category">
+                {PARTNER_CATEGORIES.map((c) => <option value={c.value}>{c.label}</option>)}
+              </select>
+            </div>
+            <div class="i-field">
+              <label for="pf-contact-name">Main contact (the person you talk to)</label>
+              <input id="pf-contact-name" name="contact_name" type="text" placeholder="Dr. Sarah Lee" />
+            </div>
+            <div class="i-field">
+              <label for="pf-contact-role">What they do there</label>
+              <input id="pf-contact-role" name="contact_role" type="text" maxlength="80" placeholder="Office manager" />
+            </div>
+            <div class="i-field">
+              <label for="pf-email">Their email (where your messages go)</label>
+              <input id="pf-email" name="email" type="email" />
+            </div>
+            <div class="i-field">
+              <label for="pf-phone">Phone</label>
+              <input id="pf-phone" name="phone" type="tel" />
+            </div>
+            <div class="i-field">
+              <label for="pf-website">Website (the full address, starting with https://)</label>
+              <input id="pf-website" name="website" type="url" />
+            </div>
+            <div class="i-field">
+              <label for="pf-address">Address (for dropping by)</label>
+              <input id="pf-address" name="address" type="text" />
+            </div>
+            <div class="i-field">
+              <label for="pf-priority">How often to be in touch, once they're an active partner</label>
+              <select id="pf-priority" name="priority">
+                {PARTNER_PRIORITIES.map((p) => <option value={p.value}>{p.label}: {p.hint.toLowerCase()}</option>)}
+              </select>
+            </div>
+            <div class="i-field" data-practice-only>
+              <label for="pf-owner">Looked after by (a counselor sees the ones they look after)</label>
+              <select id="pf-owner" name="owner_user_id">
+                <option value="">No one yet (owners manage it)</option>
+              </select>
+            </div>
+            <div class="i-field">
+              <label for="pf-notes">About them: who they serve, and how they like to hear from you</label>
+              <textarea id="pf-notes" name="notes" rows="3" placeholder="Sees a lot of anxious teens. Prefers email."></textarea>
+            </div>
+            <div class="i-inline">
+              <button type="submit" class="a-btn a-btn-primary i-btn">Save</button>
+            </div>
+          </form>
+          <span id="partner-form-status" class="i-hint" role="status"></span>
+        </section>
+
+        <!-- The main contact plus anyone else there (step 7, 0089). Each can
+             receive emails from here. -->
+        <section class="t-card" id="contacts-card">
+          <h2>People<span class="t-aside" id="contacts-count"></span></h2>
+          <ul id="contacts-list" class="r-contacts"></ul>
+          <form id="contact-add-form" class="r-contact-form" hidden>
+            <input name="name" type="text" required maxlength="120" placeholder="Name" aria-label="Name" />
+            <input name="role" type="text" maxlength="80" placeholder="What they do (office manager)" aria-label="What they do there" />
+            <input name="email" type="email" maxlength="200" placeholder="Email" aria-label="Email" />
+            <input name="phone" type="tel" maxlength="40" placeholder="Phone" aria-label="Phone" />
+            <div class="i-inline">
+              <button type="submit" class="a-btn i-btn">Add person</button>
+              <button type="button" id="contact-add-cancel" class="a-link">Cancel</button>
+            </div>
+          </form>
+          <button type="button" id="contact-add-open" class="a-link iq-left">Add a person</button>
+          <span id="contacts-status" class="i-hint" role="status"></span>
         </section>
 
         <!-- Referral link and QR code (step 3, 0084): inquiries that come
              through it are linked to this partner automatically. -->
         <section class="t-card" id="ref-link-card" hidden>
-          <h2>Referral link<span class="t-aside" id="ref-link-count"></span></h2>
-          <div class="r-ref-link">
-            <div class="r-ref-qr" id="ref-link-qr" aria-label="QR code for this partner's referral link"></div>
-            <div class="r-ref-body">
-              <p class="i-hint r-ref-intro">Give this link or QR code to this partner. When someone they refer uses it and then reaches out, the inquiry is linked to them automatically.</p>
-              <input id="ref-link-url" type="text" readonly aria-label="Referral link" />
-              <div class="i-inline">
-                <button id="ref-link-copy" type="button" class="a-btn i-btn">Copy link</button>
-                <button id="ref-link-download" type="button" class="a-btn i-btn">Download QR code</button>
-                <button id="ref-link-handout" type="button" class="a-btn i-btn">Print handout with this QR code</button>
-                <span id="ref-link-status" class="i-hint" role="status"></span>
-              </div>
+          <h2>Their referral link</h2>
+          <p class="iq-why">Give this to them. When someone uses it to reach out, we credit the inquiry to this partner for you.</p>
+          <div class="iq-choices">
+            <button id="ref-link-copy" type="button" class="a-btn i-btn">Copy link</button>
+            <button id="ref-link-show" type="button" class="a-btn i-btn" aria-expanded="false" aria-controls="ref-link-more">Get the QR code</button>
+          </div>
+          <div id="ref-link-more" class="r-ref-body rp-qr" hidden>
+            <div class="r-ref-qr" id="ref-link-qr" role="img" aria-label="QR code for this partner's referral link"></div>
+            <input id="ref-link-url" type="text" readonly aria-label="Referral link" />
+            <div class="iq-choices">
+              <button id="ref-link-download" type="button" class="a-btn i-btn">Download the QR code</button>
+              <button id="ref-link-handout" type="button" class="a-btn i-btn">Print a handout with it</button>
             </div>
           </div>
+          <p id="ref-link-status" class="i-hint" role="status"></p>
+          <p id="ref-link-count" class="i-hint"></p>
         </section>
 
-        <!-- Outreach kit, per-partner half: a message personalized with this
-             partner's name, contact, and type plus the practice's live data.
-             Editable before sending; "Log as sent" records it in Activity. -->
-        <section class="t-card r-kit">
-          <h2>Email or message<span class="t-aside">Edit freely before sending</span></h2>
-          <p class="r-privacy"><b>No client names or details.</b> Partners can't be told who was referred or who booked without the client's signed release. Sent emails are saved on this partner's timeline.</p>
-          <div class="r-kit-grid">
-            <div class="i-field">
-              <label for="kit-template">Message</label>
-              <select id="kit-template">
-                {OUTREACH_TEMPLATES.map((t) => <option value={t.key}>{t.label}</option>)}
-                <option value="blank">Blank email</option>
-              </select>
-            </div>
-            <div class="i-field">
-              <label for="kit-signer">Signed by</label>
-              <input id="kit-signer" type="text" placeholder="Your name and title" />
-            </div>
-          </div>
-          <div id="kit-to-wrap" class="i-field" hidden>
-            <label for="kit-to">To</label>
-            <select id="kit-to"></select>
-          </div>
-          <div id="kit-subject-wrap" class="i-field">
-            <label for="kit-subject">Subject</label>
-            <input id="kit-subject" type="text" />
-          </div>
-          <div class="i-field">
-            <label for="kit-body">Message</label>
-            <textarea id="kit-body" rows="13"></textarea>
-          </div>
-          <div id="kit-send-wrap" class="i-field" hidden>
-            <label for="kit-reply-to">Replies go to</label>
-            <select id="kit-reply-to">
-              <option value="me">My email</option>
-              <option value="practice">The practice inbox</option>
-            </select>
-          </div>
-          <div class="i-inline r-kit-actions">
-            <button id="kit-send" type="button" class="a-btn a-btn-primary i-btn" hidden>Send email</button>
-            <button id="kit-log" type="button" class="a-btn i-btn">Log as sent</button>
-            <button id="kit-copy" type="button" class="a-btn i-btn">Copy</button>
-            <a id="kit-mailto" href="#" class="a-btn i-btn" hidden>Open in my email app</a>
-            <span id="kit-status" class="i-hint" role="status"></span>
-          </div>
-          <p id="kit-no-email" class="i-hint r-warn" hidden>No email address saved for this partner yet. Add it on the right and click Save to send from here.</p>
-        </section>
-
+        <!-- One history (0082): contact, notes, stage changes, and the
+             inquiries they sent. -->
         <section class="t-card">
-          <h2>Timeline<span class="t-aside"><button id="replied-button" type="button" class="a-link">They replied</button></span></h2>
-          <p id="replied-status" class="i-hint" role="status"></p>
-          <form id="activity-form" class="r-activity-form">
-            <select name="activity_type" aria-label="Activity type">
-              {ACTIVITY_TYPES.map((a) => <option value={a.value}>{a.label}</option>)}
-            </select>
-            <input name="occurred_on" type="date" aria-label="Date" />
-            <input name="note" type="text" aria-label="What happened" placeholder="What happened? e.g. Dropped off brochures, met the office manager" />
-            <button type="submit" class="a-btn a-btn-primary i-btn">Log it</button>
+          <h2>History<span class="t-aside">Newest first</span></h2>
+          <button type="button" class="a-link iq-left" id="note-toggle" aria-expanded="false" aria-controls="note-form">Add a note</button>
+          <form id="note-form" class="iq-note-form" hidden>
+            <label for="note-text">What should you remember about them? Leave out client names and health details.</label>
+            <textarea id="note-text" rows="2" placeholder="New office manager starts in March" required></textarea>
+            <button type="submit" class="a-btn i-btn">Save note</button>
           </form>
-          <ul id="activity-list" class="i-notes r-activity"></ul>
-        </section>
-      </div>
-
-      <aside class="i-detail-side">
-        <form id="partner-form" class="t-card i-fields">
-          <div class="i-field">
-            <label for="pf-status">Stage</label>
-            <select id="pf-status" name="status">
-              {PARTNER_STATUSES.map((s) => <option value={s.value}>{s.label}</option>)}
-            </select>
-          </div>
-          <div class="i-field">
-            <label for="pf-priority">How often to be in touch</label>
-            <select id="pf-priority" name="priority">
-              {PARTNER_PRIORITIES.map((p) => <option value={p.value}>{p.label}: {p.hint.toLowerCase()}</option>)}
-            </select>
-            <span id="pf-rhythm-hint" class="i-hint"></span>
-          </div>
-          <div class="i-field" data-practice-only>
-            <label for="pf-owner">Relationship owner</label>
-            <select id="pf-owner" name="owner_user_id">
-              <option value="">Unassigned (owners manage it)</option>
-            </select>
-            <span class="i-hint">A counselor who owns a partner sees it under My referral partners.</span>
-          </div>
-          <div class="i-field">
-            <label for="pf-next-follow-up">Next follow-up</label>
-            <input id="pf-next-follow-up" name="next_follow_up" type="date" />
-          </div>
-          <div class="i-field">
-            <label for="pf-name">Name (office, practice, or organization)</label>
-            <input id="pf-name" name="name" type="text" required />
-          </div>
-          <div class="i-field">
-            <label for="pf-category">Type</label>
-            <select id="pf-category" name="category">
-              {PARTNER_CATEGORIES.map((c) => <option value={c.value}>{c.label}</option>)}
-            </select>
-          </div>
-          <div class="i-field">
-            <label for="pf-contact-name">Main contact</label>
-            <input id="pf-contact-name" name="contact_name" type="text" />
-          </div>
-          <div class="i-field">
-            <label for="pf-contact-role">Their role</label>
-            <input id="pf-contact-role" name="contact_role" type="text" maxlength="80" placeholder="e.g. Physician, Pastor, Office manager" />
-          </div>
-          <div class="i-field">
-            <label for="pf-email">Email</label>
-            <input id="pf-email" name="email" type="email" />
-            <button id="pf-email-write" type="button" class="a-link r-email-write" hidden>Write an email</button>
-          </div>
-          <div class="i-field">
-            <label for="pf-phone">Phone</label>
-            <input id="pf-phone" name="phone" type="tel" />
-          </div>
-          <div class="i-field">
-            <label for="pf-website">Website</label>
-            <input id="pf-website" name="website" type="url" />
-          </div>
-          <div class="i-field">
-            <label for="pf-address">Address</label>
-            <input id="pf-address" name="address" type="text" />
-          </div>
-          <div class="i-field">
-            <label for="pf-notes">About this relationship</label>
-            <textarea id="pf-notes" name="notes" rows="4" placeholder="Who they serve, what kinds of clients they'd refer, how they prefer to be contacted..."></textarea>
-          </div>
-          <div class="i-inline">
-            <button type="submit" class="a-btn a-btn-primary i-btn">Save</button>
-            <span id="partner-form-status" class="i-hint" role="status"></span>
-          </div>
-        </form>
-
-        <!-- Other contacts (step 7, 0089): the office manager, front desk,
-             nurse... Each can receive emails from here. -->
-        <section class="t-card i-fields" id="contacts-card">
-          <h2>Other contacts<span class="t-aside" id="contacts-count"></span></h2>
-          <ul id="contacts-list" class="r-contacts"></ul>
-          <form id="contact-add-form" class="r-contact-form" hidden>
-            <input name="name" type="text" required maxlength="120" placeholder="Name" aria-label="Contact name" />
-            <input name="role" type="text" maxlength="80" placeholder="Role (e.g. Office manager)" aria-label="Role" />
-            <input name="email" type="email" maxlength="200" placeholder="Email" aria-label="Email" />
-            <input name="phone" type="tel" maxlength="40" placeholder="Phone" aria-label="Phone" />
-            <div class="i-inline">
-              <button type="submit" class="a-btn i-btn">Add contact</button>
-              <button type="button" id="contact-add-cancel" class="a-link">Cancel</button>
-            </div>
-          </form>
-          <button type="button" id="contact-add-open" class="a-link r-contact-add">+ Add a contact</button>
-          <span id="contacts-status" class="i-hint" role="status"></span>
-        </section>
-
-        <section class="t-card">
-          <h2>Referrals from this partner</h2>
-          <p id="detail-referral-summary" class="r-ref-summary"></p>
-          <ul id="detail-referral-list" class="r-ref-list"></ul>
-          <p class="i-hint">Link an inquiry to this partner from its page in Inquiries.</p>
+          <div id="activity-list" class="i-notes"></div>
+          <button type="button" class="a-link iq-more" id="history-more" hidden></button>
         </section>
 
         <!-- Talk Builder (0106): talks with this host, and a new one with
              the host filled in. -->
         <section class="t-card">
-          <h2>Talks with this host</h2>
+          <h2>Talks with them</h2>
           <ul id="detail-talk-list" class="r-ref-list"></ul>
-          <p id="detail-talk-empty" class="i-hint">No talks with this host yet.</p>
-          <a id="detail-talk-new" class="a-link" href="#"></a>
+          <p id="detail-talk-empty" class="iq-why">No talks yet. A free talk is a warm way to meet the people they serve.</p>
+          <a id="detail-talk-new" class="a-link iq-left" href="#">Plan a talk with them</a>
         </section>
       </aside>
     </div>
@@ -534,10 +554,13 @@ import { withBase } from '../../lib/url';
     partnerStatusLabel,
     partnerHealth,
     priorityLabel,
+    rhythmDays,
     type PartnerActivity,
     type PartnerHealthRow,
     type ReferralPartner,
   } from '../../lib/referralPartners';
+
+  import { nextReminder, suggestMessage } from '../../lib/partnerNextMove';
 
   type LinkedLead = {
     id: string;
@@ -577,8 +600,6 @@ import { withBase } from '../../lib/url';
   const showArchived = document.getElementById('show-archived') as HTMLInputElement;
   const partnerForm = document.getElementById('partner-form') as HTMLFormElement;
   const partnerFormStatus = document.getElementById('partner-form-status')!;
-  const activityForm = document.getElementById('activity-form') as HTMLFormElement;
-  const activityList = document.getElementById('activity-list')!;
   const archiveButton = document.getElementById('archive-button')!;
   const deleteButton = document.getElementById('delete-button')!;
   const archivedBanner = document.getElementById('detail-archived-banner')!;
@@ -601,16 +622,18 @@ import { withBase } from '../../lib/url';
   // parse them as local so "today" doesn't render as yesterday west of
   // UTC. Full timestamps (a lead's created_at) are real instants: let
   // Date convert them to local time.
-  function formatShort(ymd: string): string {
-    const [y, m, d] = ymd.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  function localDay(iso: string): string {
+    const d = iso.length > 10 ? new Date(iso) : new Date(`${iso}T12:00`);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
-
-  function formatDate(iso: string): string {
-    const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
-    if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, opts);
-    const [y, m, d] = iso.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, opts);
+  function mdy(iso: string): string {
+    const [y, m, d] = localDay(iso).split('-');
+    return `${m}/${d}/${y}`;
+  }
+  function dayFromNow(days: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   // Last real contact, needs-a-touch and stopped-referring flags (step 2,
@@ -658,47 +681,115 @@ import { withBase } from '../../lib/url';
     return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - then) / 86_400_000);
   }
 
-  function touchText(ymd: string): string {
-    const days = daysSince(ymd);
-    if (days <= 0) return 'Today';
-    if (days === 1) return 'Yesterday';
-    if (days <= 60) return `${days} days ago`;
-    return formatDate(ymd);
-  }
-
-
-  function renderStats() {
+  function renderSummary() {
     const live = partners.filter((p) => !p.archived_at);
-    document.getElementById('stat-active')!.textContent = String(live.filter((p) => p.status === 'active').length);
-    const inProgress = live.filter((p) => ['prospect', 'contacted', 'meeting'].includes(p.status)).length;
-    document.getElementById('stat-pipeline')!.textContent = `${inProgress} more in progress`;
-    document.getElementById('stat-referred-leads')!.textContent = String(linkedLeads.length);
-    document.getElementById('stat-referred-clients')!.textContent = String(
-      linkedLeads.filter((l) => l.status === 'scheduled').length
-    );
+    const active = live.filter((p) => p.status === 'active').length;
+    const clients = linkedLeads.filter((l) => l.status === 'scheduled').length;
+    const n = linkedLeads.length;
+    document.getElementById('r-summary')!.innerHTML = !live.length
+      ? 'Start with two or three people who already know you: a doctor, a pastor, another therapist.'
+      : `<b>${active} active partner${active === 1 ? '' : 's'}</b>. Your partners have sent <b>${n} inquir${n === 1 ? 'y' : 'ies'}</b>, and <b>${clients} became ${clients === 1 ? 'a client' : 'clients'}</b>.`;
   }
 
-  // Same rule as Inquiries: no lower bound, so an overdue follow-up keeps
-  // showing instead of silently disappearing once its date passes.
-  function renderDue() {
-    const weekOut = new Date();
-    weekOut.setDate(weekOut.getDate() + 7);
-    const limit = `${weekOut.getFullYear()}-${String(weekOut.getMonth() + 1).padStart(2, '0')}-${String(weekOut.getDate()).padStart(2, '0')}`;
-    const today = todayIso();
-    const due = partners
-      .filter((p) => !p.archived_at && p.status !== 'inactive' && p.next_follow_up && p.next_follow_up <= limit)
-      .sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!));
-    const section = document.getElementById('due-section')!;
-    section.classList.toggle('hidden', due.length === 0);
-    document.getElementById('r-due-count')!.textContent = `${due.length} in the next 7 days`;
-    document.getElementById('due-list')!.innerHTML = due
-      .map((p) => {
-        const overdue = p.next_follow_up! < today;
-        const when = overdue ? `Overdue · was due ${formatShort(p.next_follow_up!)}` : p.next_follow_up === today ? 'Due today' : `Due ${formatShort(p.next_follow_up!)}`;
-        return `<button type="button" data-partner-id="${p.id}" class="open-partner due-item"><span class="i-avatar sm">${escapeHtml(initials(p.name))}</span><span class="i-due-name">${escapeHtml(p.name)}</span><span class="i-due-when${overdue ? ' late' : ''}">${when}</span></button>`;
-      })
-      .join('');
+  // --- Be in touch with these first (approved by Luke 12/28/2026): one row
+  // per partner. Stopped sending people, then overdue, going cold, due, and
+  // coming up in the next 7 days. A reminder still ahead means "not yet", so
+  // the rhythm flags wait for it.
+  const GROUP_SIZE = 5;
+  let firstExpanded = false;
+  let openSeason: string | null = null;
+
+  function hasReplied(id: string): boolean {
+    return activities.some((a) => a.partner_id === id && ['reply', 'meeting', 'talk'].includes(a.activity_type));
   }
+  function hasMet(id: string): boolean {
+    return activities.some((a) => a.partner_id === id && a.activity_type === 'meeting');
+  }
+  // They wrote last, so the next move is ours.
+  function owesReply(id: string): boolean {
+    const last = activities
+      .filter((a) => a.partner_id === id && !['note', 'stage'].includes(a.activity_type))
+      .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.created_at.localeCompare(b.created_at))
+      .at(-1);
+    return last?.activity_type === 'reply';
+  }
+  function suggestedTemplate(p: ReferralPartner): OutreachTemplateKey | 'blank' {
+    const thanks = activities
+      .filter((a) => a.partner_id === p.id && (a.activity_type === 'thank_you' || (a.activity_type === 'email' && a.subject === 'Thank you')))
+      .map((a) => a.occurred_on)
+      .sort();
+    return suggestMessage({
+      status: p.status,
+      stoppedReferring: Boolean(healthOf(p).stoppedReferring),
+      hasReferred: referralCounts(p.id).leads > 0,
+      hasReplied: hasReplied(p.id),
+      hasMet: hasMet(p.id),
+      thankedDaysAgo: thanks.length ? daysSince(thanks.at(-1)!) : null,
+    });
+  }
+  const ACTION: Record<string, string> = {
+    intro_email: 'Introduce yourself',
+    follow_up_email: 'Follow up',
+    drop_off_note: 'Get ready',
+    thank_you_note: 'Say thank you',
+    check_in: 'Check in',
+    blank: 'Write back',
+  };
+
+  // Why this partner is on the list, or null. Shared by the list and the
+  // partner's own page so both say the same thing.
+  function reasonFor(p: ReferralPartner): { rank: number; when: string; tone: string; due: boolean } | null {
+    if (p.archived_at || p.status === 'inactive') return null;
+    const today = todayIso();
+    const on = p.next_follow_up;
+    const ahead = Boolean(on && on >= today);
+    const h = healthOf(p);
+    if (h.stoppedReferring && !ahead) return { rank: 0, when: 'Stopped sending people', tone: 'bad', due: true };
+    if (on && on < today) return { rank: 1, when: `Overdue, was due ${mdy(on)}`, tone: 'bad', due: true };
+    if (on === today) return { rank: 2, when: 'Due today', tone: 'warn', due: true };
+    if (!ahead && h.state === 'cold') return { rank: 3, when: `No contact in ${h.daysSinceContact} days`, tone: 'bad', due: true };
+    if (!ahead && h.state === 'due') return { rank: 4, when: h.daysSinceContact === null ? 'No contact yet' : `Time to be in touch, every ${h.rhythm} days`, tone: 'warn', due: true };
+    if (on && on <= dayFromNow(7)) return { rank: 5, when: `Due ${mdy(on)}`, tone: '', due: false };
+    return null;
+  }
+  function contactLine(p: ReferralPartner): string {
+    const h = healthOf(p);
+    if (h.stoppedReferring) return `No referral in ${h.stoppedReferring.daysSince} days, usually every ${h.stoppedReferring.usualGap}`;
+    return h.lastContact ? `Last contact ${mdy(h.lastContact)}` : 'No contact logged yet';
+  }
+
+  function renderFirst() {
+    const rows = partners
+      .map((p) => ({ p, r: reasonFor(p) }))
+      .filter((x): x is { p: ReferralPartner; r: NonNullable<ReturnType<typeof reasonFor>> } => Boolean(x.r))
+      .sort((a, b) => a.r.rank - b.r.rank || (a.p.next_follow_up ?? '').localeCompare(b.p.next_follow_up ?? '') || (healthOf(b.p).daysSinceContact ?? 9999) - (healthOf(a.p).daysSinceContact ?? 9999) || a.p.name.localeCompare(b.p.name));
+    const live = partners.filter((p) => !p.archived_at && p.status !== 'inactive');
+    const due = rows.filter((x) => x.r.due).length;
+    document.getElementById('first-section')!.hidden = live.length === 0;
+    document.getElementById('first-count')!.textContent = rows.length ? [due ? `${due} due` : 'None due today', rows.length > due ? `${rows.length - due} coming up this week` : ''].filter(Boolean).join(', ') : '';
+    const hidden = rows.length - GROUP_SIZE;
+    document.getElementById('first-list')!.innerHTML =
+      (firstExpanded ? rows : rows.slice(0, GROUP_SIZE))
+        .map(({ p, r }) => {
+          const action = ACTION[suggestedTemplate(p)];
+          const owner = teamName(p.owner_user_id);
+          return `<div class="iq-row"><span class="i-avatar">${escapeHtml(initials(p.name))}</span>
+      <div><b>${escapeHtml(p.name)}</b><small>${escapeHtml(categoryLabel(p.category))}</small></div>
+      <div><span class="iq-when ${r.tone}">${escapeHtml(r.when)}</span><small>${escapeHtml(contactLine(p))}</small></div>
+      <small class="iq-for">${owner ? `With ${escapeHtml(owner.split(',')[0])}` : ''}</small>
+      <button type="button" class="a-btn i-btn${r.due ? ' a-btn-primary' : ''} open-partner" data-partner-id="${p.id}" aria-label="${escapeAttr(`${action}: ${p.name}`)}">${action}</button></div>`;
+        })
+        .join('') + (hidden > 0 ? `<button type="button" class="a-link iq-more" id="first-more">${firstExpanded ? 'Show fewer' : `Show ${hidden} more`}</button>` : '');
+    const none = document.getElementById('first-none')!;
+    none.hidden = rows.length > 0;
+    const next = live.filter((p) => p.next_follow_up).sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!))[0];
+    none.textContent = next ? `You're all caught up. Next is ${next.name} on ${mdy(next.next_follow_up!)}.` : "You're all caught up.";
+  }
+  document.getElementById('first-list')!.addEventListener('click', (event) => {
+    if (!(event.target as HTMLElement).closest('#first-more')) return;
+    firstExpanded = !firstExpanded;
+    renderFirst();
+  });
 
   // Stage counts (respecting "show archived"), which double as the filter.
   function renderPipeline() {
@@ -752,7 +843,7 @@ import { withBase } from '../../lib/url';
     if (!rows.length) {
       empty.innerHTML = partners.length
         ? '<b>No partners match these filters.</b>Try a different stage, type, or search.'
-        : '<b>No referral partners yet.</b>Add the doctors, attorneys, churches, schools, and other professionals you want referrals from.';
+        : '<b>No referral partners yet.</b>Add the doctors, attorneys, churches and schools you want to hear from. Not sure who? Press "Find partners near you".';
     }
     const key = [searchInput.value.trim(), statusFilter.value, categoryFilter.value, ownerFilter.value, showArchived.checked].join('|');
     if (key !== listKey) {
@@ -764,7 +855,7 @@ import { withBase } from '../../lib/url';
     const pageStart = listPage * PAGE_SIZE;
     const pageRows = rows.slice(pageStart, pageStart + PAGE_SIZE);
     listPager.hidden = rows.length <= PAGE_SIZE;
-    listRange.textContent = `${pageStart + 1}–${pageStart + pageRows.length} of ${rows.length}`;
+    listRange.textContent = `${pageStart + 1} to ${pageStart + pageRows.length} of ${rows.length}`;
     listPrev.disabled = listPage === 0;
     listNext.disabled = listPage >= pageCount - 1;
     const today = todayIso();
@@ -776,37 +867,13 @@ import { withBase } from '../../lib/url';
         const late = p.next_follow_up && p.next_follow_up < today && p.status !== 'inactive' && !p.archived_at;
         return `
       <tr data-partner-id="${p.id}" class="open-partner ${p.archived_at ? 'i-archived' : ''}">
-        <td><div class="i-who"><span class="i-avatar">${escapeHtml(initials(p.name))}</span><div><b>${escapeHtml(p.name)}${p.archived_at ? ' <span class="i-tag">Archived</span>' : ''}</b><small>${escapeHtml([p.contact_name ?? categoryLabel(p.category), !counselorMode && p.owner_user_id ? teamName(p.owner_user_id) : null].filter(Boolean).join(' · '))}</small></div></div></td>
-        <td class="i-hide-md i-muted">${escapeHtml(categoryLabel(p.category))}</td>
+        <td><div class="i-who"><span class="i-avatar">${escapeHtml(initials(p.name))}</span><div><b>${escapeHtml(p.name)}${p.archived_at ? ' <span class="i-tag">Archived</span>' : ''}</b><small>${escapeHtml([categoryLabel(p.category), p.contact_name, !counselorMode && p.owner_user_id ? teamName(p.owner_user_id) : null].filter(Boolean).join(', '))}</small></div></div></td>
         <td>${stageBadge(p.status)}</td>
-        <td class="i-hide-sm ${flag ? flag.cls : 'i-muted'}"${flag ? ` title="${escapeAttr(flag.text)}"` : ''}>${touch ? touchText(touch) : '<span class="i-faint">Never</span>'}</td>
-        <td class="i-hide-sm ${late ? 'i-late' : 'i-muted'}">${p.next_follow_up ? formatShort(p.next_follow_up) : ''}</td>
+        <td class="i-hide-sm ${flag ? flag.cls : 'i-muted'}"${flag ? ` title="${escapeAttr(flag.text)}"` : ''}>${touch ? mdy(touch) : '<span class="i-faint">Never</span>'}</td>
+        <td class="i-hide-sm ${late ? 'i-late' : 'i-muted'}">${p.next_follow_up && p.status !== 'inactive' ? mdy(p.next_follow_up) : ''}</td>
         <td class="i-hide-md r-num i-muted">${counts.leads}</td>
         <td class="r-num">${counts.clients ? `<span class="r-clients">${counts.clients}</span>` : '<span class="i-faint">0</span>'}</td>
       </tr>`;
-      })
-      .join('');
-  }
-
-  // Active partners who need a touch: stopped referring first, then going
-  // cold, then due. A partner with its own follow-up date coming up is left
-  // to Follow-ups due.
-  function renderReach() {
-    const today = todayIso();
-    const rank = (p: ReferralPartner) => {
-      const h = healthOf(p);
-      return h.stoppedReferring ? 0 : h.state === 'cold' ? 1 : h.state === 'due' ? 2 : 9;
-    };
-    const rows = partners
-      .filter((p) => !p.archived_at && p.status === 'active' && rank(p) < 9)
-      .filter((p) => !(p.next_follow_up && p.next_follow_up >= today))
-      .sort((a, b) => rank(a) - rank(b) || (healthOf(b).daysSinceContact ?? 9999) - (healthOf(a).daysSinceContact ?? 9999));
-    document.getElementById('reach-section')!.classList.toggle('hidden', rows.length === 0);
-    document.getElementById('r-reach-count')!.textContent = `${rows.length} partner${rows.length === 1 ? '' : 's'}`;
-    document.getElementById('reach-list')!.innerHTML = rows
-      .map((p) => {
-        const flag = healthNote(p)!;
-        return `<button type="button" data-partner-id="${p.id}" class="open-partner due-item"><span class="i-avatar sm">${escapeHtml(initials(p.name))}</span><span class="i-due-name">${escapeHtml(p.name)}</span><span class="i-due-when ${flag.cls}">${escapeHtml(flag.text)}</span></button>`;
       })
       .join('');
   }
@@ -822,30 +889,35 @@ import { withBase } from '../../lib/url';
   }
 
   function renderSeasonal() {
-    const card = document.getElementById('seasonal-card')!;
-    const touches = touchesInSeason().filter((t) => seasonalPending(t).total > 0);
-    card.hidden = touches.length === 0;
-    card.innerHTML = touches
+    const touches = touchesInSeason().filter((t) => seasonalPending(t).pending.length > 0);
+    document.getElementById('seasonal-card')!.innerHTML = touches
       .map((t) => {
         const { pending, total } = seasonalPending(t);
         const left = daysLeft(t);
-        const when = left === 0 ? 'Last day' : `${left} day${left === 1 ? '' : 's'} left`;
-        const rows = pending
-          .map(
-            (p) => `<li><span>${escapeHtml(p.name)} <small class="i-faint">${escapeHtml(categoryLabel(p.category))}</small></span>
-              <span class="i-inline"><button type="button" class="a-link open-partner" data-partner-id="${p.id}">Open</button><button type="button" class="a-btn i-btn" data-season-done="${t.key}" data-partner="${p.id}">Mark done</button></span></li>`
-          )
-          .join('');
-        return `<section class="r-season-touch">
-          <h2>${escapeHtml(t.title)}<span class="t-aside">${total - pending.length} of ${total} done · ${when}</span></h2>
-          <p class="i-hint r-season-why">${escapeHtml(t.why)} Cards and notes only, never a gift in exchange for referrals.</p>
-          ${pending.length ? `<ul class="r-season-list">${rows}</ul>` : '<p class="i-hint">Done for every partner this year.</p>'}
-        </section>`;
+        const open = openSeason === t.key;
+        return `<div class="iq-row rp-reason">
+          <div><b>${escapeHtml(t.title)}</b><small>${escapeHtml(t.why)} Cards and notes only, never a gift in exchange for referrals.</small></div>
+          <small>${total - pending.length} of ${total} done, ${left === 0 ? 'last day' : `${left} day${left === 1 ? '' : 's'} left`}</small>
+          <button type="button" class="a-btn i-btn" data-season-open="${t.key}" aria-expanded="${open}">${open ? 'Close' : 'See who is left'}</button>
+        </div>
+        ${open ? `<ul class="r-season-list">${pending
+          .map((p) => `<li><span>${escapeHtml(p.name)} <small class="i-faint">${escapeHtml(categoryLabel(p.category))}</small></span>
+            <span class="i-inline"><button type="button" class="a-link open-partner" data-partner-id="${p.id}">Open</button><button type="button" class="a-btn i-btn" data-season-done="${t.key}" data-partner="${p.id}">Mark as done</button></span></li>`)
+          .join('')}</ul>` : ''}`;
       })
       .join('');
+    const talks = activities.filter((a) => a.activity_type === 'talk').map((a) => a.occurred_on).sort();
+    document.getElementById('talk-last')!.textContent = talks.length ? `Last talk ${mdy(talks.at(-1)!)}` : '';
+    document.getElementById('reasons-section')!.hidden = !partners.some((p) => !p.archived_at);
   }
 
   document.getElementById('seasonal-card')!.addEventListener('click', async (event) => {
+    const toggle = (event.target as HTMLElement).closest<HTMLElement>('[data-season-open]');
+    if (toggle) {
+      openSeason = openSeason === toggle.dataset.seasonOpen ? null : toggle.dataset.seasonOpen!;
+      renderSeasonal();
+      return;
+    }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-season-done]');
     if (!button) return;
     const touch = touchesInSeason().find((t) => t.key === button.dataset.seasonDone);
@@ -864,15 +936,15 @@ import { withBase } from '../../lib/url';
     }
     activities.push(data as PartnerActivity);
     noteContact(partnerId, touch.activityType, todayIso());
+    await remindAfter(partnerId, todayIso());
     renderAll();
   });
 
   function renderAll() {
-    renderStats();
+    renderSummary();
+    renderFirst();
     renderSeasonal();
     renderAvailability();
-    renderReach();
-    renderDue();
     renderList();
   }
 
@@ -883,24 +955,34 @@ import { withBase } from '../../lib/url';
     if (target?.dataset.partnerId) openDetail(target.dataset.partnerId);
   });
 
-  // One timeline per partner (0082): everything logged or sent, stage
-  // changes, and each referral they sent, newest first.
+  // One history per partner (0082): everything logged or sent, stage
+  // changes, and each inquiry they sent, newest first.
+  const HISTORY_SIZE = 6;
+  let historyExpanded = false;
+  const DONE: Record<string, string> = {
+    email: 'Emailed them',
+    call: 'Called them',
+    visit: 'Stopped by',
+    meeting: 'Met with them',
+    materials: 'Gave them a handout',
+    thank_you: 'Sent a thank-you card',
+    reply: 'They replied',
+    talk: 'Gave a talk',
+  };
   function activityHtml(a: PartnerActivity): string {
+    const day = `<small>${mdy(a.occurred_on)}</small>`;
     if (a.activity_type === 'stage') {
-      const from = a.detail?.from ? partnerStatusLabel(a.detail.from) : '';
-      const to = a.detail?.to ? partnerStatusLabel(a.detail.to) : '';
-      return `<li class="i-note r-ev"><small>${formatDate(a.occurred_on)}</small><p>Stage: ${escapeHtml(from)} → ${escapeHtml(to)}</p></li>`;
+      return `<div class="i-note i-ev"><p>Stage: ${escapeHtml(partnerStatusLabel(a.detail?.from ?? ''))} to ${escapeHtml(partnerStatusLabel(a.detail?.to ?? ''))}</p>${day}</div>`;
     }
+    if (a.activity_type === 'note') return `<div class="i-note"><p>${escapeHtml(a.note ?? '')}</p>${day}</div>`;
     if (a.activity_type === 'email' && a.body) {
-      return `<li class="i-note">
-          <small><b>${a.detail?.template === 'availability_update' ? 'Availability update sent' : 'Email sent'}</b> · ${formatDate(a.occurred_on)}${a.sent_to ? ` · to ${a.detail?.contact ? `${escapeHtml(a.detail.contact)}, ` : ''}${escapeHtml(a.sent_to)}` : ''}</small>
-          <details class="r-sent"><summary>${escapeHtml(a.subject ?? a.note ?? '(no subject)')}</summary><p>${escapeHtml(a.body)}</p></details>
-        </li>`;
+      const to = a.detail?.contact || a.sent_to;
+      return `<div class="i-note i-ev"><p>Emailed them: ${escapeHtml(a.subject ?? '(no subject)')}</p><small>${mdy(a.occurred_on)}${to ? `, to ${escapeHtml(to)}` : ''}</small>
+        <details class="r-sent"><summary>Read it</summary><p>${escapeHtml(a.body)}</p></details></div>`;
     }
-    return `<li class="i-note${a.activity_type === 'reply' ? ' r-reply' : ''}">
-          <small><b>${escapeHtml(activityLabel(a.activity_type))}</b> · ${formatDate(a.occurred_on)}</small>
-          ${a.note ? `<p>${escapeHtml(a.note)}</p>` : ''}
-        </li>`;
+    // Talks logs its own full line ("Gave a talk: <title>").
+    if (a.activity_type === 'talk' && a.note) return `<div class="i-note i-ev"><p>${escapeHtml(a.note)}</p>${day}</div>`;
+    return `<div class="i-note i-ev"><p>${escapeHtml(DONE[a.activity_type] ?? activityLabel(a.activity_type))}${a.note ? `: ${escapeHtml(a.note)}` : ''}</p>${day}</div>`;
   }
 
   function renderActivities() {
@@ -910,120 +992,304 @@ import { withBase } from '../../lib/url';
       .map((a) => ({ day: a.occurred_on, at: a.created_at, html: activityHtml(a) }));
     for (const l of linkedLeads.filter((x) => x.referral_partner_id === currentId)) {
       items.push({
-        day: l.created_at.slice(0, 10),
+        day: localDay(l.created_at),
         at: l.created_at,
-        html: `<li class="i-note r-ref"><small><b>Referral</b> · ${formatDate(l.created_at)}</small><p><a class="a-link" href="${withBase('/admin/crm')}?lead=${l.id}">${escapeHtml(l.name ?? 'An inquiry')}</a>${l.status === 'scheduled' ? ' · <b class="r-clients">Became a client</b>' : ''}</p></li>`,
+        html: `<div class="i-note i-ev rp-ref"><p>Sent you an inquiry: <a class="a-link" href="${withBase('/admin/crm')}?lead=${l.id}">${escapeHtml(l.name ?? 'No name given')}</a>${l.status === 'scheduled' ? ', became a client' : ''}</p><small>${mdy(l.created_at)}</small></div>`,
       });
     }
     items.sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
-    activityList.innerHTML = items.length
-      ? items.map((i) => i.html).join('')
-      : '<li class="t-empty r-activity-empty">Nothing yet. Send an email from here, or log every call, visit, and thank-you so you can see the relationship over time.</li>';
+    const list = document.getElementById('activity-list')!;
+    list.innerHTML = items.length
+      ? (historyExpanded ? items : items.slice(0, HISTORY_SIZE)).map((i) => i.html).join('')
+      : '<p class="iq-why">Nothing yet. Emails, calls and visits show up here, along with the inquiries they send you.</p>';
+    const more = document.getElementById('history-more')!;
+    more.hidden = items.length <= HISTORY_SIZE;
+    more.textContent = historyExpanded ? 'Show fewer' : `Show ${items.length - HISTORY_SIZE} more`;
     renderHeader();
   }
-
-  // "They replied" (0082): the reply itself stays in the inbox it went to;
-  // this records that it came, then suggests the next follow-up.
-  document.getElementById('replied-button')!.addEventListener('click', async () => {
-    const ok = await logActivity('reply', null);
-    if (!ok) return;
-    const followUp = partnerForm.elements.namedItem('next_follow_up') as HTMLInputElement;
-    document.getElementById('replied-status')!.textContent = followUp.value
-      ? 'Logged. Check the next follow-up date on the right.'
-      : 'Logged. Set a next follow-up on the right.';
-    followUp.focus();
+  document.getElementById('history-more')!.addEventListener('click', () => {
+    historyExpanded = !historyExpanded;
+    renderActivities();
   });
 
-  function renderReferrals() {
-    const leads = linkedLeads
-      .filter((l) => l.referral_partner_id === currentId)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const clients = leads.filter((l) => l.status === 'scheduled').length;
-    document.getElementById('detail-referral-summary')!.textContent = leads.length
-      ? `${leads.length} inquir${leads.length === 1 ? 'y' : 'ies'}, ${clients} became client${clients === 1 ? '' : 's'}`
-      : 'No inquiries linked yet.';
-    document.getElementById('detail-referral-list')!.innerHTML = leads
-      .map(
-        (l) => `
-      <li>
-        <a href="${withBase('/admin/crm')}?lead=${l.id}">${escapeHtml(l.name ?? '(no name)')}</a>
-        <span>${new Date(l.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${l.status === 'scheduled' ? ' · <b class="r-clients">Client</b>' : ''}</span>
-      </li>`
-      )
-      .join('');
+  const noteForm = document.getElementById('note-form') as HTMLFormElement;
+  const noteToggle = document.getElementById('note-toggle')!;
+  const noteText = document.getElementById('note-text') as HTMLTextAreaElement;
+  function showNoteForm(open: boolean) {
+    noteForm.hidden = !open;
+    noteToggle.setAttribute('aria-expanded', String(open));
+    noteToggle.textContent = open ? 'Cancel' : 'Add a note';
+    if (open) noteText.focus();
+  }
+  noteToggle.addEventListener('click', () => showNoteForm(noteForm.hidden));
+  noteForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = noteText.value.trim();
+    if (!text || !currentId) return;
+    const save = noteForm.querySelector('button')!;
+    save.disabled = true;
+    const error = await logActivity(currentId, 'note', text);
+    save.disabled = false;
+    if (error) {
+      window.alert('Could not save the note: ' + error);
+      return;
+    }
+    noteText.value = '';
+    showNoteForm(false);
+  });
+
+  // One or two sentences on what to do and why. Never says a referral just
+  // came in: that must not prompt a note.
+  function whyNow(p: ReferralPartner): string {
+    const h = healthOf(p);
+    const last = h.lastContact ? mdy(h.lastContact) : null;
+    const answered = "They answered. Write back while you're fresh in their mind, and offer a short call or a visit.";
+    if (p.status === 'inactive') return "You've set this one aside. A short check-in can reopen the door if you'd like to.";
+    if (p.status === 'prospect') return "They don't know you yet. A short, friendly introduction with one small ask is all it takes.";
+    if (p.status === 'meeting') {
+      return hasMet(p.id)
+        ? "You've met. If they're glad to send people your way, change their stage to Active partner."
+        : 'You have a meeting set. Bring the handout, and leave this note with it.';
+    }
+    if (owesReply(p.id)) return answered;
+    if (last && !reasonFor(p)?.due && p.next_follow_up && p.next_follow_up > todayIso()) {
+      return `You were last in touch on ${last}, and we'll remind you on ${mdy(p.next_follow_up)}. Nothing to do until then, unless you have something to share.`;
+    }
+    if (p.status === 'contacted') return hasReplied(p.id) ? 'You two have started talking. Pick it back up, and offer a short call or a visit.' : "One polite follow-up is normal. They're busy, and most people mean to reply.";
+    if (h.stoppedReferring) return 'They used to send people and have gone quiet. Something may have changed on their end, so ask, and make it easy to start again.';
+    if (!last) return "You haven't logged any contact yet. A short, friendly note keeps you the name they think of.";
+    return `You were last in touch on ${last}. ${kitTemplate.value === 'thank_you_note' ? 'A short, general thank-you is a good reason to write.' : 'A short, friendly note keeps you the name they think of.'}`;
   }
 
-  // The summary card at the top of the detail view. Re-run after a save,
-  // an activity, or a stage change so it never shows stale values.
+  // The top card, the facts on the right, and the three steps' own words.
+  // Re-run after a save, a contact or a stage change.
   function renderHeader() {
     const p = partners.find((x) => x.id === currentId);
     if (!p) return;
     document.getElementById('r-detail-avatar')!.textContent = initials(p.name);
     document.getElementById('r-detail-name')!.textContent = p.name;
-    document.getElementById('r-detail-meta')!.textContent = [categoryLabel(p.category), p.contact_name ? `${p.contact_name}${p.contact_role ? ` (${p.contact_role})` : ''}` : null].filter(Boolean).join(' · ');
-    document.getElementById('r-detail-stage')!.innerHTML = stageBadge(p.status);
-    const counts = referralCounts(p.id);
-    document.getElementById('r-detail-leads')!.textContent = String(counts.leads);
-    document.getElementById('r-detail-clients')!.textContent = String(counts.clients);
+    const reason = reasonFor(p);
     const h = healthOf(p);
-    const flag = healthNote(p);
-    const touchEl = document.getElementById('r-detail-touch')!;
-    touchEl.textContent = h.lastContact ? touchText(h.lastContact) : 'Never';
-    touchEl.className = flag ? flag.cls : '';
-    const rhythmHint = document.getElementById('pf-rhythm-hint')!;
-    rhythmHint.textContent =
-      h.state === 'none'
-        ? 'The rhythm applies once they are an Active partner.'
-        : flag
-          ? flag.text
-          : `Next touch by ${formatDate(h.nextTouchBy!)}.`;
-    rhythmHint.className = flag ? `i-hint ${flag.cls}` : 'i-hint';
-    const links: string[] = [];
-    if (p.email) links.push(`<a class="a-btn i-btn" href="mailto:${escapeAttr(p.email.trim())}">Email</a>`);
-    if (p.phone) links.push(`<a class="a-btn i-btn" href="tel:${escapeAttr(p.phone.replace(/[^\d+]/g, ''))}">Call ${escapeHtml(p.phone)}</a>`);
-    if (p.website && /^https?:\/\//i.test(p.website.trim())) links.push(`<a class="a-btn i-btn" href="${escapeAttr(p.website.trim())}" target="_blank" rel="noopener">Website</a>`);
-    if (p.address) links.push(`<a class="a-btn i-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener">Map</a>`);
-    const linksEl = document.getElementById('r-detail-links')!;
-    linksEl.innerHTML = links.join('');
-    linksEl.hidden = links.length === 0;
-    // "Write an email" under the saved address opens the email card below.
-    document.getElementById('pf-email-write')!.hidden = !p.email?.trim();
+    const when: [string, string] = p.archived_at
+      ? ['Archived', '']
+      : p.status === 'inactive'
+        ? ['Inactive', '']
+        : reason
+          ? [reason.when, reason.tone]
+          : p.next_follow_up
+            ? [`In good shape. Next reminder ${mdy(p.next_follow_up)}`, 'good']
+            : h.nextTouchBy
+              ? [`In good shape. Be in touch by ${mdy(h.nextTouchBy)}`, 'good']
+              : ['No reminder set', 'warn'];
+    document.getElementById('r-detail-when')!.innerHTML = `<span class="iq-when ${when[1]}">${escapeHtml(when[0])}</span>`;
+    const counts = referralCounts(p.id);
+    const lastSent = linkedLeads.filter((l) => l.referral_partner_id === p.id).map((l) => l.created_at).sort().at(-1);
+    document.getElementById('r-detail-meta')!.textContent = [
+      `${categoryLabel(p.category)}.`,
+      counts.leads
+        ? `Sent you ${counts.leads} inquir${counts.leads === 1 ? 'y' : 'ies'}, the last on ${mdy(lastSent!)}${counts.clients ? `. ${counts.clients} became ${counts.clients === 1 ? 'a client' : 'clients'}` : ''}.`
+        : "Hasn't sent you an inquiry yet.",
+    ].join(' ');
+
+    document.getElementById('work-why')!.textContent = whyNow(p);
+
+    const phone = p.phone?.trim();
+    document.getElementById('or-line')!.innerHTML = phone
+      ? `Or call <a class="a-link" href="tel:${escapeAttr(phone.replace(/[^\d+]/g, ''))}">${escapeHtml(phone)}</a>, or stop by with a handout.`
+      : 'Or stop by with a handout.';
+
+    (document.getElementById('detail-stage') as HTMLSelectElement).value = p.status;
+    const site = p.website && /^https?:\/\//i.test(p.website.trim()) ? p.website.trim() : null;
+    const facts: [string, string][] = [['Stay in touch', p.status === 'active' ? `${escapeHtml(priorityLabel(p.priority))} partner, every ${h.rhythm} days` : `Every ${h.rhythm} days once they're an active partner`]];
+    if (!counselorMode) facts.push(['Looked after by', escapeHtml(teamName(p.owner_user_id) ?? 'No one yet')]);
+    if (phone) facts.push(['Phone', `<a class="a-link" href="tel:${escapeAttr(phone.replace(/[^\d+]/g, ''))}">${escapeHtml(phone)}</a>`]);
+    if (site) facts.push(['Website', `<a class="a-link" href="${escapeAttr(site)}" target="_blank" rel="noopener">${escapeHtml(site.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>`]);
+    if (p.address) facts.push(['Address', `<a class="a-link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener">${escapeHtml(p.address)}</a>`]);
+    if (p.notes) facts.push(['About them', escapeHtml(p.notes)]);
+    document.getElementById('detail-facts')!.innerHTML = facts.map(([label, value]) => `<div class="i-field"><span>${label}</span><b>${value}</b></div>`).join('');
+    renderReminder(p);
+  }
+
+  // --- Step 3: the reminder.
+  const remindChoices = document.getElementById('remind-choices')!;
+  const remindDateWrap = document.getElementById('remind-date-wrap')!;
+  const remindDate = document.getElementById('remind-date') as HTMLInputElement;
+  const remindStatus = document.getElementById('remind-status')!;
+  let remindDateOpen = false;
+
+  function renderReminder(p: ReferralPartner) {
+    const off = Boolean(p.archived_at) || p.status === 'inactive';
+    document.getElementById('remind-wrap')!.hidden = off;
+    const waiting = p.status !== 'active' && p.status !== 'meeting' && !hasReplied(p.id);
+    const rhythm = rhythmDays(p.priority);
+    document.getElementById('remind-why')!.textContent = off
+      ? `Reminders are off because this partner is ${p.archived_at ? 'archived' : 'inactive'}.`
+      : waiting
+        ? "Two weeks is a fair wait for a first reply. We set this for you each time you're in touch, and you can change it."
+        : `You like to be in touch with them every ${rhythm} days. We set this for you each time you're in touch, and you can change it.`;
+    const due = p.next_follow_up;
+    const options: [string, string][] = [
+      ['In 2 weeks', dayFromNow(14)],
+      ['In 30 days', dayFromNow(30)],
+      ...(rhythm !== 30 && rhythm !== 90 ? [[`In ${rhythm} days`, dayFromNow(rhythm)] as [string, string]] : []),
+      ['In 90 days', dayFromNow(90)],
+    ];
+    const listed = options.some(([, d]) => d === due);
+    remindChoices.innerHTML =
+      options.map(([label, d]) => `<button type="button" class="a-btn i-btn" data-remind="${d}" aria-pressed="${d === due}">${label}${d === due ? ` (${mdy(d)})` : ''}</button>`).join('') +
+      `<button type="button" class="a-btn i-btn" id="remind-pick" aria-expanded="${remindDateOpen}" aria-pressed="${Boolean(due) && !listed}">${due && !listed ? mdy(due) : 'Pick a date'}</button>` +
+      (due ? '<button type="button" class="a-link" data-remind="">No reminder</button>' : '');
+    remindDateWrap.hidden = !remindDateOpen;
+    if (document.activeElement !== remindDate) remindDate.value = due ?? '';
+  }
+
+  async function saveReminder(id: string, date: string | null): Promise<boolean> {
+    const { error } = await supabase.from('referral_partners').update({ next_follow_up: date }).eq('id', id);
+    if (error) {
+      if (currentId === id) {
+        remindStatus.textContent = 'Could not save the reminder: ' + error.message;
+        remindStatus.className = 'i-hint r-err';
+      }
+      return false;
+    }
+    partners.find((p) => p.id === id)!.next_follow_up = date;
+    if (currentId === id) {
+      renderHeader();
+      remindStatus.textContent = date ? `Saved. We'll remind you on ${mdy(date)}.` : 'Saved. No reminder set.';
+      remindStatus.className = 'i-hint r-ok';
+    }
+    return true;
+  }
+  remindChoices.addEventListener('click', async (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('button');
+    if (!button || !currentId) return;
+    if (button.id === 'remind-pick') {
+      remindDateOpen = !remindDateOpen;
+      button.setAttribute('aria-expanded', String(remindDateOpen));
+      remindDateWrap.hidden = !remindDateOpen;
+      if (remindDateOpen) remindDate.focus();
+      return;
+    }
+    remindDateOpen = false;
+    await saveReminder(currentId, button.dataset.remind || null);
+  });
+  remindDate.addEventListener('change', () => {
+    // Typing a year goes through values like 0002; wait for a real date.
+    if (!currentId || (remindDate.value && remindDate.value < '2020-01-01')) return;
+    saveReminder(currentId, remindDate.value || null);
+  });
+
+  // Any contact sets the next reminder, so a partner you just wrote to never
+  // stays "Overdue" (rules and tests: src/lib/partnerNextMove.ts).
+  async function remindAfter(id: string, contactedOn: string, activityType = '') {
+    const p = partners.find((x) => x.id === id);
+    if (!p) return;
+    const date = nextReminder({
+      status: p.status,
+      archived: Boolean(p.archived_at),
+      rhythm: rhythmDays(p.priority),
+      hasReplied: hasReplied(id),
+      justReplied: activityType === 'reply',
+      justMet: activityType === 'meeting',
+      current: p.next_follow_up,
+      contactedOn,
+      today: todayIso(),
+    });
+    if (date) await saveReminder(id, date);
+  }
+
+  const changeDetails = document.getElementById('change-details')!;
+  function showEdit(open: boolean) {
+    partnerForm.hidden = !open;
+    changeDetails.setAttribute('aria-expanded', String(open));
+    changeDetails.textContent = open ? 'Close without saving' : 'Change details';
+  }
+  function fillForm(p: ReferralPartner) {
+    const f = partnerForm.elements as unknown as Record<string, HTMLInputElement>;
+    for (const key of ['name', 'category', 'priority', 'contact_name', 'contact_role', 'owner_user_id', 'email', 'phone', 'website', 'address', 'notes']) {
+      f[key].value = ((p as unknown as Record<string, string | null>)[key] ?? (key === 'priority' ? 'regular' : '')) as string;
+    }
+  }
+  function openEdit(focus?: string) {
+    const p = partners.find((x) => x.id === currentId);
+    if (!p) return;
+    if (partnerForm.hidden) fillForm(p);
+    showEdit(true);
+    partnerFormStatus.textContent = '';
+    if (focus) (partnerForm.elements.namedItem(focus) as HTMLElement).focus();
+  }
+  changeDetails.addEventListener('click', () => (partnerForm.hidden ? openEdit() : showEdit(false)));
+
+  const stageSelect = document.getElementById('detail-stage') as HTMLSelectElement;
+  const stageStatus = document.getElementById('stage-status')!;
+  stageSelect.addEventListener('change', async () => {
+    const p = partners.find((x) => x.id === currentId);
+    if (!p) return;
+    const status = stageSelect.value;
+    stageSelect.disabled = true;
+    const { error } = await supabase.from('referral_partners').update({ status }).eq('id', p.id);
+    stageSelect.disabled = false;
+    if (error) {
+      stageSelect.value = p.status;
+      stageStatus.textContent = 'Could not save: ' + error.message;
+      stageStatus.className = 'i-hint r-err';
+      return;
+    }
+    p.status = status;
+    await reloadActivities(p.id);
+    if (currentId !== p.id) return;
+    stageStatus.textContent = 'Saved.';
+    stageStatus.className = 'i-hint r-ok';
+    // Words already being written stay put.
+    if (!kitEdited) chooseMessage(suggestedTemplate(p));
+    renderActivities();
+  });
+
+  // The admin scrolls inside .a-main, not the window.
+  function toTop() {
+    document.querySelector('.a-main')?.scrollTo(0, 0);
   }
 
   function openDetail(id: string) {
     const p = partners.find((x) => x.id === id);
     if (!p) return;
     currentId = id;
-    const f = partnerForm.elements as unknown as Record<string, HTMLInputElement>;
-    for (const key of ['name', 'category', 'status', 'priority', 'contact_name', 'contact_role', 'owner_user_id', 'next_follow_up', 'email', 'phone', 'website', 'address', 'notes']) {
-      f[key].value = ((p as unknown as Record<string, string | null>)[key] ?? '') as string;
-    }
     partnerFormStatus.textContent = '';
+    stageStatus.textContent = '';
+    logStatus.textContent = '';
+    remindStatus.textContent = '';
+    remindDateOpen = false;
+    historyExpanded = false;
+    showEdit(false);
+    noteText.value = '';
+    showNoteForm(false);
+    showLogFields(false);
+    markLogged(null);
+    showKitOptions(false);
+    showQr(false);
     archiveButton.textContent = p.archived_at ? 'Unarchive' : 'Archive';
     archivedBanner.classList.toggle('hidden', !p.archived_at);
-    (activityForm.elements.namedItem('occurred_on') as HTMLInputElement).value = todayIso();
-    document.getElementById('replied-status')!.textContent = '';
-    kitTemplate.value = STAGE_TEMPLATE[p.status] ?? 'intro_email';
-    renderActivities();
-    renderReferrals();
-    renderKit();
-    renderReferralLink();
+    kitMore = false;
+    drafts.clear();
+    kitTo.innerHTML = '';
     editingContactId = null;
     contactAddForm.reset();
     contactAddForm.hidden = true;
     contactAddOpen.hidden = false;
     contactsStatus.textContent = '';
-    renderContacts();
-    renderTalks(p);
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
-    window.scrollTo(0, 0);
+    chooseMessage(suggestedTemplate(p));
+    renderActivities();
+    renderReferralLink();
+    renderContacts();
+    renderTalks(p);
+    toTop();
   }
 
   // Talks with this host (Talk Builder, 0106). Counselors see their own.
   async function renderTalks(p: { id: string; name: string }) {
     const newLink = document.getElementById('detail-talk-new') as HTMLAnchorElement;
-    newLink.textContent = `Plan a talk for ${p.name}`;
     newLink.href = withBase(`/admin/talks/?new=1&partner=${encodeURIComponent(p.id)}`);
     const list = document.getElementById('detail-talk-list')!;
     const empty = document.getElementById('detail-talk-empty')!;
@@ -1035,15 +1301,17 @@ import { withBase } from '../../lib/url';
     empty.hidden = rows.length > 0;
     const STATUS: Record<string, string> = { idea: 'Idea', asked: 'Asked the host', booked: 'Booked', given: 'Given' };
     list.innerHTML = rows
-      .map((t) => `<li><a class="a-link" href="${escapeAttr(withBase(`/admin/talks/?id=${t.id}`))}">${escapeHtml(t.title || 'Untitled talk')}</a> <span class="i-muted">· ${escapeHtml(STATUS[t.status] ?? t.status)}${t.talk_date ? ` · ${escapeHtml(formatDate(t.talk_date))}` : ''}</span></li>`)
+      .map((t) => `<li><a class="a-link" href="${escapeAttr(withBase(`/admin/talks/?id=${t.id}`))}">${escapeHtml(t.title || 'Untitled talk')}</a> <span class="i-muted">${escapeHtml(STATUS[t.status] ?? t.status)}${t.talk_date ? `, ${mdy(t.talk_date)}` : ''}</span></li>`)
       .join('');
   }
 
   document.getElementById('back-button')!.addEventListener('click', () => {
     availQueue = false;
+    currentId = null;
     detailView.classList.add('hidden');
     listView.classList.remove('hidden');
     renderAll();
+    toTop();
   });
 
   partnerForm.addEventListener('submit', async (event) => {
@@ -1054,11 +1322,9 @@ import { withBase } from '../../lib/url';
     const update = {
       name: text('name') ?? '',
       category: data.get('category') as string,
-      status: data.get('status') as string,
       priority: (data.get('priority') as string) || 'regular',
       contact_name: text('contact_name'),
       contact_role: text('contact_role'),
-      next_follow_up: text('next_follow_up'),
       email: text('email'),
       phone: text('phone'),
       website: text('website'),
@@ -1077,55 +1343,93 @@ import { withBase } from '../../lib/url';
       return;
     }
     const before = partners.find((p) => p.id === currentId)!;
-    const stageChanged = before.status !== update.status;
     Object.assign(before, update);
     partnerFormStatus.textContent = 'Saved.';
     partnerFormStatus.className = 'i-hint r-ok';
-    if (stageChanged) {
-      await reloadActivities();
-      renderActivities();
-    }
+    showEdit(false);
+    refreshKit();
     renderHeader();
-    renderKit();
+    renderContacts();
   });
 
-  // Shared by the Activity form and the outreach kit's "Log as sent".
-  async function logActivity(activityType: string, note: string | null, occurredOn = todayIso()): Promise<boolean> {
-    if (!currentId) return false;
-    const row = { partner_id: currentId, activity_type: activityType, occurred_on: occurredOn, note };
+  // Saves one line of history. Returns an error message, or null. Real
+  // contact (anything but a note) also sets the next reminder.
+  async function logActivity(partnerId: string, activityType: string, note: string | null, occurredOn = todayIso()): Promise<string | null> {
+    const row = { partner_id: partnerId, activity_type: activityType, occurred_on: occurredOn, note };
     const { data: inserted, error } = await supabase.from('referral_partner_activities').insert(row).select().single();
-    if (error) {
-      window.alert('Could not log activity: ' + error.message);
-      return false;
-    }
+    if (error) return error.message;
     activities.push(inserted as PartnerActivity);
-    noteContact(currentId, activityType, occurredOn);
+    noteContact(partnerId, activityType, occurredOn);
 
     // First real outreach moves a prospect forward automatically; any
     // later stage change stays the user's call.
-    const partner = partners.find((p) => p.id === currentId)!;
-    if (partner.status === 'prospect' && activityType !== 'note' && activityType !== 'reply') {
-      const { error: stageError } = await supabase.from('referral_partners').update({ status: 'contacted' }).eq('id', currentId);
+    const partner = partners.find((p) => p.id === partnerId)!;
+    if (partner.status === 'prospect' && activityType !== 'note') {
+      const { error: stageError } = await supabase.from('referral_partners').update({ status: 'contacted' }).eq('id', partnerId);
       if (!stageError) {
         partner.status = 'contacted';
-        (partnerForm.elements.namedItem('status') as HTMLSelectElement).value = 'contacted';
-        await reloadActivities();
+        await reloadActivities(partnerId);
       }
     }
-    renderActivities();
-    return true;
+    if (activityType !== 'note') await remindAfter(partnerId, occurredOn, activityType);
+    if (currentId === partnerId) renderActivities();
+    return null;
   }
 
-  activityForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(activityForm);
-    const ok = await logActivity(
-      data.get('activity_type') as string,
-      ((data.get('note') as string) ?? '').trim() || null,
-      (data.get('occurred_on') as string) || todayIso()
-    );
-    if (ok) (activityForm.elements.namedItem('note') as HTMLInputElement).value = '';
-  });
+  // --- Step 2: what did you do? One click saves it.
+  const logStatus = document.getElementById('log-status')!;
+  const logFields = document.getElementById('log-fields')!;
+  const logMore = document.getElementById('log-more')!;
+  const logNote = document.getElementById('log-note') as HTMLInputElement;
+  const logDate = document.getElementById('log-date') as HTMLInputElement;
+  const logButtons = document.querySelectorAll<HTMLButtonElement>('[data-log]');
+  function showLogFields(open: boolean) {
+    logFields.hidden = !open;
+    logMore.setAttribute('aria-expanded', String(open));
+    logMore.textContent = open ? 'Never mind the note' : 'Add a note or a different day first';
+    logNote.value = '';
+    logDate.value = todayIso();
+    logDate.max = todayIso();
+    if (open) logNote.focus();
+  }
+  logMore.addEventListener('click', () => showLogFields(logFields.hidden));
+  function markLogged(type: string | null) {
+    logButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.log === type)));
+  }
+  logButtons.forEach((button) =>
+    button.addEventListener('click', async () => {
+      if (!currentId) return;
+      const id = currentId;
+      const type = button.dataset.log!;
+      const day = logDate.value || todayIso();
+      if (day > todayIso() || day < '2000-01-01') {
+        logStatus.textContent = 'Check the day. It should be today or earlier.';
+        logStatus.className = 'i-hint r-warn';
+        return;
+      }
+      logButtons.forEach((b) => (b.disabled = true));
+      logStatus.textContent = 'Saving...';
+      logStatus.className = 'i-hint';
+      const error = await logActivity(id, type, logNote.value.trim() || null, day);
+      logButtons.forEach((b) => (b.disabled = false));
+      if (currentId !== id) return;
+      if (error) {
+        logStatus.textContent = 'Could not save: ' + error;
+        logStatus.className = 'i-hint r-err';
+        return;
+      }
+      showLogFields(false);
+      markLogged(type);
+      // Their answer or a meeting changes what to write next.
+      const p = partners.find((x) => x.id === id);
+      if (p && !kitEdited && (type === 'reply' || type === 'meeting')) {
+        chooseMessage(type === 'reply' ? 'blank' : suggestedTemplate(p));
+        renderHeader();
+      }
+      logStatus.textContent = `Saved: ${button.textContent}, ${mdy(day)}.`;
+      logStatus.className = 'i-hint r-ok';
+    })
+  );
 
   // ---------------------------------------------------------------------
   // Outreach kit
@@ -1151,14 +1455,6 @@ import { withBase } from '../../lib/url';
   const contactUrl = new URL(withBase('/contact'), import.meta.env.SITE).toString();
 
   const kitTemplate = document.getElementById('kit-template') as HTMLSelectElement;
-  // The message a partner most likely needs next, given their stage.
-  const STAGE_TEMPLATE: Record<string, OutreachTemplateKey> = {
-    prospect: 'intro_email',
-    contacted: 'follow_up_email',
-    meeting: 'drop_off_note',
-    active: 'thank_you_note',
-    inactive: 'follow_up_email',
-  };
   const kitSigner = document.getElementById('kit-signer') as HTMLInputElement;
   const kitSubject = document.getElementById('kit-subject') as HTMLInputElement;
   const kitSubjectWrap = document.getElementById('kit-subject-wrap')!;
@@ -1168,7 +1464,6 @@ import { withBase } from '../../lib/url';
   const kitSend = document.getElementById('kit-send') as HTMLButtonElement;
   const kitSendWrap = document.getElementById('kit-send-wrap')!;
   const kitReplyTo = document.getElementById('kit-reply-to') as HTMLSelectElement;
-  const kitLog = document.getElementById('kit-log') as HTMLButtonElement;
   const kitNoEmail = document.getElementById('kit-no-email')!;
   const faithCheckbox = document.getElementById('faith-integration-checkbox') as HTMLInputElement;
   const faithStatus = document.getElementById('faith-status')!;
@@ -1209,7 +1504,7 @@ import { withBase } from '../../lib/url';
     kitTo.innerHTML = list.map((r) => `<option value="${escapeAttr(r.key)}">${escapeHtml(r.label)}</option>`).join('');
     if (list.some((r) => r.key === previous)) kitTo.value = previous;
   }
-  kitTo.addEventListener('change', () => renderKit());
+  kitTo.addEventListener('change', refreshKit);
   // "Dr. Sarah Lee" -> "Hi Dr. Lee,"; "Maria Gomez" -> "Hi Maria,".
   function hiLine(name: string | null): string {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
@@ -1218,10 +1513,102 @@ import { withBase } from '../../lib/url';
     return `Hi ${parts[0]},`;
   }
 
+  // Message buttons: the one that fits first, three common ones, and the
+  // rest under "More messages". The hidden select holds the choice (Talks
+  // links here with &template=).
+  const SHORT: Record<string, string> = {
+    intro_email: 'Introduction',
+    follow_up_email: 'Follow up',
+    drop_off_note: 'Note for the handout',
+    thank_you_note: 'Thank you',
+    check_in: 'Check in',
+    availability_update: 'Who has openings',
+    talk_request: 'Offer a talk',
+    talk_follow_up: 'Talk: follow up',
+    talk_thanks: 'Talk: thank you',
+    blank: 'Blank email',
+  };
+  let kitMore = false;
+  let kitEdited = false;
+  // Words changed but not sent, kept while moving between messages.
+  const drafts = new Map<string, { subject: string; body: string }>();
+  function renderChoices(p: ReferralPartner) {
+    const common = [...new Set([suggestedTemplate(p), 'check_in', 'availability_update', 'talk_request'])];
+    if (!common.includes(kitTemplate.value)) common.push(kitTemplate.value);
+    const all = Object.keys(SHORT).filter((k) => !common.includes(k) && (k !== 'thank_you_note' || referralCounts(p.id).leads > 0));
+    document.getElementById('kit-choices')!.innerHTML =
+      [...common, ...(kitMore ? all : [])].map((k) => `<button type="button" class="a-btn i-btn" data-message="${k}" aria-pressed="${k === kitTemplate.value}">${SHORT[k]}</button>`).join('') +
+      `<button type="button" class="a-link" id="kit-more" aria-expanded="${kitMore}">${kitMore ? 'Fewer messages' : 'More messages'}</button>`;
+  }
+  function chooseMessage(key: string) {
+    if (kitEdited) drafts.set(kitTemplate.value, { subject: kitSubject.value, body: kitBody.value });
+    kitEdited = false;
+    kitTemplate.value = key;
+    renderKit();
+    const draft = drafts.get(key);
+    if (draft) {
+      kitSubject.value = draft.subject;
+      kitBody.value = draft.body;
+      kitEdited = true;
+      updateMailto();
+    }
+    growBody();
+  }
+  document.getElementById('kit-choices')!.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('button');
+    const p = partners.find((x) => x.id === currentId);
+    if (!button || !p) return;
+    if (button.id === 'kit-more') kitMore = !kitMore;
+    else {
+      chooseMessage(button.dataset.message!);
+      renderHeader();
+    }
+    renderChoices(p);
+  });
+
+  // The whole message shows, never cut off.
+  function growBody() {
+    kitBody.style.height = 'auto';
+    if (kitBody.offsetParent) kitBody.style.height = `${kitBody.scrollHeight + 2}px`;
+  }
+  window.addEventListener('resize', growBody);
+
+  const kitOptions = document.getElementById('kit-options')!;
+  const kitOptionsToggle = document.getElementById('kit-options-toggle')!;
+  function showKitOptions(open: boolean) {
+    kitOptions.hidden = !open;
+    kitOptionsToggle.setAttribute('aria-expanded', String(open));
+    kitOptionsToggle.textContent = open ? 'Done' : 'Change';
+  }
+  kitOptionsToggle.addEventListener('click', () => showKitOptions(kitOptions.hidden));
+  kitReplyTo.addEventListener('change', updateMailto);
+  document.getElementById('kit-add-email')!.addEventListener('click', () => openEdit('email'));
+  document.getElementById('kit-handout')!.addEventListener('click', () => {
+    const p = partners.find((x) => x.id === currentId);
+    printHandout((p && partnerLink(p)) || contactUrl);
+  });
+
+  // After who it goes to, the signer or the partner's details change: fill
+  // the message in again, unless someone has already changed the words.
+  function refreshKit() {
+    if (!kitEdited) {
+      renderKit();
+      growBody();
+      return;
+    }
+    const p = partners.find((x) => x.id === currentId);
+    if (!p) return;
+    renderRecipients(p);
+    renderChoices(p);
+    updateMailto();
+  }
+
   function renderKit() {
     const partner = partners.find((p) => p.id === currentId);
     if (!partner || !practice) return;
+    kitEdited = false;
     renderRecipients(partner);
+    renderChoices(partner);
     const recipient = selectedRecipient(partner);
     const contactName = recipient ? recipient.name : partner.contact_name;
     if (kitTemplate.value === 'blank') {
@@ -1261,50 +1648,49 @@ import { withBase } from '../../lib/url';
 
   function updateMailto() {
     const partner = partners.find((p) => p.id === currentId);
+    if (!partner) return;
     const emailKind = isEmailTemplate();
-    const recipient = partner ? selectedRecipient(partner) : null;
-    const hasEmail = Boolean(recipient);
-    const show = hasEmail && emailKind;
-    kitMailto.hidden = !show;
+    const recipient = selectedRecipient(partner);
+    const show = Boolean(recipient) && emailKind;
     if (show) {
       kitMailto.href = `mailto:${recipient!.email}?subject=${encodeURIComponent(kitSubject.value)}&body=${encodeURIComponent(kitBody.value)}`;
     }
+    document.getElementById('kit-mailto-wrap')!.hidden = !show;
     // Choose who it goes to when there's more than one person (step 7).
-    document.getElementById('kit-to-wrap')!.hidden = !(show && partner && recipientsFor(partner).length > 1);
-    // Send from the admin (0082): always offered for an email-type message,
-    // so it's never a mystery where it went. Without a saved address it
-    // explains what's missing instead of hiding (Luke, 2026-11-19).
-    // Handwritten notes keep "Log as sent" only. The thank-you note can go
-    // either way, so it keeps a log button for a card sent by hand.
-    const either = kitTemplate.value === 'thank_you_note';
+    document.getElementById('kit-to-wrap')!.hidden = !(show && recipientsFor(partner).length > 1);
+    // Send is always offered for an email-type message (0082), so it's never
+    // a mystery where it went. Without a saved address it says what's missing
+    // instead of hiding (Luke, 2026-11-19).
     kitSend.hidden = !emailKind;
     kitSendWrap.hidden = !show;
-    kitLog.hidden = show && !either;
-    kitLog.textContent = show && either ? 'Log a handwritten card' : 'Log as sent';
-    kitNoEmail.hidden = hasEmail || !emailKind;
+    kitNoEmail.hidden = Boolean(recipient) || !emailKind;
+    const signer = kitSigner.value.trim();
+    document.getElementById('kit-to-line')!.textContent = [
+      show ? `To ${recipient!.email}. Replies go to ${kitReplyTo.value === 'practice' ? 'the practice inbox' : 'your email'}.` : '',
+      signer ? `Signed by ${signer.replace(/\.$/, '')}.` : 'Add your name to sign it.',
+    ].filter(Boolean).join(' ');
+    const who = (recipient ? recipient.name : partner.contact_name)?.trim();
+    const greet = hiLine(who ?? null).replace(/^Hi,?\s*|,$/g, '');
+    document.getElementById('write-title')!.textContent = emailKind ? `Write to ${greet || partner.name}` : `A note to leave with ${greet || partner.name}`;
   }
 
   kitTemplate.addEventListener('change', renderKit);
 
-  // "Write an email" next to the partner's email address: a blank email to
-  // the main contact, ready to send from here and saved on the timeline.
-  document.getElementById('pf-email-write')!.addEventListener('click', () => {
-    kitTemplate.value = 'blank';
-    if (Array.from(kitTo.options).some((o) => o.value === 'main')) kitTo.value = 'main';
-    renderKit();
-    document.querySelector('.r-kit')!.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    kitSubject.focus({ preventScroll: true });
-  });
   kitSigner.addEventListener('input', () => {
     try {
       localStorage.setItem('outreach-signer', kitSigner.value);
     } catch {
       /* storage unavailable */
     }
-    renderKit();
+    refreshKit();
   });
-  kitSubject.addEventListener('input', updateMailto);
-  kitBody.addEventListener('input', updateMailto);
+  [kitSubject, kitBody].forEach((el) =>
+    el.addEventListener('input', () => {
+      kitEdited = true;
+      updateMailto();
+      growBody();
+    })
+  );
 
   document.getElementById('kit-copy')!.addEventListener('click', async () => {
     const text = kitSubjectWrap.hidden ? kitBody.value : `Subject: ${kitSubject.value}\n\n${kitBody.value}`;
@@ -1323,12 +1709,9 @@ import { withBase } from '../../lib/url';
     if (!partner) return;
     const recipient = selectedRecipient(partner);
     if (!recipient) {
-      const typed = (partnerForm.elements.namedItem('email') as HTMLInputElement).value.trim();
-      kitStatus.textContent = typed
-        ? 'Click Save on the right first, so the email address is saved.'
-        : 'Add an email address for the main contact (right) or another contact, then send.';
+      kitStatus.textContent = 'Add an email address for them first, then send.';
       kitStatus.className = 'i-hint r-warn';
-      (partnerForm.elements.namedItem('email') as HTMLInputElement).focus();
+      openEdit('email');
       return;
     }
     const subject = kitSubject.value.trim();
@@ -1339,7 +1722,7 @@ import { withBase } from '../../lib/url';
       return;
     }
     if (/\[[^\]\n]{1,80}\]/.test(subject + '\n' + text)) {
-      kitStatus.textContent = 'Finish the [bracketed] parts first (for example, add your name under "Signed by").';
+      kitStatus.textContent = 'Finish the [bracketed] parts first (for example, press Change and add your name).';
       kitStatus.className = 'i-hint r-warn';
       return;
     }
@@ -1379,14 +1762,17 @@ import { withBase } from '../../lib/url';
     }
     if (data.status && data.status !== partner.status) {
       partner.status = data.status;
-      (partnerForm.elements.namedItem('status') as HTMLSelectElement).value = data.status;
-      await reloadActivities();
+      await reloadActivities(partner.id);
     }
+    drafts.delete(kitTemplate.value);
+    kitEdited = false;
+    await remindAfter(partner.id, todayIso());
     try {
       localStorage.setItem('partner-reply-to', kitReplyTo.value);
     } catch {
       /* storage unavailable */
     }
+    if (currentId !== partner.id) return;
     renderActivities();
     kitStatus.textContent = `Sent to ${recipient.email}${data.reply_to ? `. Replies go to ${data.reply_to}` : ''}.`;
     kitStatus.className = 'i-hint r-ok';
@@ -1408,21 +1794,11 @@ import { withBase } from '../../lib/url';
   });
 
   // Picks up rows written by the database (a stage change) after a save.
-  async function reloadActivities() {
-    if (!currentId) return;
-    const { data } = await supabase.from('referral_partner_activities').select('*').eq('partner_id', currentId);
+  async function reloadActivities(partnerId: string) {
+    const { data } = await supabase.from('referral_partner_activities').select('*').eq('partner_id', partnerId);
     if (!data) return;
-    activities = activities.filter((a) => a.partner_id !== currentId).concat(data as PartnerActivity[]);
+    activities = activities.filter((a) => a.partner_id !== partnerId).concat(data as PartnerActivity[]);
   }
-
-  document.getElementById('kit-log')!.addEventListener('click', async () => {
-    const meta = OUTREACH_TEMPLATES.find((t) => t.key === kitTemplate.value)!;
-    const ok = await logActivity(meta.activityType, `Sent: ${meta.label.replace(/ \(.*\)$/, '')} (outreach kit)`);
-    if (ok) {
-      kitStatus.textContent = 'Logged in Activity.';
-      kitStatus.className = 'i-hint r-ok';
-    }
-  });
 
   faithCheckbox.addEventListener('change', async () => {
     if (!practice) return;
@@ -1537,9 +1913,17 @@ import { withBase } from '../../lib/url';
     document.getElementById('ref-link-qr')!.innerHTML = await QRCode.toString(link, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
     const fromLink = linkedLeads.filter((l) => l.referral_partner_id === p.id && l.referral_ref_code).length;
     document.getElementById('ref-link-count')!.textContent = fromLink
-      ? `${fromLink} inquir${fromLink === 1 ? 'y has' : 'ies have'} come through this link.`
-      : 'No inquiries through this link yet.';
+      ? `${fromLink} inquir${fromLink === 1 ? 'y has' : 'ies have'} come through it.`
+      : '';
   }
+
+  const qrToggle = document.getElementById('ref-link-show')!;
+  function showQr(open: boolean) {
+    document.getElementById('ref-link-more')!.hidden = !open;
+    qrToggle.setAttribute('aria-expanded', String(open));
+    qrToggle.textContent = open ? 'Hide the QR code' : 'Get the QR code';
+  }
+  qrToggle.addEventListener('click', () => showQr(qrToggle.getAttribute('aria-expanded') !== 'true'));
 
   document.getElementById('ref-link-copy')!.addEventListener('click', async () => {
     const status = document.getElementById('ref-link-status')!;
@@ -1549,6 +1933,7 @@ import { withBase } from '../../lib/url';
       status.textContent = 'Copied.';
       status.className = 'i-hint r-ok';
     } catch {
+      showQr(true);
       input.select();
       status.textContent = 'Select the link and copy it (Cmd+C).';
       status.className = 'i-hint r-warn';
@@ -1585,6 +1970,7 @@ import { withBase } from '../../lib/url';
       return;
     }
     p.archived_at = archived_at;
+    renderHeader();
     archiveButton.textContent = archived_at ? 'Unarchive' : 'Archive';
     archivedBanner.classList.toggle('hidden', !archived_at);
   });
@@ -1592,7 +1978,7 @@ import { withBase } from '../../lib/url';
   deleteButton.addEventListener('click', async () => {
     const p = partners.find((x) => x.id === currentId);
     if (!p) return;
-    if (!window.confirm(`Delete ${p.name} and its activity log? Leads linked to it stay, but lose the link. Archive instead if you might want it later.`)) return;
+    if (!window.confirm(`Delete ${p.name} and its history? Inquiries linked to it stay, but lose the link. Archive instead if you might want it later.`)) return;
     const { error } = await supabase.from('referral_partners').delete().eq('id', p.id);
     if (error) {
       window.alert('Could not delete: ' + error.message);
@@ -1601,6 +1987,7 @@ import { withBase } from '../../lib/url';
     partners = partners.filter((x) => x.id !== p.id);
     activities = activities.filter((a) => a.partner_id !== p.id);
     linkedLeads = linkedLeads.filter((l) => l.referral_partner_id !== p.id);
+    currentId = null;
     detailView.classList.add('hidden');
     listView.classList.remove('hidden');
     renderAll();
@@ -1615,6 +2002,14 @@ import { withBase } from '../../lib/url';
     (document.getElementById('ap-name') as HTMLInputElement).focus();
   }
   document.getElementById('add-partner-button')!.addEventListener('click', () => openAddPartner());
+
+  const moreButton = document.getElementById('more-button')!;
+  moreButton.addEventListener('click', () => {
+    const panel = document.getElementById('more-panel')!;
+    panel.hidden = !panel.hidden;
+    moreButton.setAttribute('aria-expanded', String(!panel.hidden));
+    moreButton.textContent = panel.hidden ? 'More' : 'Close';
+  });
 
   // Partner finder.
   const finderModal = document.getElementById('finder-modal')!;
@@ -1797,22 +2192,16 @@ import { withBase } from '../../lib/url';
     return { active, reachable, pending };
   }
 
+  // On the list only while someone still needs one; "Never" turns it off.
   function renderAvailability() {
     const { active, reachable, pending } = availabilityPool();
-    const period = availCadence.value === 'quarterly' ? 'this quarter' : 'this month';
-    const done = reachable.length - pending.length;
-    document.getElementById('avail-progress')!.textContent = reachable.length ? `${done} of ${reachable.length} active partners ${period}` : '';
-    const nextButton = document.getElementById('avail-next') as HTMLButtonElement;
-    nextButton.disabled = pending.length === 0;
     const noEmail = active.length - reachable.length;
-    availStatus.className = 'i-hint';
-    availStatus.textContent = !active.length
-      ? 'No active partners yet.'
-      : pending.length === 0
-        ? `Everyone with an email address has had one ${period}.${noEmail ? ` ${noEmail} active partner${noEmail === 1 ? ' has' : 's have'} no email address.` : ''}`
-        : noEmail
-          ? `${noEmail} active partner${noEmail === 1 ? ' has' : 's have'} no email address.`
-          : '';
+    document.getElementById('avail-card')!.hidden = counselorMode || availCadence.value === 'off' || pending.length === 0;
+    availStatus.className = '';
+    availStatus.textContent = [
+      `${reachable.length - pending.length} of ${reachable.length} sent this ${availCadence.value === 'quarterly' ? 'quarter' : 'month'}`,
+      noEmail ? `${noEmail} with no email address` : '',
+    ].filter(Boolean).join(', ');
   }
 
   function openNextForAvailability() {
@@ -1824,9 +2213,8 @@ import { withBase } from '../../lib/url';
     }
     availQueue = true;
     openDetail(next.id);
-    kitTemplate.value = 'availability_update';
-    renderKit();
-    document.getElementById('kit-template')!.scrollIntoView({ block: 'center' });
+    chooseMessage('availability_update');
+    document.querySelector('.r-kit')!.scrollIntoView({ block: 'start' });
     return true;
   }
 
@@ -1838,10 +2226,7 @@ import { withBase } from '../../lib/url';
     if (!businessId) return;
     const { error } = await supabase.from('business').update({ availability_update_cadence: availCadence.value }).eq('id', businessId);
     renderAvailability();
-    if (error) {
-      availStatus.textContent = 'Could not save: ' + error.message;
-      availStatus.className = 'i-hint r-err';
-    }
+    if (error) window.alert('Could not save: ' + error.message);
   });
 
   // ---------------------------------------------------------------------
@@ -1856,16 +2241,25 @@ import { withBase } from '../../lib/url';
   function contactInputs(c: Partial<PartnerContact>): string {
     const v = (x: string | null | undefined) => escapeAttr(x ?? '');
     return `<input name="name" type="text" required maxlength="120" placeholder="Name" aria-label="Contact name" value="${v(c.name)}" />
-      <input name="role" type="text" maxlength="80" placeholder="Role" aria-label="Role" value="${v(c.role)}" />
+      <input name="role" type="text" maxlength="80" placeholder="What they do (office manager)" aria-label="What they do there" value="${v(c.role)}" />
       <input name="email" type="email" maxlength="200" placeholder="Email" aria-label="Email" value="${v(c.email)}" />
       <input name="phone" type="tel" maxlength="40" placeholder="Phone" aria-label="Phone" value="${v(c.phone)}" />`;
   }
 
   function renderContacts() {
     const mine = contacts.filter((c) => c.partner_id === currentId).sort((a, b) => a.name.localeCompare(b.name));
-    document.getElementById('contacts-count')!.textContent = mine.length ? String(mine.length) : '';
-    contactsList.innerHTML = mine.length
-      ? mine
+    const p = partners.find((x) => x.id === currentId);
+    const main = p && (p.contact_name || p.email) ? p : null;
+    const total = mine.length + (main ? 1 : 0);
+    document.getElementById('contacts-count')!.textContent = total > 1 ? String(total) : '';
+    const mainHtml = main
+      ? `<li class="r-contact">
+          <div><b>${escapeHtml(main.contact_name || 'Main contact')}</b> <small class="i-faint">${escapeHtml([main.contact_role, main.contact_name ? 'main contact' : ''].filter(Boolean).join(', '))}</small></div>
+          <div class="r-contact-ways">${main.email ? `<a class="a-link" href="mailto:${escapeAttr(main.email.trim())}">${escapeHtml(main.email.trim())}</a>` : ''}</div>
+          <div class="r-contact-tools"><button type="button" class="a-link" data-main-edit>Edit</button></div>
+        </li>`
+      : '<li class="iq-why">Who do you talk to there? <button type="button" class="a-link" data-main-edit>Add the main contact</button></li>';
+    contactsList.innerHTML = mainHtml + (mine
           .map((c) =>
             c.id === editingContactId
               ? `<li class="r-contact" data-contact-id="${c.id}"><form class="r-contact-form" data-edit-form>${contactInputs(c)}<div class="i-inline"><button type="submit" class="a-btn i-btn">Save</button><button type="button" class="a-link" data-contact-cancel>Cancel</button></div></form></li>`
@@ -1875,8 +2269,7 @@ import { withBase } from '../../lib/url';
                   <div class="r-contact-tools"><button type="button" class="a-link" data-contact-edit>Edit</button><button type="button" class="a-link i-danger-link" data-contact-remove>Remove</button></div>
                 </li>`
           )
-          .join('')
-      : '<li class="i-faint r-contact-empty">Just the main contact so far. Add the office manager or anyone else who helps with referrals.</li>';
+          .join(''));
   }
 
   function readContactForm(form: HTMLFormElement) {
@@ -1920,12 +2313,16 @@ import { withBase } from '../../lib/url';
     contactAddForm.hidden = true;
     contactAddOpen.hidden = false;
     renderContacts();
-    renderKit();
+    refreshKit();
     renderAvailability();
   });
 
   contactsList.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement;
+    if (target.matches('[data-main-edit]')) {
+      openEdit('contact_name');
+      return;
+    }
     const item = target.closest<HTMLElement>('[data-contact-id]');
     if (!item) return;
     const id = item.dataset.contactId!;
@@ -1945,7 +2342,7 @@ import { withBase } from '../../lib/url';
       }
       contacts = contacts.filter((x) => x.id !== id);
       renderContacts();
-      renderKit();
+      refreshKit();
       renderAvailability();
     }
   });
@@ -1970,7 +2367,7 @@ import { withBase } from '../../lib/url';
     editingContactId = null;
     contactsStatus.textContent = '';
     renderContacts();
-    renderKit();
+    refreshKit();
     renderAvailability();
   });
 
@@ -2233,6 +2630,12 @@ import { withBase } from '../../lib/url';
     renderAll();
     if (new URLSearchParams(window.location.search).get('find') === '1') openFinder();
     if (new URLSearchParams(window.location.search).get('talk') === '1') openTalkKit();
+    // Today links to one of the reasons (#avail-card, #seasonal-card).
+    if (window.location.hash === '#seasonal-card') {
+      openSeason = touchesInSeason().find((t) => seasonalPending(t).pending.length > 0)?.key ?? null;
+      renderSeasonal();
+    }
+    if (['#seasonal-card', '#avail-card'].includes(window.location.hash)) document.querySelector(window.location.hash)!.scrollIntoView({ block: 'center' });
     // Deep link from the Referral report: /admin/referral-partners?partner=<id>
     const linked = new URLSearchParams(window.location.search).get('partner');
     if (linked && partners.some((p) => p.id === linked)) {
@@ -2240,8 +2643,8 @@ import { withBase } from '../../lib/url';
       // From Talks: "Send <host> a thank-you" opens that email (&template=talk_thanks).
       const template = new URLSearchParams(window.location.search).get('template');
       if (template && Array.from(kitTemplate.options).some((o) => o.value === template)) {
-        kitTemplate.value = template;
-        renderKit();
+        chooseMessage(template);
+        renderHeader();
         document.querySelector('.r-kit')!.scrollIntoView({ block: 'start' });
       }
     }

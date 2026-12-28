@@ -1228,7 +1228,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
     showDetail();
     renderScripts(lead); // after showing, so the box can fit its words
-    window.scrollTo(0, 0);
+    document.querySelector('.a-main')?.scrollTo(0, 0);
     history.replaceState(null, '', `?lead=${leadId}`);
     await loadNotes(leadId);
   }

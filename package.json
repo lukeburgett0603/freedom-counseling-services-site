@@ -19,6 +19,7 @@
     "export:site": "node scripts/export-static-site.mjs",
     "blocks:seed": "node scripts/seed-blocks.mjs",
     "check:usage": "node scripts/check-supabase-usage.mjs",
+    "test:partners": "node --experimental-strip-types --no-warnings scripts/test-partner-next-move.mjs",
     "test:finder": "node --experimental-strip-types --no-warnings scripts/test-partner-finder.mjs",
     "test:posts": "node --experimental-strip-types --no-warnings scripts/test-post-library.mjs",
     "test:talks": "node --experimental-strip-types --no-warnings scripts/test-talk-builder.mjs",

@@ -219,7 +219,7 @@ function buildMoves(d: TodayData, today: string): Move[] {
   for (const l of leads.filter((x) => x.status === 'withdrawn' && x.check_back_date && x.check_back_date <= today).slice(0, 2)) {
     moves.push({ id: `c-${l.id}`, title: `Check back with ${nameOf(l)}`, sub: 'They weren\'t ready before. You set a reminder to check back today.', tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
   }
-  for (const p of partners.filter((x) => x.next_follow_up && x.next_follow_up <= today).sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!)).slice(0, 2)) {
+  for (const p of partners.filter((x) => x.status !== 'inactive' && x.next_follow_up && x.next_follow_up <= today).sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!)).slice(0, 2)) {
     moves.push({ id: `p-${p.id}`, title: `Follow up with ${p.name}`, sub: p.next_follow_up! < today ? 'Referral partner follow-up is overdue' : 'Referral partner follow-up due today', tag: 'Get referred', icon: 'partner', link: `/admin/referral-partners?partner=${p.id}`, linkText: 'Open' });
   }
   // Active partners who need a touch (0083): stopped referring first, then

@@ -801,7 +801,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     if (post) {
       loadPostIntoForm(post);
       showEdit();
-      window.scrollTo(0, 0);
+      document.querySelector('.a-main')?.scrollTo(0, 0);
     }
   }
   tableBody.addEventListener('click', (event) => openPostFrom(event.target as HTMLElement));
