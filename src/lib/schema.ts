@@ -2,6 +2,7 @@
 // Same rules as the Wix version: one canonical business entity referenced by
 // @id everywhere else, never invent a property value, no self-serving
 // Review/AggregateRating markup, FAQPage only on pages with real visible Q&A.
+import { licensedStates } from './places.ts';
 import type { Business, Page } from './pages';
 import { pageUrl } from './url';
 
@@ -207,7 +208,7 @@ export function buildPersonSchema(page: Page, siteUrl: string) {
     license.name = page.professional_title || page.credentials;
     if (page.license_number) license.identifier = page.license_number;
     // validIn takes a place (AdministrativeArea); recognizedBy would need an organization.
-    if (page.license_state) license.validIn = page.license_state.split(',').map((s) => ({ '@type': 'State', name: s.trim() })).filter((s) => s.name);
+    if (page.license_state) license.validIn = licensedStates(page).map((name) => ({ '@type': 'State', name }));
     credentials.push(license);
   }
   for (const t of page.trainings ?? []) credentials.push({ '@type': 'EducationalOccupationalCredential', name: t });

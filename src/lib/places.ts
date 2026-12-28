@@ -29,7 +29,7 @@ export function stateName(s: string | null | undefined): string {
 }
 
 export function licensedStates(c: Licensed): string[] {
-  return (c.license_state ?? '').split(/[,;]| and /).map(stateName).filter(Boolean);
+  return (c.license_state ?? '').split(/[,;\/&\n]| and /i).map(stateName).filter(Boolean);
 }
 
 /** Every state someone on the team is licensed in. */

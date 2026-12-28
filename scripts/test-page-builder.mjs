@@ -117,6 +117,12 @@ ok(idsOf(couns, { counselors: 6 }).indexOf('choose') < idsOf(couns, { counselors
 ok(guessServiceGroup('facing', { title: 'EMDR Therapy' }) === 'approach' && guessServiceGroup('facing', { title: 'Grief Counseling' }) === 'facing', 'services grouped by approach or struggle');
 ok(guessServiceGroup('who', { title: 'Internal Family Systems (IFS) Therapy' }) === 'individuals' && guessServiceGroup('who', { title: 'Family Counseling' }) === 'families' && guessServiceGroup('who', { title: 'Child and Teen Counseling' }) === 'youth', 'services grouped by person');
 // Licensing: never offer online where nobody is licensed.
+// One counselor licensed in a second state turns online on for that state.
+for (const typed of ['Kentucky, Indiana', 'KY and IN', 'Kentucky & Indiana', 'KY/IN']) {
+  const team = [{ license_state: typed, telehealth_available: true, in_person: true }, { license_state: 'Kentucky', telehealth_available: true, in_person: true }];
+  ok(formatSentence('Indiana', team, 'Louisville') === 'Meet with us in person in Louisville, or online from anywhere in Indiana.', `"${typed}" allows online in Indiana`);
+  ok(formatSentence('Ohio', team, 'Louisville').includes("can't meet online"), `"${typed}" does not allow online in Ohio`);
+}
 const ky = [{ license_state: 'KY', telehealth_available: true, in_person: true }, { license_state: 'Kentucky', telehealth_available: false, in_person: true }];
 ok(canMeetOnline('Kentucky', ky).length === 1 && canMeetOnline('Indiana', ky).length === 0, 'online follows license states and telehealth');
 ok(formatSentence('Indiana', ky, 'Louisville') === "Clients from Indiana meet with us in person at our Louisville office. Our counselors are licensed in Kentucky, so we can't meet online with someone who is in Indiana.", 'not licensed there: the approved sentence');
