@@ -207,7 +207,7 @@ export async function addNote(leadId: string, note: string, userId: string | nul
   return sb(await supabase.from('lead_notes').insert({ lead_id: leadId, note, created_by: userId }));
 }
 
-/** Log a call (talked / voicemail / no_answer). Same effects as 0081's apply_lead_call. */
+/** Log a contact (talked / voicemail / no_answer / emailed; stored as kind 'call'). Same effects as 0081's apply_lead_call. */
 export async function logCall(leadId: string, outcome: string, userId: string | null): Promise<Result<null>> {
   if (INQUIRIES_ON_AWS) {
     const res = await api('POST', `/inquiries/${encodeURIComponent(leadId)}/calls`, { outcome });

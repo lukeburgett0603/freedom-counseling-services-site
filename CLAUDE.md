@@ -4618,6 +4618,31 @@ Before, they loaded the full history every visit (1,182 gap rows to show
 96), and ranking history would have hit Supabase's 1,000-row limit in
 early January. Checked against live data: identical results.
 
+## Inquiries, most urgent first (12/28/2026, no migration)
+
+Approved by Luke; audit and mockups in `Counselor Marking Co./platform-ux/screens/inquiries/`.
+- **List:** "Reply to these first" (Waiting, longest wait on top), "Follow up"
+  (Contacted with a reminder due or coming up in 7 days, overdue first, plus a
+  count of people with no reminder), then "Everyone" (chips, search, filters).
+  Guide downloads show under Follow up only if a reminder was set. Empty
+  Reminder and Notes columns hide.
+- **One person:** three steps. 1. Call or email, with the scripts as buttons
+  ("Second follow-up" is picked for someone already contacted). 2. How did it
+  go? One click writes the history line and updates the status. "Emailed them"
+  is stored as `kind = 'call'`, outcome `emailed`, so no database change (AWS
+  `CALL_OUTCOMES` has it too). 3. The reminder (`follow_up_date`).
+- **Suggested reminder:** 2 days after no answer, voicemail or email; 7 days
+  after talking (`REMIND_AFTER`). A reminder already set for a later day stays.
+- **Next step is no longer typed.** Existing `leads.next_step` text shows with
+  "Move to notes"; the column stays and still exports. The step
+  `next-step-missing` now says "Set a reminder".
+- Facts are read only; "Change details" opens the pickers (owner/agency only).
+- **`.hidden` always wins in the admin** (`admin.css`), like `[hidden]`.
+  Component classes that set `display` used to override it, so "Why they
+  didn't book" showed on every inquiry.
+- Test with `demo-mock-inquiries` and `demo-mock-inquiries-counselor`.
+- `marketingSteps.ts` changed: redeploy send-partner-digest with it.
+
 ## Inquiry timeline, calls, next step, outcomes, came back, reply scripts (2026-11-19, migration 0081)
 
 Brought over from Therapy Marketing Co.'s own CRM, minus email (plan:
@@ -4628,13 +4653,12 @@ would hold health details. Nothing here stores new health details.
 - **Timeline** (Inquiries detail): notes plus `lead_events` (status and
   counselor changes written by trigger `leads_log_changes`, calls, came
   back), the automatic reply and the original inquiry, newest first.
-- **Log a call:** No answer / Left a voicemail / Talked (outcome only). A
+- **Log a contact:** No answer / Left a voicemail / Emailed them / Talked (outcome only). A
   call moves Waiting to Contacted and sets `first_contacted_at`
   (trigger `lead_events_apply_call`). People can insert only `kind = 'call'`;
   everything else is written by the database or submit-lead.
-- **Next step:** `leads.next_step` next to the follow-up date. Today shows
-  it on "Book X's first session" and follow-up moves, and says when a
-  contacted inquiry has none.
+- **Next step:** replaced by the reminder on 12/28/2026 (section above). Today
+  says when a contacted inquiry has no reminder.
 - **Why they didn't book:** `outcome_reason` (insurance, cost, no_opening,
   specialty, no_response, chose_elsewhere, not_ready, other),
   `outcome_note`, and for Withdrawn `check_back_date` (Today reminds).

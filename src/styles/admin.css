@@ -655,7 +655,8 @@ html.cmc-admin :focus-visible {
 
 /* The hidden attribute always wins inside the app (component classes
    here set display and are unlayered, so they'd otherwise override it). */
-html.cmc-admin [hidden] {
+html.cmc-admin [hidden],
+html.cmc-admin .hidden {
   display: none !important;
 }
 
@@ -1883,6 +1884,210 @@ html.cmc-admin [hidden] {
   display: none;
 }
 
+/* Inquiries: most urgent first, and one person at a time (12/28/2026). */
+.iq-group {
+  margin-bottom: 14px;
+}
+.iq-why {
+  max-width: 68ch;
+  margin: 0 0 10px;
+  color: var(--a-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.iq-foot {
+  margin: 10px 0 0;
+}
+.iq-all {
+  margin: 26px 0 10px;
+  color: var(--a-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.iq-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--a-line);
+}
+.iq-row b {
+  display: block;
+  font-weight: 500;
+}
+.iq-row small {
+  display: block;
+  color: var(--a-muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.iq-row .i-btn {
+  min-width: 92px;
+  justify-content: center;
+}
+.iq-when {
+  color: var(--a-fg2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.iq-when.warn {
+  color: var(--a-warn);
+}
+.iq-when.bad {
+  color: var(--a-bad);
+}
+.iq-when.good {
+  color: var(--a-good);
+}
+.iq-more {
+  margin-top: 8px;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+.iq-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--a-line);
+  border-radius: 8px;
+  background: var(--a-raise);
+  font-size: 13.5px;
+}
+.iq-work > h2 {
+  margin-bottom: 4px;
+  color: var(--a-fg);
+  font-size: 16px;
+  font-weight: 600;
+}
+.iq-steps {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: iq;
+}
+.iq-steps > li {
+  position: relative;
+  min-width: 0;
+  padding: 18px 0 18px 38px;
+  border-top: 1px solid var(--a-line);
+  counter-increment: iq;
+}
+.iq-steps > li:last-child {
+  padding-bottom: 0;
+}
+.iq-steps > li::before {
+  content: counter(iq);
+  position: absolute;
+  left: 0;
+  top: 15px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.iq-steps h3 {
+  margin: 0 0 6px;
+  color: var(--a-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.iq-contact,
+.iq-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.iq-contact {
+  margin-bottom: 16px;
+}
+.iq-contact .a-btn {
+  overflow-wrap: anywhere;
+}
+.iq-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+#scripts-card .i-script-text {
+  margin: 10px 0;
+}
+.iq-choices .i-btn[aria-pressed='true'],
+.iq-choices .i-btn[aria-expanded='true'] {
+  border-color: var(--a-accent);
+  background: var(--a-accent-soft);
+  color: var(--a-fg);
+}
+.iq-left {
+  justify-self: start;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+.iq-edit {
+  padding-top: 14px;
+  border-top: 1px solid var(--a-line);
+}
+.iq-note-form {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 6px 0 14px;
+}
+.iq-note-form label {
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.iq-note-form textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--a-line2);
+  border-radius: 8px;
+  font: 13.5px/1.45 var(--a-font);
+}
+.iq-closing {
+  margin-top: 14px;
+}
+.iq-steps .i-hint {
+  margin: 10px 0 0;
+}
+.iq-steps .i-inline .i-hint {
+  margin: 0;
+}
+.iq-date {
+  margin-top: 10px;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+.iq-date input {
+  padding: 7px 10px;
+  border: 1px solid var(--a-line2);
+  border-radius: 8px;
+  font: 13.5px var(--a-font);
+}
+.iq-outcome {
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--a-line);
+}
+.iq-outcome .i-field {
+  gap: 8px;
+}
+.iq-outcome > .iq-why {
+  margin: 0 0 4px;
+}
+
 @media (max-width: 1000px) {
   .i-detail {
     grid-template-columns: minmax(0, 1fr);
@@ -1910,6 +2115,29 @@ html.cmc-admin [hidden] {
   }
   .i-who .i-avatar {
     display: none;
+  }
+  .iq-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+  }
+  .iq-row .i-avatar,
+  .iq-row .iq-for {
+    display: none;
+  }
+  .iq-row > div {
+    grid-column: 1;
+  }
+  .iq-row .i-btn {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .iq-steps > li {
+    padding-left: 0;
+  }
+
+  .iq-steps h3 {
+    min-height: 26px;
+    padding-left: 36px;
   }
   .i-who small {
     overflow-wrap: anywhere;

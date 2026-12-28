@@ -17,7 +17,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
 <AdminLayout title="Inquiries | Admin" current="crm">
   <div id="crm-list-view">
-    <p class="i-intro" id="i-intro">Every inquiry, who it's with, and where it stands.</p>
+    <p class="i-intro" id="i-intro">Who to reply to today, who to follow up with, and everyone who has reached out.</p>
 
     <div class="i-toolbar">
       <div class="i-seg" role="group" aria-label="Show">
@@ -37,10 +37,22 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       </div>
     </div>
 
-    <div id="due-section" class="t-card i-due hidden">
-      <h2>Follow-ups due<span class="t-aside" id="i-due-count"></span></h2>
-      <div id="due-list" class="i-due-list"></div>
-    </div>
+    <!-- Most urgent first (approved by Luke 12/28/2026, plan in
+         platform-ux/screens/inquiries): people waiting for a first reply,
+         then follow-ups, then the full list. -->
+    <section id="reply-section" class="t-card iq-group" hidden>
+      <h2>Reply to these first<span class="t-aside" id="reply-count"></span></h2>
+      <p class="iq-why">Someone reaching out is ready to talk now. Reply the same day, while they're still looking.</p>
+      <div id="reply-list"></div>
+    </section>
+    <section id="due-section" class="t-card iq-group" hidden>
+      <h2>Follow up<span class="t-aside" id="i-due-count"></span></h2>
+      <p class="iq-why">You've been in touch, and they haven't booked yet. One more friendly try is normal.</p>
+      <div id="due-list"></div>
+      <p id="due-none" class="iq-why iq-foot" hidden></p>
+    </section>
+
+    <h2 class="iq-all" id="iq-all">Everyone</h2>
 
     <!-- Status counts, one line; they double as the status filter. -->
     <div class="i-pipeline" id="i-pipeline" role="group" aria-label="Filter by status"></div>
@@ -80,8 +92,8 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
             <th class="i-hide-sm" data-practice-only>With</th>
             <th class="i-hide-md">Source</th>
             <th>Status</th>
-            <th class="i-hide-sm">Follow-up</th>
-            <th class="i-hide-md">Notes</th>
+            <th class="i-hide-sm" id="th-reminder">Reminder</th>
+            <th class="i-hide-md" id="th-notes">Notes</th>
             <th data-practice-only><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -201,10 +213,6 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
               <p id="detail-submitted"></p>
             </div>
           </div>
-          <div class="i-contact">
-            <div><span>Email</span><b id="detail-email"></b></div>
-            <div><span>Phone</span><b id="detail-phone"></b></div>
-          </div>
           <div class="i-message">
             <span>What they wrote</span>
             <p id="detail-message"></p>
@@ -212,33 +220,84 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
           <p id="detail-came-back" class="i-came-back hidden"></p>
         </section>
 
-        <section class="t-card">
-          <h2>Timeline<span class="t-aside">Newest first</span></h2>
-          <div class="i-call-row">
-            <span>Log a call</span>
-            <button type="button" class="a-btn i-btn" data-call="no_answer">No answer</button>
-            <button type="button" class="a-btn i-btn" data-call="voicemail">Left a voicemail</button>
-            <button type="button" class="a-btn i-btn" data-call="talked">Talked</button>
-            <span id="call-status" class="i-hint"></span>
-          </div>
-          <form id="add-note-form" class="i-note-form">
-            <textarea id="note-text" rows="2" placeholder="Add a note..." required aria-label="New note"></textarea>
-            <button type="submit" class="a-btn i-btn">Add note</button>
-          </form>
-          <div id="notes-list" class="i-notes"></div>
-        </section>
+        <section class="t-card iq-work">
+          <h2 id="work-title">What to do now</h2>
+          <p class="iq-why" id="work-why"></p>
+          <p class="iq-note" id="old-next-step" hidden>
+            <span>Next step you wrote: <b id="old-next-step-text"></b></span>
+            <button type="button" class="a-link" id="old-next-step-done">Move to notes</button>
+          </p>
 
-        <section class="t-card" id="scripts-card">
-          <h2>Reply scripts<span class="t-aside"><button type="button" id="edit-scripts-button" class="a-link hidden">Edit scripts</button></span></h2>
-          <p class="i-hint i-script-intro">Wording to copy into your own email, or to read on the phone. Nothing is sent from here.</p>
-          <div class="i-field">
-            <label for="script-select">Script</label>
-            <select id="script-select"></select>
-          </div>
-          <textarea id="script-text" class="i-script-text" rows="6" aria-label="Script text, ready to copy"></textarea>
-          <div class="i-inline">
-            <button type="button" id="copy-script-button" class="a-btn i-btn">Copy</button>
-            <span id="script-status" class="i-hint"></span>
+          <ol class="iq-steps" id="work-steps">
+            <li>
+              <h3 id="work-contact-title"></h3>
+              <div class="iq-contact" id="work-contact"></div>
+              <div id="scripts-card">
+                <span class="iq-label">Words you can use. Copy them into your own email, or read them on the phone.</span>
+                <div class="iq-choices" id="script-choices" role="group" aria-label="Which words"></div>
+                <textarea id="script-text" class="i-script-text pt-grow" rows="4" aria-label="Words to copy. Change anything you like before copying."></textarea>
+                <div class="i-inline">
+                  <button type="button" id="copy-script-button" class="a-btn i-btn">Copy</button>
+                  <button type="button" id="edit-scripts-button" class="a-link hidden">Change these scripts</button>
+                  <span id="script-status" class="i-hint" role="status"></span>
+                </div>
+              </div>
+            </li>
+            <li>
+              <h3>How did it go?</h3>
+              <p class="iq-why">Pick one. It updates their status and adds a line to the history.</p>
+              <div class="iq-choices" id="work-outcomes">
+                <button type="button" class="a-btn i-btn" data-contact="no_answer">No answer</button>
+                <button type="button" class="a-btn i-btn" data-contact="voicemail">Left a voicemail</button>
+                <button type="button" class="a-btn i-btn" data-contact="emailed">Emailed them</button>
+                <button type="button" class="a-btn i-btn" data-contact="talked">Talked</button>
+                <button type="button" class="a-btn i-btn" id="work-booked">They booked</button>
+                <button type="button" class="a-btn i-btn" id="work-not-booking" aria-expanded="false">They won't be booking</button>
+              </div>
+              <div id="work-closing" class="iq-closing" hidden>
+                <span class="iq-label">What happened?</span>
+                <div class="iq-choices">
+                  <button type="button" class="a-btn i-btn" data-close="referred">We referred them to someone else</button>
+                  <button type="button" class="a-btn i-btn" data-close="withdrawn">They decided not to come</button>
+                </div>
+              </div>
+              <p id="work-status" class="i-hint" role="status"></p>
+            </li>
+            <li>
+              <h3>When should we remind you?</h3>
+              <p class="iq-why" id="remind-why"></p>
+              <div id="remind-wrap">
+                <div class="iq-choices" id="remind-choices"></div>
+                <div class="i-inline iq-date" id="remind-date-wrap" hidden>
+                  <label for="detail-follow-up">Remind me on</label>
+                  <input id="detail-follow-up" type="date" />
+                </div>
+              </div>
+              <p id="follow-up-status" class="i-hint" role="status"></p>
+            </li>
+          </ol>
+
+          <div id="detail-outcome-wrap" class="i-field iq-outcome" hidden>
+            <label for="detail-outcome-reason">Why they didn't book</label>
+            <p class="iq-why">Over time, the reasons show you what to fix. If cost keeps coming up, for example, make your rates easier to find on your website.</p>
+            <select id="detail-outcome-reason">
+              <option value="">Pick a reason</option>
+              <option value="insurance">Insurance</option>
+              <option value="cost">Cost</option>
+              <option value="no_opening">No opening that fit</option>
+              <option value="specialty">Needed a different specialty</option>
+              <option value="no_response">Never responded</option>
+              <option value="chose_elsewhere">Chose someone else</option>
+              <option value="not_ready">Not ready yet</option>
+              <option value="other">Other</option>
+            </select>
+            <label for="detail-outcome-note">Short note (optional). Leave out health details.</label>
+            <input id="detail-outcome-note" type="text" maxlength="300" placeholder="Wanted evenings, and we're full" />
+            <div id="detail-check-back-wrap" class="i-field">
+              <label for="detail-check-back">Check back on (optional). We'll remind you on the Today page.</label>
+              <input id="detail-check-back" type="date" />
+            </div>
+            <span id="outcome-status" class="i-hint" role="status"></span>
           </div>
         </section>
       </div>
@@ -249,79 +308,43 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
             <span>Status</span>
             <div id="detail-status-container"></div>
           </div>
-          <div class="i-field">
-            <label for="detail-follow-up">Follow-up</label>
-            <div class="i-inline">
-              <input id="detail-follow-up" type="date" />
-              <button id="save-follow-up-button" type="button" class="a-btn i-btn">Save</button>
-              <button id="clear-follow-up-button" type="button" class="a-link">Clear</button>
+          <div id="detail-facts" class="i-fields"></div>
+          <button type="button" class="a-link iq-left" id="change-details" aria-expanded="false" aria-controls="detail-edit" data-practice-only>Change details</button>
+          <div id="detail-edit" class="i-fields iq-edit" hidden>
+            <div id="detail-assigned-wrap" class="i-field hidden">
+              <label for="detail-assigned-select">With counselor</label>
+              <select id="detail-assigned-select"></select>
+              <span id="detail-assigned-status" class="i-hint" role="status"></span>
             </div>
-            <span id="follow-up-status" class="i-hint"></span>
-          </div>
-          <div class="i-field">
-            <label for="detail-next-step">Next step</label>
-            <input id="detail-next-step" type="text" maxlength="200" placeholder="Call back Thursday afternoon" />
-            <span id="next-step-status" class="i-hint"></span>
-          </div>
-          <div id="detail-outcome-wrap" class="i-field hidden">
-            <label for="detail-outcome-reason">Why they didn't book</label>
-            <select id="detail-outcome-reason">
-              <option value="">Not recorded</option>
-              <option value="insurance">Insurance</option>
-              <option value="cost">Cost</option>
-              <option value="no_opening">No opening that fit</option>
-              <option value="specialty">Needed a different specialty</option>
-              <option value="no_response">Never responded</option>
-              <option value="chose_elsewhere">Chose someone else</option>
-              <option value="not_ready">Not ready yet</option>
-              <option value="other">Other</option>
-            </select>
-            <input id="detail-outcome-note" type="text" maxlength="300" placeholder="Short note (optional, no health details)" aria-label="Outcome note" />
-            <div id="detail-check-back-wrap" class="i-inline">
-              <label for="detail-check-back" class="i-faint">Check back on</label>
-              <input id="detail-check-back" type="date" />
+            <div class="i-field">
+              <label for="detail-source-select">Heard about you from</label>
+              <select id="detail-source-select">
+                <option value="">Not answered</option>
+                {LEAD_SOURCES.map((src) => <option value={src.value}>{src.label}</option>)}
+              </select>
+              <span id="detail-source-status" class="i-hint" role="status"></span>
             </div>
-            <span id="outcome-status" class="i-hint"></span>
-          </div>
-          <div id="detail-assigned-wrap" class="i-field hidden">
-            <label for="detail-assigned-select">With counselor</label>
-            <select id="detail-assigned-select"></select>
-            <span id="detail-assigned-status" class="i-hint"></span>
-          </div>
-          <div class="i-field">
-            <span>Counselor they asked for</span>
-            <b id="detail-counselor"></b>
-          </div>
-          <div class="i-field">
-            <span>Session format</span>
-            <b id="detail-session-format"></b>
+            <div class="i-field">
+              <label for="detail-source-detail">Who referred them? (optional)</label>
+              <input id="detail-source-detail" type="text" placeholder="A friend, or Dr. Lee's office" />
+            </div>
+            <div id="detail-partner-wrap" class="i-field hidden">
+              <label for="detail-partner-select">Referral partner</label>
+              <select id="detail-partner-select"></select>
+              <span id="detail-partner-status" class="i-hint" role="status"></span>
+            </div>
           </div>
         </section>
 
-        <section class="t-card i-fields">
-          <div class="i-field">
-            <span>Came from</span>
-            <b id="detail-source"></b>
-            <span id="detail-ad" class="i-hint hidden"></span>
-          </div>
-          <div class="i-field">
-            <label for="detail-source-select">Heard about you</label>
-            <select id="detail-source-select">
-              <option value="">Not answered</option>
-              {LEAD_SOURCES.map((src) => <option value={src.value}>{src.label}</option>)}
-            </select>
-            <input id="detail-source-detail" type="text" placeholder="Who referred them? (optional)" aria-label="Who referred them" />
-            <span id="detail-source-status" class="i-hint"></span>
-          </div>
-          <div id="detail-partner-wrap" class="i-field hidden">
-            <label for="detail-partner-select">Referral partner</label>
-            <select id="detail-partner-select"></select>
-            <span id="detail-partner-status" class="i-hint"></span>
-          </div>
-          <div class="i-field">
-            <span>Their current website</span>
-            <b id="detail-website"></b>
-          </div>
+        <section class="t-card">
+          <h2>History<span class="t-aside">Newest first</span></h2>
+          <button type="button" class="a-link iq-left" id="add-note-toggle" aria-expanded="false" aria-controls="add-note-form">Add a note</button>
+          <form id="add-note-form" class="iq-note-form" hidden>
+            <label for="note-text">What should you remember about them? Leave out health details.</label>
+            <textarea id="note-text" class="pt-grow" rows="2" placeholder="Prefers a call after 4" required></textarea>
+            <button type="submit" class="a-btn i-btn">Save note</button>
+          </form>
+          <div id="notes-list" class="i-notes"></div>
         </section>
       </aside>
     </div>
@@ -330,6 +353,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
 <script>
   import { supabase, initAdminAuth } from '../../lib/adminAuth';
+  import { listInquiries, getTimeline, noteCounts as loadInquiryNoteCounts, updateInquiry, createInquiry, deleteInquiry, addNote, logCall } from '../../lib/inquiries';
   import { isGoogleAdsLead } from '../../lib/adAttribution';
   import { leadSourceLabel } from '../../lib/leadSource';
   import { renderStatusSelect, initStatusSelectHandler, TERMINAL_LEAD_STATUSES, LEAD_STATUSES, STATUS_LABELS } from '../../lib/leadStatus';
@@ -394,14 +418,15 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   };
 
   const CALL_LABELS: Record<string, string> = {
-    no_answer: 'Called: no answer',
-    voicemail: 'Called: left a voicemail',
-    talked: 'Called: talked',
+    no_answer: 'Called, no answer',
+    voicemail: 'Left a voicemail',
+    talked: 'Talked',
+    emailed: 'Emailed them',
   };
 
   const SESSION_FORMAT_LABELS: Record<string, string> = {
-    in_person: 'In-Person',
-    telehealth: 'Telehealth',
+    in_person: 'In person',
+    telehealth: 'Online',
   };
   type LeadMagnet = { id: string; title: string };
   type LeadNote = { id: string; lead_id: string; note: string; created_at: string };
@@ -422,6 +447,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   // Populated in init() from a live query, not hardcoded — see leads.astro's
   // identical pattern.
   let counselorNames = new Map<string, string>();
+  let pageTitles = new Map<string, string>(); // web address -> page title
   let noteCounts = new Map<string, number>();
   let currentLeadId: string | null = null;
   // Which lead's row the single shared Actions menu is currently open
@@ -442,10 +468,28 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     if (hrs < 24) return `${Math.round(hrs)} hr${Math.round(hrs) === 1 ? '' : 's'} ago`;
     const days = Math.round(hrs / 24);
     if (days < 14) return `${days} day${days === 1 ? '' : 's'} ago`;
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+    return mdy(iso);
   }
-  function shortDate(ymd: string): string {
-    return new Date(ymd + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // Dates are always MM/DD/YYYY. Accepts a timestamp or a YYYY-MM-DD day.
+  function mdy(value: string): string {
+    const d = new Date(value.length === 10 ? value + 'T12:00' : value);
+    return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+  }
+  function mdyTime(iso: string): string {
+    return `${mdy(iso)}, ${new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  }
+  // A local calendar day, `days` from today, as YYYY-MM-DD.
+  function dayFromNow(days: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function waited(iso: string): string {
+    const mins = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    if (mins < 60) return plural(mins, 'minute');
+    if (mins < 48 * 60) return plural(Math.round(mins / 60), 'hour');
+    return plural(Math.round(mins / 1440), 'day');
   }
 
   const listView = document.getElementById('crm-list-view')!;
@@ -540,50 +584,84 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     addLeadButtonRef.hidden = view === 'contacts' || counselorMode;
     updateSourceFilterOptions();
     sourceFilter.value = 'all';
+    renderDueThisWeek();
     renderList();
   }
 
   viewLeadsButton.addEventListener('click', () => setView('leads'));
   viewContactsButton.addEventListener('click', () => setView('contacts'));
 
-  // "Due this week" surfaces anything with a follow-up date within the
-  // next 7 days — with no lower bound, so an overdue-but-not-yet-handled
-  // follow-up keeps showing here instead of silently falling off once its
-  // date passes. Terminal-status (scheduled/referred/withdrawn) and
-  // archived leads are excluded — no point being reminded about someone
-  // already handled or no longer being worked.
-  function renderDueThisWeek() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const weekOut = new Date(today);
-    weekOut.setDate(today.getDate() + 7);
+  // The two urgent groups above the list. Waiting: nobody has replied yet,
+  // longest wait first. Follow up: contacted, with a reminder that's due
+  // (an overdue one keeps showing until it's handled) or coming up in the
+  // next 7 days. Booked, referred out, withdrawn and archived never show.
+  const GROUP_SIZE = 5;
+  const expanded = { reply: false, due: false };
+  const replySection = document.getElementById('reply-section')!;
+  const replyList = document.getElementById('reply-list')!;
 
-    const due = allLeads
-      .filter((l) => l.follow_up_date && !TERMINAL_LEAD_STATUSES.includes(l.status ?? 'new') && !l.archived_at)
-      .filter((l) => new Date(l.follow_up_date + 'T00:00:00') <= weekOut)
-      .sort((a, b) => (a.follow_up_date! < b.follow_up_date! ? -1 : 1));
-
-    if (due.length === 0) {
-      dueSection.classList.add('hidden');
-      return;
-    }
-    dueSection.classList.remove('hidden');
-    document.getElementById('i-due-count')!.textContent = `${due.length} in the next 7 days`;
-    dueList.innerHTML = due
-      .map((lead) => {
-        const dueDate = new Date(lead.follow_up_date + 'T00:00:00');
-        const isOverdue = dueDate < today;
-        const isToday = dueDate.getTime() === today.getTime();
-        const when = isOverdue ? `Overdue · was due ${shortDate(lead.follow_up_date!)}` : isToday ? 'Due today' : `Due ${shortDate(lead.follow_up_date!)}`;
-        return `<button type="button" data-lead-id="${lead.id}" class="due-item"><span class="i-avatar sm">${escapeHtml(initials(lead.name))}</span><span class="i-due-name">${escapeHtml(lead.name || '(no name)')}</span><span class="i-due-when${isOverdue ? ' late' : ''}">${when}</span></button>`;
-      })
-      .join('');
+  function groupRow(lead: Lead, when: string, tone: string, detail: string, action: string, primary: boolean): string {
+    const counselor = counselorNames.get(lead.assigned_counselor_page_id ?? lead.preferred_counselor_page_id ?? '');
+    const who = counselor ? `For ${counselor.split(',')[0]}` : 'For anyone';
+    const name = lead.name || '(no name)';
+    return `<div class="iq-row"><span class="i-avatar">${escapeHtml(initials(lead.name))}</span>
+      <div><b>${escapeHtml(name)}</b><small>${escapeHtml(lead.phone || lead.email || '')}</small></div>
+      <div><span class="iq-when ${tone}">${when}</span><small>${detail}</small></div>
+      <small class="iq-for" data-practice-only>${escapeHtml(who)}</small>
+      <button type="button" class="a-btn i-btn${primary ? ' a-btn-primary' : ''}" data-open="${lead.id}" aria-label="${action} to ${escapeHtml(name)}">${action}</button></div>`;
+  }
+  function groupHtml(key: 'reply' | 'due', rows: string[]): string {
+    const hidden = rows.length - GROUP_SIZE;
+    const shown = expanded[key] ? rows : rows.slice(0, GROUP_SIZE);
+    return shown.join('') + (hidden > 0 ? `<button type="button" class="a-link iq-more" data-more="${key}">${expanded[key] ? 'Show fewer' : `Show ${hidden} more`}</button>` : '');
   }
 
-  dueList.addEventListener('click', (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLElement>('.due-item');
-    if (!button) return;
-    openDetail(button.dataset.leadId!);
+  function renderDueThisWeek() {
+    const active = allLeads.filter((l) => !l.lead_magnet_id && !l.archived_at);
+    const waiting = active.filter((l) => (l.status ?? 'new') === 'new').sort((a, b) => a.created_at.localeCompare(b.created_at));
+    replySection.hidden = currentView !== 'leads' || waiting.length === 0;
+    document.getElementById('reply-count')!.textContent = `${waiting.length} ${waiting.length === 1 ? 'person' : 'people'} waiting`;
+    replyList.innerHTML = groupHtml('reply', waiting.map((l) => groupRow(l, `Waiting ${waited(l.created_at)}`, 'warn', `Reached out ${mdy(l.created_at)}`, 'Reply', true)));
+
+    const today = dayFromNow(0);
+    const contacted = active.filter((l) => l.status === 'contacted');
+    // Someone who only downloaded a guide shows here if a reminder was set for them.
+    const due = allLeads.filter((l) => !l.archived_at && (l.status === 'contacted' || (l.lead_magnet_id && !TERMINAL_LEAD_STATUSES.includes(l.status ?? 'new')))).filter((l) => l.follow_up_date && l.follow_up_date <= dayFromNow(7)).sort((a, b) => a.follow_up_date!.localeCompare(b.follow_up_date!));
+    const noReminder = contacted.filter((l) => !l.follow_up_date).length;
+    const dueNow = due.filter((l) => l.follow_up_date! <= today).length;
+    dueSection.hidden = currentView !== 'leads' || (due.length === 0 && noReminder === 0);
+    document.getElementById('i-due-count')!.textContent = [dueNow ? `${dueNow} due` : 'None due today', due.length > dueNow ? `${due.length - dueNow} coming up this week` : ''].filter(Boolean).join(', ');
+    dueList.innerHTML = groupHtml('due', due.map((l) => {
+      const d = l.follow_up_date!;
+      return groupRow(l, d < today ? `Overdue, was due ${mdy(d)}` : d === today ? 'Due today' : `Due ${mdy(d)}`, d < today ? 'bad' : d === today ? 'warn' : '', `Reached out ${mdy(l.created_at)}`, 'Follow up', false);
+    }));
+    const none = document.getElementById('due-none')!;
+    none.hidden = noReminder === 0;
+    none.innerHTML = noReminder
+      ? `${noReminder} ${noReminder === 1 ? 'person' : 'people'} you've contacted ${noReminder === 1 ? 'has' : 'have'} no reminder set. <button type="button" class="a-link" id="see-contacted">See everyone you've contacted</button>`
+      : '';
+    document.getElementById('iq-all')!.hidden = replySection.hidden && dueSection.hidden;
+    applyCounselorMode();
+  }
+  [replyList, dueList].forEach((list) =>
+    list.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const more = target.closest<HTMLElement>('[data-more]');
+      if (more) {
+        const key = more.dataset.more as 'reply' | 'due';
+        expanded[key] = !expanded[key];
+        renderDueThisWeek();
+        return;
+      }
+      const open = target.closest<HTMLElement>('[data-open]');
+      if (open) openDetail(open.dataset.open!);
+    })
+  );
+  document.getElementById('due-none')!.addEventListener('click', (event) => {
+    if (!(event.target as HTMLElement).closest('#see-contacted')) return;
+    statusFilter.value = 'contacted';
+    renderList();
+    document.getElementById('i-pipeline')!.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 
   // Status counts for the current view (and archived setting), which
@@ -661,7 +739,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       .map((lead) => {
         const counselor = lead.assigned_counselor_page_id ? (counselorNames.get(lead.assigned_counselor_page_id) ?? '').split(',')[0] : '';
         const contact = lead.email || lead.phone || '';
-        const today = new Date().toISOString().slice(0, 10);
+        const today = dayFromNow(0);
         const late = lead.follow_up_date && lead.follow_up_date < today && !TERMINAL_LEAD_STATUSES.includes(lead.status ?? 'new');
         const notes = noteCounts.get(lead.id) ?? 0;
         return `
@@ -670,12 +748,20 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
         <td class="i-hide-sm i-muted" data-practice-only>${counselor ? escapeHtml(counselor) : '<span class="i-faint">Not assigned</span>'}</td>
         <td class="i-hide-md i-muted">${escapeHtml(sourceLabel(lead))}</td>
         <td data-no-row-click>${renderStatusSelect(lead.id, lead.status)}</td>
-        <td class="i-hide-sm ${late ? 'i-late' : 'i-muted'}">${lead.follow_up_date ? shortDate(lead.follow_up_date) : ''}</td>
-        <td class="i-hide-md i-muted">${notes ? `<span class="i-notes-count">${notes}</span>` : ''}</td>
+        <td class="i-hide-sm iq-c-reminder ${late ? 'i-late' : 'i-muted'}">${lead.follow_up_date && !TERMINAL_LEAD_STATUSES.includes(lead.status ?? 'new') ? mdy(lead.follow_up_date) : ''}</td>
+        <td class="i-hide-md i-muted iq-c-notes">${notes ? `<span class="i-notes-count">${notes}</span>` : ''}</td>
         <td class="i-right" data-no-row-click data-practice-only><button type="button" class="actions-toggle i-more" data-lead-id="${lead.id}" aria-label="More actions for ${escapeHtml(lead.name || 'this inquiry')}">···</button></td>
       </tr>`;
       })
       .join('');
+    // A column with nothing in it is only noise.
+    const hideEmpty = (th: string, cells: string) => {
+      const tds = [...tableBody.querySelectorAll<HTMLElement>(cells)];
+      const empty = tds.every((td) => !td.textContent!.trim());
+      [document.getElementById(th)!, ...tds].forEach((el) => (el.hidden = empty));
+    };
+    hideEmpty('th-reminder', '.iq-c-reminder');
+    hideEmpty('th-notes', '.iq-c-notes');
     applyCounselorMode();
   }
 
@@ -849,15 +935,24 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
   // --- Archive / delete (shared by the row Actions menu and the detail view) ---
 
+  // On AWS a save returns the whole inquiry, including what the service
+  // changed itself (first contact time, status events); keep the list current.
+  function keepSaved(saved: unknown) {
+    if (!saved) return;
+    const lead = allLeads.find((l) => l.id === (saved as Lead).id);
+    if (lead) Object.assign(lead, saved);
+  }
+
   async function setArchived(leadId: string, archived: boolean): Promise<boolean> {
     const archivedAt = archived ? new Date().toISOString() : null;
-    const { error } = await supabase.from('leads').update({ archived_at: archivedAt }).eq('id', leadId);
+    const { data: saved, error } = await updateInquiry(leadId, { archived_at: archivedAt });
     if (error) {
-      window.alert('Could not update lead: ' + error.message);
+      window.alert('Could not update the inquiry: ' + error.message);
       return false;
     }
     const lead = allLeads.find((l) => l.id === leadId);
     if (lead) lead.archived_at = archivedAt;
+    keepSaved(saved);
     return true;
   }
 
@@ -872,9 +967,9 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     ) {
       return false;
     }
-    const { error } = await supabase.from('leads').delete().eq('id', leadId);
+    const { error } = await deleteInquiry(leadId);
     if (error) {
-      window.alert('Could not delete lead: ' + error.message);
+      window.alert('Could not delete the inquiry: ' + error.message);
       return false;
     }
     allLeads = allLeads.filter((l) => l.id !== leadId);
@@ -888,11 +983,6 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   const detailName = document.getElementById('detail-name')!;
   const detailSubmitted = document.getElementById('detail-submitted')!;
   const detailStatusContainer = document.getElementById('detail-status-container')!;
-  const detailEmail = document.getElementById('detail-email')!;
-  const detailPhone = document.getElementById('detail-phone')!;
-  const detailWebsite = document.getElementById('detail-website')!;
-  const detailCounselor = document.getElementById('detail-counselor')!;
-  const detailSessionFormat = document.getElementById('detail-session-format')!;
   const detailAssignedWrap = document.getElementById('detail-assigned-wrap')!;
   const detailAssignedSelect = document.getElementById('detail-assigned-select') as HTMLSelectElement;
   const detailAssignedStatus = document.getElementById('detail-assigned-status')!;
@@ -911,13 +1001,15 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       lead_source_detail: detailSourceDetail.value.trim() || null,
     };
     if (next.lead_source === lead.lead_source && next.lead_source_detail === lead.lead_source_detail) return;
-    const { error } = await supabase.from('leads').update(next).eq('id', lead.id);
+    const { data: saved, error } = await updateInquiry(lead.id, next);
     if (error) {
       detailSourceStatus.textContent = 'Could not save: ' + error.message;
       detailSourceStatus.className = 'text-xs text-red-600';
       return;
     }
     Object.assign(lead, next);
+    keepSaved(saved);
+    renderFacts(lead);
     detailSourceStatus.textContent = 'Saved.';
     detailSourceStatus.className = 'text-xs text-emerald-700';
   }
@@ -945,7 +1037,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     const lead = allLeads.find((l) => l.id === currentLeadId);
     if (!lead) return;
     const next = detailPartnerSelect.value || null;
-    const { error } = await supabase.from('leads').update({ referral_partner_id: next }).eq('id', lead.id);
+    const { data: saved, error } = await updateInquiry(lead.id, { referral_partner_id: next });
     if (error) {
       detailPartnerSelect.value = lead.referral_partner_id ?? '';
       detailPartnerStatus.textContent = 'Could not save: ' + error.message;
@@ -953,15 +1045,14 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       return;
     }
     lead.referral_partner_id = next;
+    keepSaved(saved);
+    renderFacts(lead);
     detailPartnerStatus.textContent = 'Saved.';
     detailPartnerStatus.className = 'mt-1 text-xs text-emerald-700';
   });
   detailSourceDetail.addEventListener('blur', saveLeadSource);
-  const detailSource = document.getElementById('detail-source')!;
   const detailMessage = document.getElementById('detail-message')!;
   const detailFollowUp = document.getElementById('detail-follow-up') as HTMLInputElement;
-  const saveFollowUpButton = document.getElementById('save-follow-up-button')!;
-  const clearFollowUpButton = document.getElementById('clear-follow-up-button')!;
   const followUpStatus = document.getElementById('follow-up-status')!;
   const notesList = document.getElementById('notes-list')!;
   const addNoteForm = document.getElementById('add-note-form') as HTMLFormElement;
@@ -970,7 +1061,44 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   const detailDeleteButton = document.getElementById('detail-delete-button')!;
   const detailArchivedBanner = document.getElementById('detail-archived-banner')!;
 
-  initStatusSelectHandler(detailStatusContainer, (leadId, newStatus) => {
+  // The facts beside the steps, read only; "Change details" opens the pickers.
+  function renderFacts(lead: Lead) {
+    const facts: [string, string][] = [];
+    const counselor = (id: string | null) => (id ? counselorNames.get(id) ?? '' : '');
+    if (counselorNames.size > 1 && !counselorMode) facts.push(['With counselor', counselor(lead.assigned_counselor_page_id) || 'Not assigned']);
+    facts.push(['Asked for', counselor(lead.preferred_counselor_page_id) || 'Anyone']);
+    facts.push(['Session format', lead.preferred_session_format ? SESSION_FORMAT_LABELS[lead.preferred_session_format] ?? lead.preferred_session_format : 'Either is fine']);
+    facts.push(['Heard about you from', (lead.lead_source ? leadSourceLabel(lead.lead_source) : 'Not answered') + (lead.lead_source_detail ? ` (${lead.lead_source_detail})` : '')]);
+    const partner = partnerOptions.find((p) => p.id === lead.referral_partner_id);
+    if (partner) facts.push(['Referral partner', partner.name + (lead.referral_ref_code ? ', through their link' : '')]);
+    // The page's own title, not its web address.
+    const page = lead.source_page && lead.source_page !== MANUAL_SOURCE ? pageTitles.get(lead.source_page.replace(/^\/|\/$/g, '')) : '';
+    facts.push(['Came in through', page ? `${sourceLabel(lead)} on "${page}"` : sourceLabel(lead)]);
+    if (isGoogleAdsLead(lead)) {
+      const ad = [lead.utm_campaign && `campaign "${lead.utm_campaign}"`, lead.utm_term && `search "${lead.utm_term}"`].filter(Boolean).join(', ');
+      facts.push(['Google ad', ad || 'Clicked one of your ads']);
+    }
+    facts.push(['Reached out', mdyTime(lead.created_at)]);
+    document.getElementById('detail-facts')!.innerHTML = facts.map(([label, value]) => `<div class="i-field"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join('');
+  }
+  const changeDetails = document.getElementById('change-details')!;
+  function showEdit(open: boolean) {
+    document.getElementById('detail-edit')!.hidden = !open;
+    changeDetails.setAttribute('aria-expanded', String(open));
+    changeDetails.textContent = open ? 'Close details' : 'Change details';
+  }
+  changeDetails.addEventListener('click', () => showEdit(changeDetails.getAttribute('aria-expanded') !== 'true'));
+
+  const noteToggle = document.getElementById('add-note-toggle')!;
+  function showNoteForm(open: boolean) {
+    addNoteForm.hidden = !open;
+    noteToggle.setAttribute('aria-expanded', String(open));
+    noteToggle.textContent = open ? 'Cancel' : 'Add a note';
+    if (open) noteTextField.focus();
+  }
+  noteToggle.addEventListener('click', () => showNoteForm(addNoteForm.hidden));
+
+  function afterStatusChange(leadId: string, newStatus: string) {
     const lead = allLeads.find((l) => l.id === leadId);
     if (lead) {
       lead.status = newStatus;
@@ -982,12 +1110,15 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       }
     }
     renderDueThisWeek();
-    if (lead) {
+    if (lead && currentLeadId === leadId) {
+      showClosing(false);
       renderAssignedHint(lead);
+      renderWork(lead);
       renderOutcome(lead);
       loadNotes(lead.id);
     }
-  });
+  }
+  initStatusSelectHandler(detailStatusContainer, afterStatusChange);
 
   // In a group practice, a Scheduled client with no counselor can't be
   // credited to anyone's caseload — say so right where it can be fixed.
@@ -996,6 +1127,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     if (lead.status === 'scheduled' && !lead.assigned_counselor_page_id && counselorNames.size > 1) {
       detailAssignedStatus.textContent = 'Assign a counselor so this new client counts toward their caseload.';
       detailAssignedStatus.className = 'mt-1 text-xs text-amber-700';
+      if (!counselorMode) showEdit(true);
     } else {
       detailAssignedStatus.textContent = '';
     }
@@ -1019,7 +1151,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     const previous = lead.assigned_counselor_page_id;
     const next = detailAssignedSelect.value || null;
     detailAssignedSelect.disabled = true;
-    const { error } = await supabase.from('leads').update({ assigned_counselor_page_id: next }).eq('id', lead.id);
+    const { data: saved, error } = await updateInquiry(lead.id, { assigned_counselor_page_id: next });
     detailAssignedSelect.disabled = false;
     if (error) {
       detailAssignedSelect.value = previous ?? '';
@@ -1028,7 +1160,10 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
       return;
     }
     lead.assigned_counselor_page_id = next;
+    keepSaved(saved);
+    renderFacts(lead);
     renderAssignedHint(lead);
+    renderScripts(lead);
     if (!detailAssignedStatus.textContent) {
       detailAssignedStatus.textContent = 'Saved.';
       detailAssignedStatus.className = 'mt-1 text-xs text-emerald-700';
@@ -1068,88 +1203,35 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
     detailName.textContent = lead.name || '(no name)';
     document.getElementById('i-detail-avatar')!.textContent = initials(lead.name);
-    detailSubmitted.textContent =
-      `Reached out ${relative(lead.created_at)} (${new Date(lead.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` +
-      (lead.auto_reply_sent_at ? ' · Automatic reply sent' : '');
     detailStatusContainer.innerHTML = renderStatusSelect(lead.id, lead.status);
-    detailEmail.innerHTML = lead.email ? `<a class="a-link" href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a>` : '<span class="i-faint">Not given</span>';
-    detailPhone.innerHTML = lead.phone ? `<a class="a-link" href="tel:${escapeHtml(lead.phone.replace(/[^\d+]/g, ''))}">${escapeHtml(lead.phone)}</a>` : '<span class="i-faint">Not given</span>';
-    detailWebsite.innerHTML = lead.existing_website_url
-      ? `<a href="${escapeHtml(lead.existing_website_url)}" target="_blank" rel="noopener" class="text-brand-primary hover:underline">${escapeHtml(lead.existing_website_url)}</a>`
-      : '—';
-    // Suppress the "— <page>" suffix when source_page IS the label itself
-    // (the MANUAL_SOURCE sentinel) — otherwise a manually-added lead would
-    // read "Manually added — Manually added".
-    const pageSuffix = lead.source_page && lead.source_page !== MANUAL_SOURCE ? ` (${lead.source_page})` : '';
-    detailSource.textContent = `${sourceLabel(lead)}${pageSuffix}`;
-    // Came through a referral partner's link or QR code (0084).
-    if (lead.referral_ref_code && lead.referral_partner_id) {
-      const partner = partnerOptions.find((p) => p.id === lead.referral_partner_id);
-      detailSource.textContent += ` · through ${partner ? partner.name : 'a referral partner'}'s referral link`;
-    }
-    const detailAd = document.getElementById('detail-ad')!;
-    const adParts = [lead.utm_campaign && `campaign "${lead.utm_campaign}"`, lead.utm_term && `keyword "${lead.utm_term}"`].filter(Boolean);
-    detailAd.classList.toggle('hidden', !isGoogleAdsLead(lead));
-    detailAd.textContent = `Clicked a Google ad${adParts.length ? `: ${adParts.join(', ')}` : ''}${lead.landing_page ? ` (landed on ${lead.landing_page})` : ''}`;
-    detailCounselor.textContent = lead.preferred_counselor_page_id
-      ? (counselorNames.get(lead.preferred_counselor_page_id) ?? 'Unknown')
-      : 'No preference (Help me choose)';
+    renderFacts(lead);
+    showEdit(false);
+    noteTextField.value = '';
+    showNoteForm(false);
     renderAssignedSelect(lead);
     detailSourceSelect.value = lead.lead_source ?? '';
     detailSourceDetail.value = lead.lead_source_detail ?? '';
     detailSourceStatus.textContent = '';
     renderPartnerSelect(lead);
-    detailSessionFormat.textContent = lead.preferred_session_format
-      ? (SESSION_FORMAT_LABELS[lead.preferred_session_format] ?? lead.preferred_session_format)
-      : 'No preference stated';
     detailMessage.textContent = lead.message?.trim() || 'No message.';
-    detailFollowUp.value = lead.follow_up_date ?? '';
+    workStatus.textContent = '';
     followUpStatus.textContent = '';
-    detailNextStep.value = lead.next_step ?? '';
-    nextStepStatus.textContent = '';
-    callStatus.textContent = '';
+    remindDateOpen = false;
+    markOutcome('');
+    showClosing(false);
+    pickedScript = '';
+    renderWork(lead);
     renderOutcome(lead);
     renderCameBack(lead);
-    renderScripts(lead);
     detailArchiveButton.textContent = lead.archived_at ? 'Unarchive' : 'Archive';
     detailArchivedBanner.classList.toggle('hidden', !lead.archived_at);
 
-    if (counselorMode) {
-      // Counselors can change status, follow-up, and notes only (0073).
-      detailSourceSelect.disabled = true;
-      detailSourceDetail.disabled = true;
-      detailAssignedWrap.classList.add('hidden');
-      detailPartnerWrap.classList.add('hidden');
-    }
     showDetail();
+    renderScripts(lead); // after showing, so the box can fit its words
+    window.scrollTo(0, 0);
     history.replaceState(null, '', `?lead=${leadId}`);
     await loadNotes(leadId);
   }
-
-  saveFollowUpButton.addEventListener('click', async () => {
-    if (!currentLeadId) return;
-    followUpStatus.textContent = 'Saving...';
-    followUpStatus.className = 'text-xs text-slate-500';
-    const { error } = await supabase
-      .from('leads')
-      .update({ follow_up_date: detailFollowUp.value || null })
-      .eq('id', currentLeadId);
-    if (error) {
-      followUpStatus.textContent = 'Could not save: ' + error.message;
-      followUpStatus.className = 'text-xs text-red-600';
-      return;
-    }
-    const lead = allLeads.find((l) => l.id === currentLeadId);
-    if (lead) lead.follow_up_date = detailFollowUp.value || null;
-    followUpStatus.textContent = 'Saved.';
-    followUpStatus.className = 'text-xs text-emerald-700';
-    renderDueThisWeek();
-  });
-
-  clearFollowUpButton.addEventListener('click', () => {
-    detailFollowUp.value = '';
-    saveFollowUpButton.click();
-  });
 
   function leadLink(id: string, label: string): string {
     return `<a class="a-link" href="?lead=${id}" data-open-lead="${id}">${escapeHtml(label)}</a>`;
@@ -1157,7 +1239,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
   function eventText(ev: LeadEvent): string {
     const d = ev.detail ?? {};
-    if (ev.kind === 'stage') return `Status: ${escapeHtml(STATUS_LABELS[d.from ?? 'new'] ?? d.from ?? '')} → ${escapeHtml(STATUS_LABELS[d.to ?? 'new'] ?? d.to ?? '')}`;
+    if (ev.kind === 'stage') return `Status changed to ${escapeHtml(STATUS_LABELS[d.to ?? 'new'] ?? d.to ?? '')}`;
     if (ev.kind === 'assigned') return d.to ? `With ${escapeHtml(counselorNames.get(d.to) ?? 'a counselor')}` : 'Counselor removed';
     if (ev.kind === 'call') return escapeHtml(CALL_LABELS[d.outcome ?? ''] ?? 'Called');
     if (ev.kind === 'came_back') return d.previous_lead_id && allLeads.some((l) => l.id === d.previous_lead_id) ? `Came back (${leadLink(d.previous_lead_id, 'earlier inquiry')})` : 'Came back';
@@ -1169,28 +1251,24 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   async function loadNotes(leadId: string) {
     notesList.innerHTML = '<div class="t-skel" style="height:56px"></div>';
     const lead = allLeads.find((l) => l.id === leadId);
-    const [notesRes, eventsRes] = await Promise.all([
-      supabase.from('lead_notes').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }),
-      supabase.from('lead_events').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }),
-    ]);
-    if (notesRes.error) {
-      notesList.innerHTML = `<p class="text-sm text-red-600">Could not load the timeline: ${escapeHtml(notesRes.error.message)}</p>`;
+    const timeline = await getTimeline(leadId);
+    if (timeline.error) {
+      notesList.innerHTML = `<p class="text-sm text-red-600">Could not load the history: ${escapeHtml(timeline.error.message)}</p>`;
       return;
     }
     if (currentLeadId !== leadId) return;
-    const notes = notesRes.data as LeadNote[];
+    const notes = timeline.data!.notes as unknown as LeadNote[];
     noteCounts.set(leadId, notes.length);
-    // Before migration 0081 the events table doesn't exist; show notes only.
-    const events = eventsRes.error ? [] : (eventsRes.data as LeadEvent[]);
+    const events = timeline.data!.events as unknown as LeadEvent[];
     const items: { at: string; html: string; note?: boolean }[] = [
       ...notes.map((n) => ({ at: n.created_at, html: `<p>${escapeHtml(n.note)}</p>`, note: true })),
       ...events.map((e) => ({ at: e.created_at, html: `<p>${eventText(e)}</p>` })),
     ];
     if (lead?.auto_reply_sent_at) items.push({ at: lead.auto_reply_sent_at, html: '<p>Automatic reply sent</p>' });
-    if (lead) items.push({ at: lead.created_at, html: `<p>Reached out${lead.source_page && lead.source_page !== MANUAL_SOURCE ? ` from ${escapeHtml(lead.source_page)}` : lead.source_page === MANUAL_SOURCE ? ' (added by hand)' : ''}</p>` });
+    if (lead) items.push({ at: lead.created_at, html: `<p>${lead.lead_magnet_id ? 'Downloaded a guide' : lead.source_page === MANUAL_SOURCE ? 'Added by hand' : 'Sent the contact form'}</p>` });
     items.sort((a, b) => b.at.localeCompare(a.at));
     notesList.innerHTML = items
-      .map((it) => `<div class="i-note${it.note ? '' : ' i-ev'}">${it.html}<small>${relative(it.at)}</small></div>`)
+      .map((it) => `<div class="i-note${it.note ? '' : ' i-ev'}">${it.html}<small>${mdyTime(it.at)}</small></div>`)
       .join('');
   }
 
@@ -1201,41 +1279,188 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     openDetail(a.dataset.openLead!);
   });
 
-  // --- Log a call (0081): outcome only, never what was said.
-  const callStatus = document.getElementById('call-status')!;
-  document.querySelectorAll<HTMLButtonElement>('[data-call]').forEach((button) => {
+  // --- What to do now: reach out, say how it went, set a reminder.
+  // Outcomes go in the history as an outcome only (0081), never what was said.
+  const workStatus = document.getElementById('work-status')!;
+  const workClosing = document.getElementById('work-closing')!;
+  const notBookingButton = document.getElementById('work-not-booking')!;
+  const remindDateWrap = document.getElementById('remind-date-wrap')!;
+  const remindChoices = document.getElementById('remind-choices')!;
+  let remindDateOpen = false;
+
+  function markOutcome(outcome: string) {
+    document.querySelectorAll<HTMLElement>('[data-contact]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.contact === outcome)));
+  }
+  function showClosing(open: boolean) {
+    workClosing.hidden = !open;
+    notBookingButton.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderWork(lead: Lead) {
+    const status = lead.status ?? 'new';
+    const first = (lead.name ?? '').trim().split(/\s+/)[0] || 'them';
+    const guide = Boolean(lead.lead_magnet_id);
+    const today = dayFromNow(0);
+    const due = lead.follow_up_date;
+    const closed = TERMINAL_LEAD_STATUSES.includes(status);
+
+    const line: [string, string] = guide && status === 'new'
+      ? [`Downloaded a guide ${mdy(lead.created_at)}`, '']
+      : status === 'new'
+        ? [`Waiting ${waited(lead.created_at)} for a reply`, 'warn']
+        : status === 'contacted'
+          ? !due ? ['Contacted, no reminder set', 'warn'] : due < today ? [`Follow-up overdue, was due ${mdy(due)}`, 'bad'] : due === today ? ['Follow up today', 'warn'] : [`Follow up on ${mdy(due)}`, '']
+          : [STATUS_LABELS[status] ?? status, status === 'scheduled' ? 'good' : ''];
+    detailSubmitted.innerHTML = `<span class="iq-when ${line[1]}">${escapeHtml(line[0])}</span>`;
+
+    document.getElementById('work-title')!.textContent = !closed ? 'What to do now' : status === 'scheduled' ? 'They booked' : "They didn't book";
+    document.getElementById('work-why')!.textContent = guide && !closed
+      ? 'They asked for a guide, not an appointment. A short, friendly email is plenty.'
+      : status === 'new'
+        ? "Reply today. Someone reaching out is ready to talk now, and a quick reply finds them while they're still looking."
+        : status === 'contacted'
+          ? 'Try once more. People get busy, and a friendly second message is often welcome.'
+          : status === 'scheduled'
+            ? 'Nothing left to do here. If something changes, change their status.'
+            : 'Pick the reason below while you remember it. If they come back, change their status.';
+    document.getElementById('work-steps')!.hidden = closed;
+
+    const oldStep = document.getElementById('old-next-step')!;
+    oldStep.hidden = !lead.next_step;
+    document.getElementById('old-next-step-text')!.textContent = lead.next_step ?? '';
+
+    const phone = lead.phone?.trim();
+    const email = lead.email?.trim();
+    document.getElementById('work-contact-title')!.textContent = `${phone && email ? 'Call or email' : phone ? 'Call' : email ? 'Email' : 'Reach out to'} ${first}`;
+    document.getElementById('work-contact')!.innerHTML =
+      (phone ? `<a class="a-btn i-btn a-btn-primary" href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ''))}">Call ${escapeHtml(phone)}</a>` : '') +
+      (email ? `<a class="a-btn i-btn${phone ? '' : ' a-btn-primary'}" href="mailto:${escapeHtml(email)}">Email ${escapeHtml(email)}</a>` : '') ||
+      '<span class="i-hint">No phone or email was given.</span>';
+
+    // Reminders only matter once someone has been in touch: until then the
+    // person stays at the top of the list.
+    const contacted = status === 'contacted';
+    document.getElementById('remind-wrap')!.hidden = !contacted;
+    document.getElementById('remind-why')!.textContent = contacted
+      ? 'If they haven\'t booked by then, they\'ll show up under "Follow up".'
+      : guide
+        ? 'First, pick how it went. Then you can set a reminder.'
+        : "First, pick how it went. We'll suggest a day.";
+    const options: [string, string][] = [['Tomorrow', dayFromNow(1)], ['In 2 days', dayFromNow(2)], ['Next week', dayFromNow(7)]];
+    const listed = options.some(([, d]) => d === due);
+    remindChoices.innerHTML =
+      options.map(([label, d]) => `<button type="button" class="a-btn i-btn" data-remind="${d}" aria-pressed="${d === due}">${label}${d === due ? ` (${mdy(d)})` : ''}</button>`).join('') +
+      `<button type="button" class="a-btn i-btn" id="remind-pick" aria-expanded="${remindDateOpen}" aria-pressed="${!!due && !listed}">${due && !listed ? mdy(due) : 'Pick a date'}</button>` +
+      (due ? '<button type="button" class="a-link" data-remind="">No reminder</button>' : '');
+    remindDateWrap.hidden = !remindDateOpen;
+    detailFollowUp.value = due ?? '';
+  }
+
+  async function saveReminder(date: string | null): Promise<boolean> {
+    const leadId = currentLeadId;
+    if (!leadId || !(await saveLeadFields({ follow_up_date: date }, followUpStatus))) return false;
+    renderDueThisWeek();
+    const lead = allLeads.find((l) => l.id === leadId);
+    if (lead && currentLeadId === leadId) renderWork(lead);
+    followUpStatus.textContent = date ? `Saved. We'll remind you on ${mdy(date)}.` : 'Saved. No reminder set.';
+    return true;
+  }
+  remindChoices.addEventListener('click', async (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('button');
+    if (!button) return;
+    if (button.id === 'remind-pick') {
+      remindDateOpen = !remindDateOpen;
+      button.setAttribute('aria-expanded', String(remindDateOpen));
+      remindDateWrap.hidden = !remindDateOpen;
+      if (remindDateOpen) detailFollowUp.focus();
+      return;
+    }
+    remindDateOpen = false;
+    await saveReminder(button.dataset.remind || null);
+  });
+  detailFollowUp.addEventListener('change', () => {
+    // Typing a year goes through values like 0002; wait for a real date.
+    if (detailFollowUp.value && detailFollowUp.value < '2020-01-01') return;
+    saveReminder(detailFollowUp.value || null);
+  });
+
+  // Suggested reminder (Luke, 12/28/2026): 2 days after a try, a week after
+  // talking. A reminder already set for a later day is left alone.
+  const REMIND_AFTER: Record<string, number> = { no_answer: 2, voicemail: 2, emailed: 2, talked: 7 };
+  const outcomeButtons = document.querySelectorAll<HTMLButtonElement>('#work-outcomes button, #work-closing button');
+  const lockOutcomes = (locked: boolean) => outcomeButtons.forEach((b) => (b.disabled = locked));
+
+  document.querySelectorAll<HTMLButtonElement>('[data-contact]').forEach((button) => {
     button.addEventListener('click', async () => {
       if (!currentLeadId) return;
       const leadId = currentLeadId;
+      const outcome = button.dataset.contact!;
+      lockOutcomes(true);
+      workStatus.textContent = 'Saving...';
       const { data: userData } = await supabase.auth.getUser();
-      button.disabled = true;
-      const { error } = await supabase.from('lead_events').insert({
-        lead_id: leadId,
-        kind: 'call',
-        detail: { outcome: button.dataset.call },
-        created_by: userData.user?.id ?? null,
-      });
-      button.disabled = false;
+      const { error } = await logCall(leadId, outcome, userData.user?.id ?? null);
+      lockOutcomes(false);
       if (error) {
-        callStatus.textContent = 'Could not log the call: ' + error.message;
+        workStatus.textContent = 'Could not save: ' + error.message;
         return;
       }
-      callStatus.textContent = '';
-      // A call moves a Waiting inquiry to Contacted (database trigger).
+      // The first contact moves a Waiting inquiry to Contacted (database trigger).
       const lead = allLeads.find((l) => l.id === leadId);
-      if (lead) {
-        if (!lead.status || lead.status === 'new') lead.status = 'contacted';
-        lead.first_contacted_at = lead.first_contacted_at ?? new Date().toISOString();
-        if (currentLeadId === leadId) detailStatusContainer.innerHTML = renderStatusSelect(lead.id, lead.status);
-      }
+      if (!lead) return;
+      if (!lead.status || lead.status === 'new') lead.status = 'contacted';
+      lead.first_contacted_at = lead.first_contacted_at ?? new Date().toISOString();
       renderDueThisWeek();
-      await loadNotes(leadId);
+      if (currentLeadId !== leadId) return;
+      showClosing(false);
+      detailStatusContainer.innerHTML = renderStatusSelect(lead.id, lead.status);
+      renderWork(lead);
+      markOutcome(outcome);
+      workStatus.textContent = `Saved: ${CALL_LABELS[outcome]}.`;
+      const suggested = dayFromNow(REMIND_AFTER[outcome]);
+      if (!lead.lead_magnet_id && lead.status === 'contacted' && (!lead.follow_up_date || lead.follow_up_date < suggested)) await saveReminder(suggested);
+      if (currentLeadId === leadId) await loadNotes(leadId);
     });
   });
 
-  // --- Next step and outcome (0081).
-  const detailNextStep = document.getElementById('detail-next-step') as HTMLInputElement;
-  const nextStepStatus = document.getElementById('next-step-status')!;
+  async function closeAs(status: string) {
+    if (!currentLeadId) return;
+    const leadId = currentLeadId;
+    lockOutcomes(true);
+    workStatus.textContent = 'Saving...';
+    const { data: saved, error } = await updateInquiry(leadId, { status });
+    lockOutcomes(false);
+    if (error) {
+      workStatus.textContent = 'Could not save: ' + error.message;
+      return;
+    }
+    workStatus.textContent = '';
+    keepSaved(saved);
+    if (currentLeadId === leadId) detailStatusContainer.innerHTML = renderStatusSelect(leadId, status);
+    afterStatusChange(leadId, status);
+  }
+  document.getElementById('work-booked')!.addEventListener('click', () => closeAs('scheduled'));
+  notBookingButton.addEventListener('click', () => showClosing(workClosing.hidden));
+  document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach((b) => b.addEventListener('click', () => closeAs(b.dataset.close!)));
+
+  // The old typed "Next step" (0081) shows until it's moved into the notes.
+  document.getElementById('old-next-step-done')!.addEventListener('click', async () => {
+    const leadId = currentLeadId;
+    const lead = allLeads.find((l) => l.id === leadId);
+    if (!leadId || !lead?.next_step) return;
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await addNote(leadId, `Next step: ${lead.next_step}`, userData.user?.id ?? null);
+    if (error) {
+      window.alert('Could not move it to notes: ' + error.message);
+      return;
+    }
+    if (await saveLeadFields({ next_step: null }, workStatus)) workStatus.textContent = '';
+    if (currentLeadId === leadId) {
+      renderWork(lead);
+      await loadNotes(leadId);
+    }
+  });
+
+  // --- Why they didn't book (0081).
   const outcomeWrap = document.getElementById('detail-outcome-wrap')!;
   const outcomeReason = document.getElementById('detail-outcome-reason') as HTMLSelectElement;
   const outcomeNote = document.getElementById('detail-outcome-note') as HTMLInputElement;
@@ -1247,32 +1472,26 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     if (!currentLeadId) return false;
     const leadId = currentLeadId;
     statusEl.textContent = 'Saving...';
-    const { error } = await supabase.from('leads').update(fields).eq('id', leadId);
+    const { data: saved, error } = await updateInquiry(leadId, fields);
     if (error) {
       statusEl.textContent = 'Could not save: ' + error.message;
       return false;
     }
     const lead = allLeads.find((l) => l.id === leadId);
     if (lead) Object.assign(lead, fields);
+    keepSaved(saved);
     statusEl.textContent = 'Saved.';
     return true;
   }
 
-  detailNextStep.addEventListener('change', () => {
-    const value = detailNextStep.value.trim() || null;
-    const lead = allLeads.find((l) => l.id === currentLeadId);
-    if (lead && (lead.next_step ?? null) === value) return;
-    saveLeadFields({ next_step: value }, nextStepStatus);
-  });
-
   function renderOutcome(lead: Lead) {
     const closedWithoutBooking = lead.status === 'referred' || lead.status === 'withdrawn';
-    outcomeWrap.classList.toggle('hidden', !closedWithoutBooking);
+    outcomeWrap.hidden = !closedWithoutBooking;
     outcomeReason.value = lead.outcome_reason ?? '';
     outcomeNote.value = lead.outcome_note ?? '';
-    checkBackWrap.classList.toggle('hidden', lead.status !== 'withdrawn');
+    checkBackWrap.hidden = lead.status !== 'withdrawn';
     checkBack.value = lead.check_back_date ?? '';
-    outcomeStatus.textContent = closedWithoutBooking && !lead.outcome_reason ? 'Pick a reason: it shows in Inquiry trends.' : '';
+    outcomeStatus.textContent = '';
   }
 
   outcomeReason.addEventListener('change', () => saveLeadFields({ outcome_reason: outcomeReason.value || null }, outcomeStatus));
@@ -1285,7 +1504,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     const earlier = lead.previous_lead_id ? allLeads.find((l) => l.id === lead.previous_lead_id) : null;
     const later = allLeads.filter((l) => l.previous_lead_id === lead.id);
     const parts: string[] = [];
-    const when = (l: Lead) => new Date(l.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const when = (l: Lead) => mdy(l.created_at);
     if (earlier) parts.push(`Came back. Earlier inquiry: ${leadLink(earlier.id, when(earlier))} (${escapeHtml(STATUS_LABELS[earlier.status ?? 'new'] ?? '')})`);
     for (const l of later) parts.push(`Reached out again: ${leadLink(l.id, when(l))}`);
     el.innerHTML = parts.join('<br>');
@@ -1304,7 +1523,8 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   let practiceName = '';
   let practicePhone = '';
   let myName = '';
-  const scriptSelect = document.getElementById('script-select') as HTMLSelectElement;
+  let pickedScript = '';
+  const scriptChoices = document.getElementById('script-choices')!;
   const scriptText = document.getElementById('script-text') as HTMLTextAreaElement;
   const scriptStatus = document.getElementById('script-status')!;
 
@@ -1322,19 +1542,27 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   function renderScripts(lead: Lead) {
     const card = document.getElementById('scripts-card')!;
     card.classList.toggle('hidden', scripts.length === 0 && counselorMode);
-    const previous = scriptSelect.value;
-    scriptSelect.innerHTML = scripts.length
-      ? scripts.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')
-      : '<option value="">No scripts yet</option>';
-    if (scripts.some((s) => s.id === previous)) scriptSelect.value = previous;
-    const script = scripts.find((s) => s.id === scriptSelect.value);
+    // Start with the words that fit: a first reply, or a second try.
+    const suggested = lead.status === 'contacted' ? scripts.find((s) => /second|follow/i.test(s.name)) : undefined;
+    const script = scripts.find((s) => s.id === pickedScript) ?? suggested ?? scripts[0];
+    pickedScript = script?.id ?? '';
+    scriptChoices.innerHTML = scripts.length
+      ? scripts.map((s) => `<button type="button" class="a-btn i-btn" data-script="${s.id}" aria-pressed="${s.id === pickedScript}">${escapeHtml(s.name)}</button>`).join('')
+      : '<span class="i-hint">No scripts yet. Add the words you send most often.</span>';
+    scriptText.hidden = !script;
+    document.getElementById('copy-script-button')!.hidden = !script;
     scriptText.value = script ? fillScript(script.body, lead) : '';
+    scriptText.style.height = 'auto';
+    if (scriptText.offsetParent) scriptText.style.height = `${scriptText.scrollHeight + 2}px`;
     scriptStatus.textContent = '';
   }
 
-  scriptSelect.addEventListener('change', () => {
+  scriptChoices.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-script]');
     const lead = allLeads.find((l) => l.id === currentLeadId);
-    if (lead) renderScripts(lead);
+    if (!button || !lead) return;
+    pickedScript = button.dataset.script!;
+    renderScripts(lead);
   });
 
   document.getElementById('copy-script-button')!.addEventListener('click', async () => {
@@ -1439,16 +1667,13 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     if (!noteText) return;
 
     const { data: userData } = await supabase.auth.getUser();
-    const { error } = await supabase.from('lead_notes').insert({
-      lead_id: currentLeadId,
-      note: noteText,
-      created_by: userData.user?.id ?? null,
-    });
+    const { error } = await addNote(currentLeadId, noteText, userData.user?.id ?? null);
     if (error) {
       window.alert('Could not add note: ' + error.message);
       return;
     }
     noteTextField.value = '';
+    showNoteForm(false);
     await loadNotes(currentLeadId);
   });
 
@@ -1500,7 +1725,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
 
     const submitButton = addLeadForm.querySelector('button[type="submit"]') as HTMLButtonElement;
     submitButton.disabled = true;
-    const { data, error } = await supabase.from('leads').insert(payload).select().single();
+    const { data, error } = await createInquiry(payload);
     submitButton.disabled = false;
 
     if (error) {
@@ -1513,7 +1738,7 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
     // Jump straight into the new lead's detail view — the most likely
     // next step right after manually adding one is adding a note or
     // setting a follow-up date.
-    openDetail(data.id);
+    openDetail(data!.id);
   });
 
   async function loadLeadMagnets() {
@@ -1528,25 +1753,20 @@ import { LEAD_SOURCES } from '../../lib/leadSource';
   }
 
   async function loadCounselors() {
-    const { data } = await supabase.from('pages').select('id, title').eq('page_type', 'Counselor Profile');
-    counselorNames = new Map((data ?? []).map((p) => [p.id, p.title]));
+    const { data } = await supabase.from('pages').select('id, title, slug, page_type');
+    counselorNames = new Map((data ?? []).filter((p) => p.page_type === 'Counselor Profile').map((p) => [p.id, p.title]));
+    pageTitles = new Map((data ?? []).map((p) => [p.slug ?? '', p.title]));
   }
 
   async function loadNoteCounts() {
-    const { data } = await supabase.from('lead_notes').select('lead_id');
-    noteCounts = new Map();
-    for (const row of (data as { lead_id: string }[]) ?? []) {
-      noteCounts.set(row.lead_id, (noteCounts.get(row.lead_id) ?? 0) + 1);
-    }
+    noteCounts = await loadInquiryNoteCounts();
   }
 
   let myPageId: string | null = null;
   async function loadLeads() {
-    let query = supabase.from('leads').select('*').order('created_at', { ascending: false });
-    if (counselorMode && myPageId) query = query.eq('assigned_counselor_page_id', myPageId);
-    const { data, error } = await query;
+    const { data, error } = await listInquiries({ counselorPageId: counselorMode ? myPageId : null });
     if (error) {
-      leadsCount.textContent = 'Could not load leads: ' + error.message;
+      leadsCount.textContent = 'Could not load inquiries: ' + error.message;
       return;
     }
     allLeads = data as Lead[];

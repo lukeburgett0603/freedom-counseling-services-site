@@ -759,18 +759,18 @@ export const STEP_LIBRARY: LibraryStep[] = [
     kind: 'data',
     impact: 3,
     minutes: 10,
-    title: 'Give every open inquiry a next step',
-    why: 'An inquiry with no next step is the easiest one to lose. One line ("call back Tuesday") keeps it moving.',
+    title: 'Set a reminder for every open inquiry',
+    why: 'Someone you\'ve contacted with no reminder is the easiest person to lose. A date keeps them from slipping.',
     howTo: [
-      'Open Inquiries and filter to Contacted.',
-      'For each one, write the next step and pick a follow-up date.',
-      'If they decided not to book, mark why and choose a check-back date.',
+      'Open Inquiries. Under "Follow up", click "See everyone you\'ve contacted".',
+      'Open each person with no reminder and pick a day in step 3.',
+      'If they decided not to come, click "They won\'t be booking" and pick the reason.',
     ],
     link: { href: '/admin/crm', text: 'Open Inquiries' },
-    clearHint: 'Add a next step or follow-up date to each contacted inquiry.',
+    clearHint: 'Set a reminder for each person you\'ve contacted.',
     open: (f) =>
       f.openWithoutNextStep
-        ? { title: `Give ${f.openWithoutNextStep} open ${f.openWithoutNextStep === 1 ? 'inquiry' : 'inquiries'} a next step` }
+        ? { title: `Set a reminder for ${f.openWithoutNextStep} open ${f.openWithoutNextStep === 1 ? 'inquiry' : 'inquiries'}` }
         : null,
   },
   {
@@ -784,11 +784,11 @@ export const STEP_LIBRARY: LibraryStep[] = [
     why: 'Knowing which source brings clients (Google, a partner, a directory) tells you where to spend your next hour. No more marketing guesswork.',
     howTo: [
       'Open Inquiries and filter to Scheduled.',
-      'For each one with no source, ask or check your intake notes, then set "How did they hear about you?".',
+      'For each one with no source, ask or check your intake notes, then set "Heard about you from".',
       'Add the partner\'s name when it was a referral, so the partner gets credit.',
     ],
     link: { href: '/admin/crm', text: 'Open Inquiries' },
-    clearHint: 'Set "How did they hear about you?" on each new client.',
+    clearHint: 'Set "Heard about you from" on each new client.',
     open: (f) =>
       f.clientsMissingSource
         ? { title: `Mark where ${f.clientsMissingSource} new ${f.clientsMissingSource === 1 ? 'client' : 'clients'} came from` }
@@ -1265,7 +1265,7 @@ export function planEntries(f: StepFacts, status: Map<string, StepStatusRow>, to
 export const MOVE_HOWTO: Record<string, string[]> = {
   reply: [
     'Call or email them today. A short, warm reply is better than a perfect one later.',
-    'Use a reply script from Inquiries if you want a starting point.',
+    'Open the inquiry for words you can use, if you want a starting point.',
     'Check it off once you\'ve reached out. Your reply time is counted from then.',
   ],
   book: [
@@ -1274,9 +1274,9 @@ export const MOVE_HOWTO: Record<string, string[]> = {
     'Check it off when it\'s on the calendar. They\'re added to the caseload.',
   ],
   followup: [
-    'Open the inquiry and read your last note and next step.',
+    'Open the inquiry and read the history.',
     'Reach out the way they prefer (call, text or email).',
-    'Write the new next step, or mark them scheduled or not ready.',
+    'Click how it went, and we\'ll suggest the next reminder.',
   ],
   partner: [
     'Open their record and read your last note.',

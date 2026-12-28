@@ -201,11 +201,9 @@ function buildMoves(d: TodayData, today: string): Move[] {
       id: `s-${l.id}`,
       leadId: l.id,
       title: `Book ${nameOf(l)}'s first session`,
-      sub: l.next_step
-        ? `Next: ${l.next_step}. Check it off when the first session is on the calendar.`
-        : l.follow_up_date
+      sub: l.follow_up_date
           ? 'Contacted. Check it off when the first session is on the calendar.'
-          : 'Contacted, with no next step yet. Open it and add one.',
+          : 'Contacted, with no reminder set. Open it and pick a day.',
       tag: 'Get booked',
       link: `${crm}?lead=${l.id}`,
       linkText: 'Open',
@@ -215,7 +213,7 @@ function buildMoves(d: TodayData, today: string): Move[] {
   // Local calendar day (was UTC, which flipped to tomorrow in the evening).
   for (const l of leads.filter((x) => x.follow_up_date && x.follow_up_date <= today && !['scheduled', 'referred', 'withdrawn', 'new'].includes(x.status ?? '')).slice(0, 2)) {
     if (moves.some((m) => m.id.endsWith(l.id))) continue;
-    moves.push({ id: `f-${l.id}`, title: `Follow up with ${nameOf(l)}`, sub: (l.follow_up_date! < today ? `Follow-up was due ${new Date(l.follow_up_date! + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Follow-up due today') + (l.next_step ? `: ${l.next_step}` : ''), tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
+    moves.push({ id: `f-${l.id}`, title: `Follow up with ${nameOf(l)}`, sub: (l.follow_up_date! < today ? `Follow-up was due ${new Date(l.follow_up_date! + 'T12:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}` : 'Follow-up due today'), tag: 'Get booked', link: `${crm}?lead=${l.id}`, linkText: 'Open' });
   }
   // Withdrawn inquiries with a check-back date that has arrived (0081).
   for (const l of leads.filter((x) => x.status === 'withdrawn' && x.check_back_date && x.check_back_date <= today).slice(0, 2)) {
