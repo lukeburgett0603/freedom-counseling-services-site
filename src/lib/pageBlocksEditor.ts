@@ -33,6 +33,27 @@ export function hasDesignedBlocks(page: BlocksPage): boolean {
   return !!design && (DESIGN_BLOCKS[design]?.length ?? 0) > 0;
 }
 
+/** Privacy, Terms and the like: one text (pages.copy) in the legal design. */
+export function isLegalPage(page: BlocksPage): boolean {
+  return designIdFor(page as never) === 'legal';
+}
+
+// Page kinds the Page Builder has frameworks for.
+const FRAMEWORK_TYPES = ['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'];
+// Articles have their own screen, and AI info is built from the practice's data.
+const NOT_IN_BUILDER_TYPES = ['Blog Post', 'Blog Index'];
+
+/**
+ * One editor (Luke, 12/27 and 12/28/2026): which pages open in the Page
+ * Builder. Every page with a design does; page kinds without a framework yet
+ * open for their words only. A page with neither stays in the old editor.
+ */
+export function opensInPageBuilder(page: BlocksPage & { framework?: string | null; status?: string }): boolean {
+  if (NOT_IN_BUILDER_TYPES.includes(page.page_type) || page.slug === 'ai-info') return false;
+  if (hasDesignedBlocks(page) || isLegalPage(page)) return true;
+  return FRAMEWORK_TYPES.includes(page.page_type) && (!!page.framework || page.status === 'placeholder');
+}
+
 export function initPageBlocksEditor(opts: { canEdit: boolean }): PageBlocksEditor {
   const { canEdit } = opts;
   const actions = document.getElementById('pt-actions')!;

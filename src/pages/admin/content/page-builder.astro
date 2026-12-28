@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
+import RichTextEditor from '../../../components/RichTextEditor.astro';
 ---
 
 <AdminLayout title="Page Builder | Admin" current="content-page-copy">
@@ -18,6 +19,15 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
        look (Luke, 12/27/2026). Moved into step 3 by pageBuilderEditor.ts. -->
   <div id="pb-legacy-src" hidden>
     <div id="pb-legacy-editor"><PageBlocksEditor /></div>
+    <!-- Legal pages (privacy, terms): one text, pages.copy. -->
+    <div id="pb-legal-editor">
+      <p class="i-hint">These are standard pages. Have a lawyer review the wording, and update the date in the text when you change it.</p>
+      <RichTextEditor id="pb-legal-copy" />
+      <div class="pb-faq-actions">
+        <button type="button" class="a-btn a-btn-primary" id="pb-legal-save">Save and publish</button>
+        <span class="i-hint" id="pb-legal-status" role="status"></span>
+      </div>
+    </div>
     <!-- Earlier versions of this page's words (migration 0101), wired in
          lib/pageWordHistory.ts. -->
     <details id="words-history" class="t-card wh" hidden>

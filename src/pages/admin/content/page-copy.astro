@@ -33,7 +33,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     <section>
       <div class="t-card p-pick" id="p-pick" hidden>
         <h2>Pick a page</h2>
-        <p class="i-hint">Choose a page on the left to change its words. The homepage, service pages and counselor pages open in the Page Builder.</p>
+        <p class="i-hint">Choose a page on the left to change its words. It opens in the Page Builder.</p>
       </div>
       <div class="t-card p-head" id="p-head" hidden>
         <div>
@@ -783,7 +783,7 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
   import { VALUE_ADD_ICON_NAMES } from '../../../lib/icons';
   import { withBase } from '../../../lib/url';
   import { designIdFor } from '../../../designs/site';
-  import { initPageBlocksEditor, hasDesignedBlocks, type PageBlocksEditor } from '../../../lib/pageBlocksEditor';
+  import { initPageBlocksEditor, hasDesignedBlocks, opensInPageBuilder, type PageBlocksEditor } from '../../../lib/pageBlocksEditor';
   import { initPageWordHistory } from '../../../lib/pageWordHistory';
 
   type ContentPage = {
@@ -982,15 +982,12 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
     builder.href = withBase(`/admin/content/page-builder/?page=${page.id}`);
   }
 
-  // One editor (Luke, 12/27/2026): the homepage, service pages and counselor
-  // pages are edited in the Page Builder, which opens on "Write each section".
-  // Only pages it can't build yet (and pages with no design or framework)
-  // still open here.
+  // One editor (Luke, 12/27/2026): pages are edited in the Page Builder, which
+  // opens on "Write each section". Only pages with no design or framework, and
+  // AI info, still open here (opensInPageBuilder in lib/pageBlocksEditor.ts).
   const BUILDER_TYPES = ['Homepage', 'Service Hub', 'Service Page', 'Counselor Profile'];
   function opensInBuilder(p: ContentPage): boolean {
-    if (!BUILDER_TYPES.includes(p.page_type)) return false;
-    const extra = p as unknown as { framework?: string | null; status?: string };
-    return !!extra.framework || extra.status === 'placeholder' || hasDesignedBlocks(p as never);
+    return opensInPageBuilder(p as never);
   }
   const builderUrl = (p: ContentPage) => withBase(`/admin/content/page-builder/?page=${p.id}`);
 
