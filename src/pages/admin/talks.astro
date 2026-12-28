@@ -323,17 +323,15 @@ import {
   .tb-title {
     flex: 1;
     min-width: 0;
-    padding: 6px 0;
-    border: 0;
-    border-bottom: 1px solid transparent;
-    background: transparent;
+    margin-left: -9px;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     color: var(--a-fg);
     font: 600 22px var(--a-font);
   }
-  .tb-title:hover,
-  .tb-title:focus {
-    border-bottom-color: var(--a-line2);
-    outline: none;
+  .tb-title:not(:hover, :focus) {
+    background: transparent !important;
   }
   .tb-edit {
     min-width: 0;
@@ -538,7 +536,7 @@ import {
   }
   .tb-min input,
   .tb-inline input[type='number'],
-  #tb-attendance {
+  :where(#tb-attendance) {
     width: 72px;
     padding: 7px 10px;
     border: 1px solid var(--a-line2);

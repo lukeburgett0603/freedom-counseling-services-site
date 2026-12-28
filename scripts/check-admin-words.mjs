@@ -86,6 +86,28 @@ for (const file of FILES) {
     }
   });
 }
+
+// Text boxes share one hover and focus style, at the end of admin.css. A
+// screen's own rule once turned the outline white, so the box vanished when
+// you pointed at it (Luke, 12/28/2026).
+let boxRules = 0;
+const boxNames = new Set();
+for (const file of FILES) {
+  for (const [, attrs] of readFileSync(file, 'utf8').matchAll(/<(?:input|textarea|select)\b([^>]*)>/g)) {
+    if (/type="(checkbox|radio|file|submit|button|range|color|hidden)"/.test(attrs)) continue;
+    for (const c of (attrs.match(/class="([^"$]*)/)?.[1] ?? '').split(/\s+/)) if (/^[\w-]+$/.test(c)) boxNames.add(c);
+  }
+}
+for (const file of [...FILES, join(ROOT, 'src/styles/admin.css')]) {
+  readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+    if (line.startsWith(':is(.a-view, .a-auth)')) return;
+    if (/(?:\b(?:input|textarea|select)\b|-input\b)[^\s,{():]*:(?:hover|focus)(?![\w-])/.test(line) || [...line.matchAll(/\.([\w-]+):(?:hover|focus)(?![\w-])/g)].some((m) => boxNames.has(m[1]))) {
+      boxRules++;
+      console.error(`${file.replace(ROOT, '')}:${i + 1}  text box :hover or :focus rule. Use the shared one at the end of admin.css.`);
+    }
+  });
+}
+if (boxRules) process.exit(1);
 if (problems) {
   console.error(`\n${problems} jargon phrase(s) on admin screens. Use plain words (see the plan, step 2).`);
   process.exit(1);

@@ -145,13 +145,11 @@ const sections = (defs: BlockDef[]) => {
   .pt-field > label, .pt-label { font-weight: 600; font-size: 0.9rem; color: var(--a-fg); }
   :global(.a-view .pt-input) { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--a-line2); border-radius: 8px; padding: 9px 11px; background: var(--a-field); color: var(--a-fg); font: 14px/1.5 var(--a-font); }
   :global(.a-view textarea.pt-input) { min-height: 76px; resize: vertical; }
-  :global(.a-view .pt-input:hover) { border-color: var(--a-edge); }
-  :global(.a-view .pt-input:focus) { outline: none; border-color: var(--a-accent); box-shadow: 0 0 0 3px var(--a-accent-soft); }
   .pt-help { font-size: 0.8rem; color: var(--a-muted); }
   .pt-warn { font-size: 0.8rem; color: var(--a-warn); }
   .pt-choice { display: grid; gap: 8px; }
   .pt-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--a-line2); border-radius: 10px; background: var(--a-field); cursor: pointer; }
-  .pt-opt:hover { border-color: var(--a-edge); }
+  .pt-opt:hover { border-color: color-mix(in srgb, var(--a-accent) 60%, var(--a-line2)); }
   .pt-opt:has(input:checked) { border-color: var(--a-accent); background: var(--a-accent-soft); }
   .pt-opt:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--a-accent-soft); }
   .pt-opt input { margin-top: 3px; accent-color: var(--a-accent); }

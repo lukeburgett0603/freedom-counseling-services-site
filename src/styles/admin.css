@@ -218,11 +218,6 @@ html.cmc-admin :focus-visible {
 .a-input::placeholder {
   color: var(--a-faint);
 }
-.a-input:focus {
-  outline: none;
-  border-color: var(--a-accent);
-  box-shadow: 0 0 0 3px var(--a-accent-soft);
-}
 .a-btn {
   display: inline-flex;
   align-items: center;
@@ -4782,17 +4777,20 @@ html.cmc-admin [hidden] {
   min-width: 0;
 }
 .bp-title {
-  width: 100%;
-  padding: 2px 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  width: calc(100% + 18px);
+  margin-inline: -9px;
+  padding: 2px 8px !important;
+  border: 1px solid transparent;
+  border-radius: 9px;
   color: var(--a-fg);
   font: 500 26px/1.25 var(--a-font) !important;
   letter-spacing: -0.02em;
 }
-.bp-title:focus {
-  outline: none;
+/* The post's title and address look like text until you point at them. */
+.bp-title:not(:hover, :focus),
+.bp-slug input:not(:hover, :focus) {
+  border-color: transparent !important;
+  background: transparent !important;
 }
 .bp-slug {
   display: flex;
@@ -4808,14 +4806,10 @@ html.cmc-admin [hidden] {
   flex: 1;
   min-width: 0;
   padding: 3px 6px !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
+  border: 1px solid transparent;
+  border-radius: 6px;
   color: var(--a-muted);
   font-size: 12.5px !important;
-}
-.bp-slug input:hover,
-.bp-slug input:focus {
-  border-color: var(--a-line2) !important;
 }
 .bp-area {
   width: 100%;
@@ -5298,15 +5292,14 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
   max-width: 240px;
   padding: 3px 6px !important;
   margin-left: -7px;
-  border: 1px solid transparent !important;
-  background: transparent !important;
+  border: 1px solid transparent;
+  border-radius: 6px;
   color: var(--a-fg);
   font: 500 14px var(--a-font) !important;
 }
-.tm-name:hover,
-.tm-name:focus {
-  border-color: var(--a-line2) !important;
-  background: var(--a-raise) !important;
+.tm-name:not(:hover, :focus) {
+  border-color: transparent !important;
+  background: transparent !important;
 }
 .tm-name-ro {
   color: var(--a-fg);
@@ -5951,13 +5944,6 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 .a-view input::placeholder,
 .a-view textarea::placeholder {
   color: var(--a-faint);
-}
-.a-view input:focus,
-.a-view select:focus,
-.a-view textarea:focus {
-  outline: none;
-  border-color: var(--a-accent);
-  box-shadow: 0 0 0 3px var(--a-accent-soft);
 }
 .a-view select option {
   background: var(--a-raise);
@@ -7171,3 +7157,24 @@ html.cmc-admin[data-theme='light'] .bp-serp-t {
 
 /* Counselor settings: ages seen (Page Builder core facts, 0110). */
 .cs-ages { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 4px; }
+
+/* Text boxes and dropdowns, one behavior on every admin screen (Luke,
+   12/28/2026): pointing at one darkens its outline toward the accent and
+   tints it, so it reads as "click here to type"; clicking in turns the
+   outline solid accent with a soft ring. The outline must never fade on
+   hover. Screens don't write their own :hover or :focus for these
+   (scripts/check-admin-words.mjs fails the build if one does). */
+:is(.a-view, .a-auth) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select, [contenteditable='true']) {
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+:is(.a-view, .a-auth) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select, [contenteditable='true']):not(:disabled):not([readonly]):not(:focus):hover {
+  border-color: color-mix(in srgb, var(--a-accent) 60%, var(--a-line2));
+}
+:is(.a-view, .a-auth) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select:not(.status-select), [contenteditable='true']):not(:disabled):not([readonly]):not(:focus):hover {
+  background-color: color-mix(in srgb, var(--a-accent) 5%, var(--a-field));
+}
+:is(.a-view, .a-auth) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select, [contenteditable='true']):not(:disabled):focus {
+  outline: none;
+  border-color: var(--a-accent);
+  box-shadow: 0 0 0 3px var(--a-accent-soft);
+}
