@@ -5352,3 +5352,26 @@ sections or why they're in that order. Now (`PageBlocksEditor.astro`,
   template, since it used to name Kentucky and Indiana. Freedom keeps that line,
   marked FREEDOM-ONLY in its four blocks files. The counselor page's Faith
   heading default is also blank now, so an empty Faith section hides.
+
+## Saving and publishing articles (12/29/2026, no migration)
+
+Rules in `src/lib/articlePublishing.ts` (`npm run test:publishing`), shared by
+the Articles editor (`admin/blog.astro`) and the site build.
+
+- **A Google title or headline someone wrote is never replaced.** Only one we
+  made from the old title follows the title when it changes. New articles get
+  "<title> | <practice name>". `internal_links` and `nav_placement` are set
+  once, at creation. (Every save used to write "<title> | Blog"; it replaced
+  two of Freedom's approved titles.)
+- **A published article stays up while it's edited.** It has "Save changes",
+  no "Save draft"; "Take it off the website" asks first and turns it back into
+  a draft. A live article's date can't be moved into the future.
+- **A future date waits.** `getPublishedPages()` leaves the article out until
+  its date (Eastern time, `PRACTICE_TIME_ZONE`).
+  `.github/workflows/publish-due-articles.yml` checks each morning and runs
+  the deploy only when something due isn't live. Any other deploy that day
+  publishes it too. GitHub pauses scheduled workflows after 60 days without a
+  push to a public repo (it emails first; click Enable): the check is its own
+  file so the real deploy is never paused with it.
+- **A draft needs only a title.** Leaving with unsaved changes asks first.
+- "Today" is the practice's date, never UTC, which is tomorrow by evening.

@@ -156,6 +156,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
             <button id="save-draft-button" type="button" class="a-btn">Save draft</button>
           </div>
           <p id="post-form-status" class="i-hint" role="status"></p>
+          <button id="unpublish-button" type="button" class="a-link hidden bp-delete">Take it off the website</button>
           <button id="delete-post-button" type="button" class="a-link i-danger hidden bp-delete">Delete post</button>
         </section>
 
@@ -200,6 +201,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   import { triggerRebuild } from '../../lib/publishFunction';
   import { initUnsplashSearchModal, type UnsplashPhoto } from '../../lib/unsplashSearch';
   import { withBase } from '../../lib/url';
+  import { articleState, googleTitle, headline, practiceToday, saveProblem, usDate, type ArticleState } from '../../lib/articlePublishing';
   import {
     KIND_QUESTIONS,
     OPENING_MAX_WORDS,
@@ -224,6 +226,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     status: string;
     date_published: string | null;
     h1: string | null;
+    meta_title: string | null;
     meta_description: string | null;
     copy: string | null;
     key_takeaways: string[];
@@ -245,6 +248,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   const saveDraftButton = document.getElementById('save-draft-button')! as HTMLButtonElement;
   const publishButton = document.getElementById('publish-button')! as HTMLButtonElement;
   const deleteButton = document.getElementById('delete-post-button')! as HTMLButtonElement;
+  const unpublishButton = document.getElementById('unpublish-button')! as HTMLButtonElement;
   const notYourPostNote = document.getElementById('not-your-post-note')!;
   const planContextPanel = document.getElementById('plan-context-panel')!;
   const planContextTitle = document.getElementById('plan-context-title')!;
@@ -363,7 +367,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   let viewsBySlug: Map<string, number> | null = null;
   const normalizeSlug = (value: string) => value.replace(/^\/+|\/+$/g, '').toLowerCase();
   function viewsLabel(post: BlogPost): string {
-    if (!viewsBySlug || !isPublished(post)) return '';
+    if (!viewsBySlug || !isLive(post)) return '';
     const n = viewsBySlug.get(normalizeSlug(post.slug)) ?? 0;
     return `${n.toLocaleString()} view${n === 1 ? '' : 's'} in 30 days`;
   }
@@ -396,12 +400,11 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   // --- List (admin redesign): filter + search over the loaded posts ---
   let listFilter: 'all' | 'published' | 'draft' = 'all';
   const isPublished = (p: BlogPost) => p.status === 'content-complete';
+  const isLive = (p: BlogPost) => articleState(p) === 'live';
   const searchField = document.getElementById('bp-search') as HTMLInputElement;
 
   function postDate(p: BlogPost): string {
-    return p.date_published
-      ? new Date(p.date_published + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-      : 'No date';
+    return p.date_published ? usDate(p.date_published) : 'No date';
   }
 
   // The list shows 50 at a time. A new search or filter starts again at
@@ -454,8 +457,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     tableBody.innerHTML = pageRows
       .map((post) => {
         const img = post.images?.hero?.url;
-        const today = new Date().toISOString().slice(0, 10);
-        const scheduled = isPublished(post) && post.date_published && post.date_published > today;
+        const scheduled = articleState(post) === 'scheduled';
         const state = !isPublished(post) ? '<span class="bp-pill">Draft</span>' : scheduled ? '<span class="bp-pill bp-pill-s">Scheduled</span>' : '<span class="bp-pill bp-pill-p">Published</span>';
         return `<li class="bp-row" data-edit-id="${post.id}" tabindex="0">
           <span class="bp-thumb">${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" />` : `<span>${escapeHtml((post.title.trim()[0] ?? '?').toUpperCase())}</span>`}</span>
@@ -481,14 +483,33 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
   function renderState(post: BlogPost | null) {
     stateChip.innerHTML = !post
       ? '<span class="bp-pill">New post</span>'
+      : articleState(post) === 'scheduled'
+        ? `<span class="bp-pill bp-pill-s">Scheduled</span> <span class="i-hint">Goes live the morning of ${usDate(post.date_published!)}</span>`
       : isPublished(post)
         ? `<span class="bp-pill bp-pill-p">Published</span> <a class="a-link" href="${withBase('/' + post.slug.replace(/^\/+/, ''))}" target="_blank" rel="noopener">View post</a>`
         : '<span class="bp-pill">Draft</span>';
+    renderButtons();
   }
+
+  // The article being edited, as it was last saved (null for a new one).
+  const savedPost = () => posts.find((p) => p.id === editingId) ?? null;
+  const currentState = (): ArticleState => articleState(savedPost());
+
+  // A published article has no "Save draft": saving keeps it up, and taking
+  // it off the website is its own button, with a question first.
+  function renderButtons() {
+    const state = currentState();
+    const later = dateField.value > practiceToday();
+    saveDraftButton.classList.toggle('hidden', state !== 'draft');
+    publishButton.textContent = state !== 'draft' ? 'Save changes' : later ? 'Schedule' : 'Publish';
+    unpublishButton.classList.toggle('hidden', state === 'draft');
+    unpublishButton.textContent = state === 'scheduled' ? 'Cancel the schedule' : 'Take it off the website';
+  }
+  dateField.addEventListener('input', renderButtons);
 
   function renderSerp() {
     const title = titleField.value.trim() || 'Post title';
-    document.getElementById('bp-serp-t')!.textContent = `${title} | Blog`;
+    document.getElementById('bp-serp-t')!.textContent = googleTitle(title, practiceName, savedPost());
     document.getElementById('bp-serp-url')!.textContent = `${location.host}${withBase('/' + (slugField.value.trim() || 'post-address'))}`;
     const meta = metaField.value.trim();
     document.getElementById('bp-serp-d')!.textContent = meta || 'Your search description shows here. Write one or two sentences about what the reader will learn.';
@@ -646,6 +667,20 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     else if (mode === 'below' || mode === 'replace') putAnswers(mode);
   });
 
+  // --- Unsaved words: ask before losing them ---
+  const formNow = () =>
+    JSON.stringify([
+      [titleField, slugField, categoryField, metaField, takeawaysField, authorField, credentialsField, dateField, imageAltField].map((f) => f.value),
+      copyEditor.getMarkdown(),
+      uploadedImageUrl,
+    ]);
+  let savedForm = '';
+  const markSaved = (snapshot = formNow()) => (savedForm = snapshot);
+  const hasUnsaved = () => !editView.classList.contains('hidden') && !publishButton.disabled && formNow() !== savedForm;
+  window.addEventListener('beforeunload', (event) => {
+    if (hasUnsaved()) event.preventDefault();
+  });
+
   function showList() {
     editView.classList.add('hidden');
     listView.classList.remove('hidden');
@@ -674,10 +709,12 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     imagePreview.src = '';
     deleteButton.classList.add('hidden');
     editHeading.textContent = 'New post';
-    dateField.value = new Date().toISOString().slice(0, 10);
+    dateField.value = practiceToday();
     setFormReadOnly(false);
+    formStatus.textContent = '';
     renderState(null);
     renderSerp();
+    markSaved();
   }
 
   // Staff can view any post (the list itself, and the pages SELECT
@@ -690,6 +727,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     saveDraftButton.disabled = readOnly;
     publishButton.disabled = readOnly;
     deleteButton.disabled = readOnly;
+    unpublishButton.disabled = readOnly;
     for (const field of postForm.elements) {
       if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement) {
         field.disabled = readOnly;
@@ -732,12 +770,14 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     takeawaysField.value = (post.key_takeaways ?? []).join('\n');
     authorField.value = post.author_name ?? '';
     credentialsField.value = post.credentials ?? '';
-    dateField.value = post.date_published ?? new Date().toISOString().slice(0, 10);
+    dateField.value = post.date_published ?? practiceToday();
     editHeading.textContent = 'Edit post';
     deleteButton.classList.remove('hidden');
     setFormReadOnly(!canEditPost(post));
+    formStatus.textContent = '';
     renderState(post);
     renderSerp();
+    markSaved();
   }
 
   newPostButton.addEventListener('click', () => {
@@ -790,10 +830,15 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     slugTouchedManually = false;
     if (handoff.category) categoryField.value = handoff.category;
     renderPlanContextPanel(planContext);
+    renderSerp();
+    markSaved();
     showEdit();
   }
 
-  backButton.addEventListener('click', showList);
+  backButton.addEventListener('click', () => {
+    if (hasUnsaved() && !window.confirm('You have changes that aren\'t saved. Leave without saving them?')) return;
+    showList();
+  });
 
   function openPostFrom(target: HTMLElement) {
     const row = target.closest<HTMLElement>('[data-edit-id]');
@@ -842,26 +887,32 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     },
   });
 
-  function validate(): string | null {
-    if (!titleField.value.trim()) return 'Title is required.';
-    if (!slugField.value.trim()) return 'Slug is required.';
-    if (!categoryField.value) return 'Choose a category.';
-    if (!metaField.value.trim()) return 'Search description is required.';
-    if (!copyEditor.editor.textContent?.trim()) return 'Post content is required.';
-    if (!authorField.value.trim()) return 'Author name is required.';
-    if (uploadedImageUrl && !imageAltField.value.trim()) return 'Alt text is required for the hero image.';
-    return null;
-  }
-
   async function savePost(publish: boolean) {
-    const validationError = validate();
-    if (validationError) {
-      formStatus.textContent = validationError;
+    const saved = savedPost();
+    const wasState = currentState();
+    const problem = saveProblem(
+      {
+        title: titleField.value,
+        address: slugField.value,
+        topic: categoryField.value,
+        description: metaField.value,
+        hasWords: !!copyEditor.editor.textContent?.trim(),
+        author: authorField.value,
+        date: dateField.value,
+        hasPhoto: !!uploadedImageUrl,
+        photoDescription: imageAltField.value,
+      },
+      publish ? 'publish' : 'draft',
+      wasState
+    );
+    if (problem) {
+      formStatus.textContent = problem;
       formStatus.className = 'i-hint r-err';
       return;
     }
+    const snapshot = formNow();
 
-    formStatus.textContent = publish ? 'Publishing...' : 'Saving...';
+    formStatus.textContent = 'Saving...';
     formStatus.className = 'i-hint';
     saveDraftButton.setAttribute('disabled', 'true');
     publishButton.setAttribute('disabled', 'true');
@@ -881,17 +932,19 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
       // sitemap actually route — silently re-breaking a post's real
       // URL on its next edit even after the slug had been fixed
       // directly in the DB).
-      slug: slugify(slugField.value),
+      slug: slugify(slugField.value) || slugify(titleField.value) || `draft-${Date.now()}`,
       page_type: 'Blog Post',
-      h1: titleField.value.trim(),
-      meta_title: `${titleField.value.trim()} | Blog`,
-      meta_description: metaField.value.trim(),
-      category: categoryField.value,
+      // Never replace a Google title or headline someone wrote
+      // (articlePublishing.ts; this once overwrote two of Freedom's).
+      h1: headline(titleField.value.trim(), saved),
+      meta_title: googleTitle(titleField.value.trim(), practiceName, saved),
+      meta_description: metaField.value.trim() || null,
+      category: categoryField.value || null,
       copy: copyEditor.getMarkdown(),
       key_takeaways: takeaways,
-      author_name: authorField.value.trim(),
+      author_name: authorField.value.trim() || null,
       credentials: credentialsField.value.trim() || null,
-      date_published: dateField.value,
+      date_published: dateField.value || null,
       status: publish ? 'content-complete' : 'in-progress',
       images: uploadedImageUrl
         ? {
@@ -904,8 +957,6 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
             },
           }
         : {},
-      nav_placement: 'none',
-      internal_links: [],
     };
 
     // created_by is set once, at creation — never touched on an update,
@@ -924,7 +975,7 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
       // before, found while adding the Content Plan link).
       const { data, error: insertError } = await supabase
         .from('pages')
-        .insert({ ...payload, created_by: currentAdminUser?.id ?? null })
+        .insert({ ...payload, nav_placement: 'none', internal_links: [], created_by: currentAdminUser?.id ?? null })
         .select()
         .single();
       error = insertError;
@@ -932,7 +983,9 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
     }
 
     if (error) {
-      formStatus.textContent = 'Could not save: ' + error.message;
+      formStatus.textContent = /duplicate key|unique/i.test(error.message)
+        ? 'Another page already uses this web address. Change it and save again.'
+        : 'Could not save: ' + error.message;
       formStatus.className = 'i-hint r-err';
       saveDraftButton.removeAttribute('disabled');
       publishButton.removeAttribute('disabled');
@@ -953,14 +1006,18 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
         .eq('id', currentPlanItemId);
     }
 
-    if (publish) {
-      formStatus.textContent = 'Publishing your post...';
+    if (publish && dateField.value > practiceToday()) {
+      // Waits: the build leaves it out until its date, and a check each
+      // morning publishes what's due (publish-due-articles.yml).
+      formStatus.textContent = `Scheduled. It goes live the morning of ${usDate(dateField.value)}.`;
+      formStatus.className = 'i-hint r-ok';
+    } else if (publish) {
       const result = await triggerRebuild();
       if (result.ok) {
-        formStatus.textContent = 'Published! Your blog post will be live on your site shortly.';
+        formStatus.textContent = wasState === 'live' ? 'Saved. Your changes will be on your website in a few minutes.' : 'Published! It will be on your website in a few minutes.';
         formStatus.className = 'i-hint r-ok';
       } else {
-        formStatus.textContent = "Saved, but we couldn't start an update automatically. Your post will go live the next time the site updates.";
+        formStatus.textContent = "Saved, but we couldn't start an update. It will show the next time your website updates.";
         formStatus.className = 'i-hint r-warn';
       }
     } else {
@@ -970,10 +1027,42 @@ import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO, 
 
     saveDraftButton.removeAttribute('disabled');
     publishButton.removeAttribute('disabled');
+    markSaved(snapshot);
     await loadPosts();
-    renderState(posts.find((p) => p.id === editingId) ?? null);
+    renderState(savedPost());
+    renderSerp();
     deleteButton.classList.remove('hidden');
   }
+
+  unpublishButton.addEventListener('click', async () => {
+    const post = savedPost();
+    if (!post) return;
+    if (hasUnsaved() && !window.confirm('You have changes that aren\'t saved. They\'ll stay on this screen, but save them as a draft before you leave. Go on?')) return;
+    const live = currentState() === 'live';
+    const question = live
+      ? 'Take this article off your website? Its words are kept here as a draft, and you can publish it again any time. Links to it will stop working.'
+      : 'Cancel the schedule? The article goes back to being a draft.';
+    if (!window.confirm(question)) return;
+    const { error } = await supabase.from('pages').update({ status: 'in-progress' }).eq('id', post.id);
+    if (error) {
+      formStatus.textContent = 'Could not change it: ' + error.message;
+      formStatus.className = 'i-hint r-err';
+      return;
+    }
+    await supabase.from('content_plan_items').update({ status: 'drafted' }).eq('linked_page_id', post.id).eq('content_type', 'blog_post');
+    await loadPosts();
+    renderState(savedPost());
+    if (!live) {
+      formStatus.textContent = 'Schedule canceled. This is a draft again.';
+      formStatus.className = 'i-hint r-ok';
+      return;
+    }
+    const result = await triggerRebuild();
+    formStatus.textContent = result.ok
+      ? 'Saved as a draft. It comes off your website in a few minutes.'
+      : "Saved as a draft, but we couldn't start an update. It comes off the next time your website updates.";
+    formStatus.className = result.ok ? 'i-hint r-ok' : 'i-hint r-warn';
+  });
 
   saveDraftButton.addEventListener('click', () => savePost(false));
   publishButton.addEventListener('click', () => savePost(true));

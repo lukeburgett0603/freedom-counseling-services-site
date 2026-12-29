@@ -135,6 +135,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
   import { supabase, initAdminAuth } from '../../../lib/adminAuth';
   import { localDay, renderAreaChart, shortDay } from '../../../lib/areaChart';
   import { withBase } from '../../../lib/url';
+  import { articleState } from '../../../lib/articlePublishing';
   import { postsForYear, POST_RULES, type Post, type PostFacts } from '../../../lib/postLibrary';
   import type { AdminUser } from '../../../lib/adminAuth';
   import { saveStepStatus, clearStepStatus } from '../../../lib/stepFacts';
@@ -323,7 +324,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       })),
       rateRange,
       articles: rows
-        .filter((r) => r.page_type === 'Blog Post' && r.date_published && r.status === 'content-complete')
+        .filter((r) => r.page_type === 'Blog Post' && r.date_published && articleState(r) === 'live')
         .map((r) => ({ title: r.title, slug: r.slug, description: r.meta_description, author: r.author_name, published: r.date_published! })),
       contactSlug: rows.find((r) => r.page_type === 'Contact')?.slug ?? null,
       feesSlug: rows.find((r) => r.slug === 'fees')?.slug ?? null,

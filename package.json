@@ -23,6 +23,7 @@
     "test:finder": "node --experimental-strip-types --no-warnings scripts/test-partner-finder.mjs",
     "test:posts": "node --experimental-strip-types --no-warnings scripts/test-post-library.mjs",
     "test:talks": "node --experimental-strip-types --no-warnings scripts/test-talk-builder.mjs",
+    "test:publishing": "node --experimental-strip-types --no-warnings scripts/test-article-publishing.mjs",
     "test:articles": "node --experimental-strip-types --no-warnings scripts/test-article-helper.mjs"
   },
   "dependencies": {

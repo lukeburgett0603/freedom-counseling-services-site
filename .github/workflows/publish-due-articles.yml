@@ -1,0 +1,33 @@
+name: Publish articles that are due
+
+# Each morning, update the site if an article's publish date has come
+# (scripts/publish-due-articles.mjs). In its own file on purpose: GitHub turns
+# off a scheduled workflow after 60 days with no pushes to a public repo, and
+# that must never take the real deploy workflow with it. If GitHub emails
+# about it, click "Enable" on this workflow.
+on:
+  schedule:
+    - cron: '17 10 * * *' # 5:17 am Eastern (6:17 in summer)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: check
+        run: node --experimental-strip-types --no-warnings scripts/publish-due-articles.mjs
+        env:
+          PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+      - if: ${{ steps.check.outputs.due == 'true' }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

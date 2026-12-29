@@ -1,3 +1,4 @@
+import { isWaitingArticle } from './articlePublishing';
 import { supabase } from './supabase';
 import { setRetiredPages, retiredPages } from './retired';
 
@@ -370,6 +371,9 @@ export interface Business {
 // yet, and frontend-site-builder-supabase should never invent copy to fill
 // the gap (same rule as the original Wix skill).
 //
+// An article with a future publish date waits too (articlePublishing.ts);
+// publish-due-articles.yml updates the site the morning it's due.
+//
 // Archived pages (a counselor who left, migration 0092) are read in the
 // same query and handed to the retired-page registry (retired.ts), so
 // every component can drop or unlink anything still pointing at them.
@@ -381,7 +385,7 @@ export async function getPublishedPages(): Promise<Page[]> {
     if (error) throw error;
     const rows = (await overlay()).applyPageOverlay(data as Page[]);
     setRetiredPages(rows.filter((p) => p.status === 'archived'));
-    return rows.filter((p) => p.status === 'content-complete');
+    return rows.filter((p) => p.status === 'content-complete' && !isWaitingArticle(p));
   }
   const { data, error } = await supabase
     .from('pages')
@@ -390,7 +394,7 @@ export async function getPublishedPages(): Promise<Page[]> {
   if (error) throw error;
   const rows = data as Page[];
   setRetiredPages(rows.filter((p) => p.status === 'archived'));
-  return rows.filter((p) => p.status === 'content-complete');
+  return rows.filter((p) => p.status === 'content-complete' && !isWaitingArticle(p));
 }
 
 export async function getPageBySlug(slug: string): Promise<Page | null> {
