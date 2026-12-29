@@ -24,7 +24,7 @@
     "test:posts": "node --experimental-strip-types --no-warnings scripts/test-post-library.mjs",
     "test:talks": "node --experimental-strip-types --no-warnings scripts/test-talk-builder.mjs",
     "test:publishing": "node --experimental-strip-types --no-warnings scripts/test-article-publishing.mjs",
-    "test:articles": "node --experimental-strip-types --no-warnings scripts/test-article-helper.mjs"
+    "test:articles": "node --experimental-strip-types --no-warnings scripts/test-article-helper.mjs && node --experimental-strip-types --no-warnings scripts/test-article-list.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

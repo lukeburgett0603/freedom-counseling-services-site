@@ -91,3 +91,27 @@ export function saveProblem(
   }
   return null;
 }
+
+export type ChecklistKey = 'title' | 'words' | 'description' | 'topic' | 'author' | 'photo';
+export interface ChecklistItem {
+  key: ChecklistKey;
+  label: string;
+  done: boolean;
+  /** What to say while it isn't done. */
+  todo: string;
+  optional?: boolean;
+}
+
+/** "Before it goes live": the same rules as saveProblem, one row each. */
+export function articleChecklist(f: ArticleFields): ChecklistItem[] {
+  return [
+    { key: 'title', label: 'Title', done: !!f.title.trim(), todo: 'To write' },
+    { key: 'words', label: 'The article', done: f.hasWords, todo: 'To write' },
+    { key: 'description', label: 'Google description', done: !!f.description.trim(), todo: 'To write' },
+    { key: 'topic', label: 'Topic', done: !!f.topic, todo: 'To pick' },
+    { key: 'author', label: 'Who wrote it', done: !!f.author.trim(), todo: 'To pick' },
+    f.hasPhoto
+      ? { key: 'photo', label: 'Photo', done: !!f.photoDescription.trim(), todo: 'Describe it' }
+      : { key: 'photo', label: 'Photo', done: false, todo: 'Optional', optional: true },
+  ];
+}

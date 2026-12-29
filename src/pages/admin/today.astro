@@ -221,7 +221,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         title: r.title,
         line: r.status === 'drafted' ? `Draft ready since ${mdy(since)}. Next: publish it.` : `Being written${r.due_date ? `, due ${mdy(r.due_date)}` : ''}.`,
         since,
-        href: withBase('/admin/content-plan'),
+        href: withBase(`/admin/content-plan/?write=${r.id}`),
         due: !!r.due_date && r.due_date < todayYmd,
       });
     }
@@ -629,12 +629,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   function renderStaff(user: AdminUser) {
     const name = firstName(user, null);
     $('t-greeting').textContent = name ? `${greeting()}, ${name}.` : `${greeting()}.`;
-    $('t-headline').innerHTML = 'Your work today lives in the blog and the content plan.';
+    $('t-headline').innerHTML = 'Your work today is in Articles.';
     $('t-loading').hidden = true;
     const body = $('t-body');
     body.innerHTML = `<div class="t-card t-s12"><h2>Jump back in</h2><div class="t-moves">
-      <div class="t-move"><span class="t-dot"></span><div class="t-t">Content plan<small>Topics to write next, researched from real searches</small></div><a class="t-act" href="${withBase('/admin/content-plan')}">Open</a></div>
-      <div class="t-move"><span class="t-dot"></span><div class="t-t">Blog posts<small>Drafts and published posts</small></div><a class="t-act" href="${withBase('/admin/blog')}">Open</a></div>
+      <div class="t-move"><span class="t-dot"></span><div class="t-t">Articles<small>What to write next, and everything on the website</small></div><a class="t-act" href="${withBase('/admin/content-plan')}">Open</a></div>
     </div></div>`;
     body.hidden = false;
   }

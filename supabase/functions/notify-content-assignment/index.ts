@@ -37,11 +37,11 @@ function escapeHtml(value: string): string {
 }
 
 const CONTENT_TYPE_LABELS: Record<string, string> = {
-  blog_post: 'Blog post',
-  service_page: 'New Service Page',
-  who_we_serve_page: 'New Who We Serve page',
-  update_existing_page: 'Update existing page',
-  undecided: 'Content piece',
+  blog_post: 'An article',
+  service_page: 'A new service page',
+  who_we_serve_page: 'A new page about who you help',
+  update_existing_page: 'A change to a page you have',
+  undecided: 'Not decided yet',
 };
 
 Deno.serve(async (req: Request) => {
@@ -130,22 +130,22 @@ Deno.serve(async (req: Request) => {
   const { data: business } = await adminClient.from('business').select('display_name').maybeSingle();
   const fromHeader = business?.display_name ? `${business.display_name} <${senderEmail}>` : senderEmail;
 
-  const contentTypeLabel = CONTENT_TYPE_LABELS[item.content_type as string] ?? 'Content piece';
+  const contentTypeLabel = CONTENT_TYPE_LABELS[item.content_type as string] ?? 'Not decided yet';
   const dueDateLine = item.due_date
-    ? new Date(`${item.due_date}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-    : 'No due date set';
+    ? (item.due_date as string).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$2/$3/$1')
+    : 'No due date';
 
   const rows: [string, string][] = [
-    ['Content type', contentTypeLabel],
+    ['What it is', contentTypeLabel],
     ['Due', dueDateLine],
   ];
-  if (item.keyword) rows.push(['Target keyword', item.keyword as string]);
+  if (item.keyword) rows.push(['Search it answers', item.keyword as string]);
 
   const rowsHtml = rows
     .map(([label, value]) => `<p style="margin:0 0 8px;"><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</p>`)
     .join('\n');
   const buttonHtml = redirectTo
-    ? `<p style="margin:20px 0 0;"><a href="${redirectTo}" style="display:inline-block;padding:10px 20px;background:#1a1a1a;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;">View my content assignments</a></p>`
+    ? `<p style="margin:20px 0 0;"><a href="${redirectTo}" style="display:inline-block;padding:10px 20px;background:#1a1a1a;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;">Open Articles</a></p>`
     : '';
 
   try {
@@ -155,8 +155,8 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         from: fromHeader,
         to: [assignee.email],
-        subject: `You've been assigned: ${item.title}`,
-        html: `<p style="margin:0 0 16px;">You've been assigned a new content piece: <strong>${escapeHtml(item.title as string)}</strong></p>\n${rowsHtml}\n${buttonHtml}`,
+        subject: `Yours to write: ${item.title}`,
+        html: `<p style="margin:0 0 16px;">You've been picked to write: <strong>${escapeHtml(item.title as string)}</strong></p>\n${rowsHtml}\n${buttonHtml}`,
       }),
     });
     if (!resendResponse.ok) {

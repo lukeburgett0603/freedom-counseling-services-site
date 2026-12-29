@@ -714,13 +714,13 @@ export const STEP_LIBRARY: LibraryStep[] = [
     weTitle: 'Writing your next article',
     why: 'Each article answers a question your future clients are already typing into Google, so they find you before they find a directory.',
     howTo: [
-      'Open the content plan, find this topic and choose "Draft blog post".',
+      'Open Articles, find this one under "Write these next" and choose "Start writing".',
       'Pick the kind of article and answer the questions. Your answers become the first draft.',
       "Read it through and add anything you'd say out loud. Never use a client's story.",
-      "Mark it drafted when it's ready for review.",
+      'Add a title, a topic and a Google description. The checklist shows what is left, then you can publish.',
     ],
-    link: { href: '/admin/content-plan', text: 'Open the content plan' },
-    clearHint: 'Mark it drafted or published in the content plan.',
+    link: { href: '/admin/content-plan', text: 'Open Articles' },
+    clearHint: 'Publish it, or mark it done in its Details.',
     open: (f) =>
       f.nextArticle
         ? {

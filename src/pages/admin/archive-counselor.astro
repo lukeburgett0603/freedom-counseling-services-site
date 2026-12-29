@@ -134,7 +134,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   const editorHref = (m: ArchiveImpact['mentions'][number]) =>
     m.editor === 'page-text' ? withBase(`/admin/content/page-copy?page=${m.page.id}`)
-      : m.editor === 'blog' ? withBase('/admin/blog')
+      : m.editor === 'blog' ? withBase(`/admin/content-plan?article=${m.page.id}`)
       : withBase(`/admin/content/page-copy?page=${m.page.id}`);
 
   const KIND: Record<string, string> = { name: 'Names them', price: 'Their price', count: 'Team size' };

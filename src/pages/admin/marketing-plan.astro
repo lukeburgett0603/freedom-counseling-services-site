@@ -227,7 +227,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     $('mp-email').setAttribute('href', withBase('/admin/emails') + '#weekly-email');
     if (isCounselor) $('mp-intro').firstChild!.textContent = 'Your own marketing steps: your page, your Psychology Today profile and your caseload. The practice owner sees the rest. ';
     if (!isFull && !isCounselor) {
-      $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Nothing here for your login.</b>Your work lives in the blog and the content plan.</div></section>`;
+      $('mp-root').innerHTML = `<section class="t-card t-s12"><div class="t-empty"><b>Nothing here for your login.</b>Your work is in Articles.</div></section>`;
       return;
     }
     const { facts, status, custom } = await loadStepFacts(supabase, user);

@@ -5353,6 +5353,42 @@ sections or why they're in that order. Now (`PageBlocksEditor.astro`,
   marked FREEDOM-ONLY in its four blocks files. The counselor page's Faith
   heading default is also blank now, so an empty Faith section hides.
 
+## Articles screen (redesigned 12/29/2026, no migration)
+
+One screen, `admin/content-plan.astro`, replaces the content plan board and the
+posts list. `/admin/blog` forwards to it, so older notes that name
+`admin/blog.astro`'s editor now mean this file. Approved by Luke; audit and
+pictures in `Counselor Marking Co./platform-ux/screens/articles/`.
+
+- **List** (`src/lib/articleList.ts`, `npm run test:articles`): Write these
+  next (overdue first), Ideas for later, Going live soon, On your website, Done.
+  Website pages are off this list (Luke, 12/29/2026): a line under the articles
+  opens them at `?pages=1` until their own screen is built (`Counselor Marking
+  Co./platform-ux/screens/pages-plan/`). An article shows once: the article itself says where it
+  stands, not its idea's status. A writer or a date moves an idea up
+  (`plannedStatus`).
+- **Writing** is three steps, one open at a time, plus the "Before it goes
+  live" checklist (`articleChecklist`, same rules as `saveProblem`). An article
+  with no idea has no step 1 (the answers save on the idea). The questions
+  inside step 1 also open one at a time (`openQuestion`), starting at the first
+  unanswered one; closed ones show "Answered" and the start of the answer.
+- **Drafts save as you type**, one save at a time (`save()` waits its turn, so
+  a draft is never created twice), and again on the way out. No title yet =
+  saved as `UNTITLED`, shown as blank. Live and scheduled articles wait for
+  "Save changes".
+- **The web address** follows the title while it's a draft (`freeAddress`
+  avoids taken ones), and locks once published.
+- **Only drafts can be deleted.** Take a live article off the website first;
+  deleting a live one used to leave it up until the next site update.
+- **Written by** is a picker of the counselor profiles, with credentials from
+  the profile, or "Someone else". Topic starts on "Pick one", never a silent
+  default.
+- **Links:** `?write=<plan id>`, `?plan=<plan id>`, `?article=<page id>`.
+- **Connected sites (0102)** plan here and mark articles done; no editor.
+- The assignment email says it in plain words too
+  (`notify-content-assignment`; redeploy it, and `send-partner-digest` for the
+  step wording in `marketingSteps.ts`).
+
 ## Saving and publishing articles (12/29/2026, no migration)
 
 Rules in `src/lib/articlePublishing.ts` (`npm run test:publishing`), shared by

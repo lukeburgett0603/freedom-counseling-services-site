@@ -1,731 +1,1314 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import RichTextEditor from '../../components/RichTextEditor.astro';
+import UnsplashSearchModal from '../../components/UnsplashSearchModal.astro';
+import { ALREADY_HAS_WORDS, ARTICLE_KINDS, CLIENT_STORY_REMINDER, HELPER_INTRO } from '../../lib/articleHelper';
+import { getBusiness } from '../../lib/pages';
+
+// A practice that keeps its own website (0102) plans articles here and
+// publishes them on its own site, so there's no writing screen for it.
+let connected = false;
+try {
+  // Read directly: not every practice's repo has the connected-site helpers.
+  connected = ((await getBusiness()) as { site_mode?: string } | null)?.site_mode === 'connected';
+} catch {
+  // Build without database access: the ordinary screen.
+}
 ---
 
 <!--
-  Reachable by every role, unlike SEO Insights itself (owner/agency
-  only) — staff/counselors already have blog-authoring access, and
-  should see and act on their own content assignments too. One page
-  serves both audiences via role-conditional rendering, same pattern as
-  admin/counselor-settings.astro's owner/agency-vs-linked-counselor
-  split, rather than two separate pages.
+  Articles (redesigned 12/29/2026, approved by Luke; plan and pictures in
+  Counselor Marking Co./platform-ux/screens/articles). The content plan and
+  the posts list are one list: write these next, ideas for later, website
+  pages, and what's on the website. One article is three steps, one open at a
+  time, with a checklist beside it. Drafts save as you type.
+  Sorting and labels: src/lib/articleList.ts. Saving rules:
+  src/lib/articlePublishing.ts. The five questions: src/lib/articleHelper.ts.
+  Every role uses this screen: counselors see what they're writing, plus what's
+  on the website (0061, 0062 and 0107 decide what they may change).
+  ?write=<plan id>, ?article=<page id> and ?plan=<plan id> open one directly.
 -->
-<AdminLayout title="Content plan | Admin" current="content-plan">
-  <!-- Owner/agency: the board. Columns are the statuses; cards drag
-       between columns or move with their status picker. -->
-  <div id="plan-board-view" class="hidden">
-    <p class="i-intro">Every article and page idea, from first idea to published.</p>
+<AdminLayout title="Articles | Admin" current="content-plan">
+  <div id="ar-list-view" data-connected={connected ? 'yes' : undefined}>
+    <p class="i-intro" id="ar-intro">What to write next, and everything on your website.</p>
     <div class="i-toolbar">
-      <p id="plan-count" class="i-count cp-count"></p>
+      <p class="rp-sum" id="ar-summary"></p>
       <div class="i-actions">
-        <label class="i-search">
+        <label class="i-search" id="ar-search-wrap" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input id="cp-search" type="text" placeholder="Search ideas" aria-label="Search ideas" />
+          <input id="ar-search" type="text" placeholder="Search articles" aria-label="Search articles" />
         </label>
-        <button id="add-idea-button" type="button" class="a-btn a-btn-primary i-btn">+ Add idea</button>
+        <button id="ar-add" type="button" class="a-btn a-btn-primary i-btn" hidden>+ Add an idea</button>
+        <button id="ar-blank" type="button" class="a-btn a-btn-primary i-btn" hidden>+ Write an article</button>
       </div>
     </div>
-    <div id="plan-table-body" class="cp-board"></div>
-    <p id="plan-empty" class="t-card t-empty" hidden><b>No ideas yet.</b>Add one here, or use "Plan it" on Search rankings to turn a search into an article idea.</p>
+    <p id="ar-error" class="i-hint r-err" role="alert"></p>
+    <div id="ar-groups"></div>
   </div>
 
-  <!-- Staff: only their own assignments -->
-  <div id="plan-my-assignments-view" class="hidden">
-    <p class="i-intro">Articles and pages assigned to you, soonest due first.</p>
-    <div id="my-assignments-list" class="cp-mine"></div>
-    <p id="my-assignments-empty" class="t-card t-empty" hidden><b>Nothing assigned to you yet.</b>When something is assigned to you, it shows up here.</p>
-  </div>
-
-  <!-- Shared row-actions menu (owner/agency board only) -->
-  <div id="actions-menu" class="i-menu hidden">
-    <button type="button" id="actions-menu-edit">Edit</button>
-    <button type="button" id="actions-menu-delete" class="i-danger">Delete</button>
-  </div>
-
-  <!-- Add/Edit idea modal (owner/agency only) -->
-  <div id="idea-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6">
-      <div class="mb-4 flex items-center justify-between">
-        <h3 id="idea-modal-title" class="font-[family-name:var(--font-heading)] text-lg font-bold text-brand-ink">Add idea</h3>
-        <button id="idea-modal-close-button" type="button" class="text-sm text-slate-500 hover:text-slate-800">Close</button>
-      </div>
-      <button
-        id="modal-draft-blog-button"
-        type="button"
-        class="hidden a-btn mb-4 w-full"
-      >
-        Draft blog post &rarr;
-      </button>
-      <form id="idea-form" class="space-y-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Title</label>
-          <input name="title" type="text" required class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <p class="mt-1 text-xs text-slate-500">Tip: use the main words of the search in the title, where they read naturally. The title is one of the strongest signals Google uses.</p>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Search it answers</label>
-          <input name="keyword" type="text" placeholder="What people type into Google, e.g. grief counseling louisville" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Content type</label>
-          <select name="content_type" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="undecided" selected>Undecided</option>
-            <option value="blog_post">Blog post</option>
-            <option value="service_page">New Service Page</option>
-            <option value="who_we_serve_page">New Who We Serve page</option>
-            <option value="update_existing_page">Update existing page</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Linked page (update target, or once published)</label>
-          <select name="linked_page_id" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="">None</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-500">Category</label>
-            <select name="category" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-              <option value="">None</option>
+  <!-- One idea: what it's about, who writes it, and when. -->
+  <div id="ar-plan-view" class="hidden">
+    <div class="i-detail-top"><button type="button" class="a-link" data-back>&larr; All articles</button></div>
+    <form id="plan-form" class="i-detail" novalidate>
+      <div class="i-detail-main">
+        <section class="t-card i-fields">
+          <h2 id="plan-heading">Add an idea</h2>
+          <div class="i-field">
+            <label for="plan-title">What will it be about?</label>
+            <input id="plan-title" type="text" placeholder="How long does couples counseling take?" />
+            <p class="i-hint">A working title is fine. You can change it when you write.</p>
+          </div>
+          <div class="i-field" id="plan-type-wrap">
+            <label for="plan-type">What are you adding?</label>
+            <select id="plan-type">
+              <option value="blog_post">An article</option>
+              <option value="service_page">A new service page</option>
+              <option value="who_we_serve_page">A new page about who you help</option>
+              <option value="update_existing_page">A change to a page you already have</option>
+              <option value="undecided">Not sure yet</option>
             </select>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-500">Due date</label>
-            <input name="due_date" type="date" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          <div class="i-field" id="plan-page-wrap" hidden>
+            <label for="plan-page">Which page?</label>
+            <select id="plan-page"></select>
           </div>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Assigned to</label>
-          <select name="assigned_to" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="">Unassigned</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Target question (from Mangools' Questions tab, if researched)</label>
-          <input name="target_question" type="text" placeholder="e.g. How does OCD affect relationships?" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500">Notes</label>
-          <textarea name="notes" rows="3" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></textarea>
-        </div>
-        <p id="idea-form-status" class="text-sm text-red-600"></p>
-        <button type="submit" class="a-btn a-btn-primary w-full">Save</button>
-      </form>
-    </div>
+          <div class="i-field">
+            <label for="plan-question">What question does it answer? (optional)</label>
+            <input id="plan-question" type="text" placeholder="How do I know if we need couples counseling?" />
+            <p class="i-hint">Write it the way a client would ask it. Your article will answer it in the first few sentences.</p>
+          </div>
+          <div class="i-field">
+            <label for="plan-keyword">What would people type into Google to find it? (optional)</label>
+            <input id="plan-keyword" type="text" placeholder="couples counseling louisville" />
+          </div>
+          <div class="i-field">
+            <label for="plan-topic">Topic (the service page it links to)</label>
+            <select id="plan-topic"></select>
+          </div>
+          <div class="i-field">
+            <label for="plan-notes">Notes (optional)</label>
+            <textarea id="plan-notes" rows="3" placeholder="Points to cover, or where the idea came from. Leave out anything about a client."></textarea>
+          </div>
+        </section>
+      </div>
+      <aside class="i-detail-side">
+        <section class="t-card i-fields">
+          <h2>Who and when</h2>
+          <p class="iq-why ar-tight">Pick a writer or a date, and it moves up to "Write these next".</p>
+          <div class="i-field">
+            <label for="plan-writer">Who will write it?</label>
+            <select id="plan-writer"></select>
+            <p class="i-hint">We email them when you pick them.</p>
+          </div>
+          <div class="i-field">
+            <label for="plan-due">When should it be done?</label>
+            <input id="plan-due" type="date" />
+          </div>
+          <div class="i-inline">
+            <button type="submit" class="a-btn a-btn-primary i-btn" id="plan-save">Save</button>
+            <button type="button" class="a-btn i-btn" id="plan-write">Save and start writing</button>
+          </div>
+          <p id="plan-status" class="i-hint" role="status"></p>
+          <div class="ar-quiet" id="plan-more" hidden>
+            <button type="button" class="a-link" id="plan-done">Mark as done</button>
+            <button type="button" class="a-link i-danger" id="plan-delete">Delete this idea</button>
+          </div>
+        </section>
+      </aside>
+    </form>
   </div>
+
+  <!-- A counselor's own assignment that isn't written here (a website page). -->
+  <div id="ar-task-view" class="hidden">
+    <div class="i-detail-top"><button type="button" class="a-link" data-back>&larr; All articles</button></div>
+    <section class="t-card i-fields ar-task">
+      <h2 id="task-title"></h2>
+      <p class="iq-why ar-tight" id="task-line"></p>
+      <div class="i-field">
+        <label for="task-notes">Notes for the practice (optional)</label>
+        <textarea id="task-notes" rows="4" placeholder="What you wrote, or what you need to finish it. Leave out anything about a client."></textarea>
+      </div>
+      <div class="i-inline">
+        <button type="button" class="a-btn a-btn-primary i-btn" id="task-done">Mark as done</button>
+        <button type="button" class="a-btn i-btn" id="task-save">Save notes</button>
+        <span id="task-status" class="i-hint" role="status"></span>
+      </div>
+    </section>
+  </div>
+
+  <div id="ar-write-view" class="hidden">
+    <div class="i-detail-top">
+      <button type="button" class="a-link" data-back>&larr; All articles</button>
+      <span id="wr-saved" class="i-hint" role="status"></span>
+    </div>
+    <p id="wr-readonly" class="i-banner" hidden>Someone else wrote this article. You can read it here. Only its writer or the practice owner can change it.</p>
+    <form id="wr-form" class="i-detail" novalidate>
+      <div class="i-detail-main">
+        <section class="t-card">
+          <div class="i-person-head rp-head">
+            <span class="i-avatar" id="wr-avatar" aria-hidden="true"></span>
+            <div>
+              <h2 id="wr-title"></h2>
+              <p class="iq-when" id="wr-when"></p>
+              <p id="wr-search"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="t-card iq-work">
+          <h2 id="wr-work-title">What to do now</h2>
+          <p class="iq-why" id="wr-why"></p>
+          <ol class="iq-steps ar-steps">
+            <!-- The article helper (piece 4, 0107). Answers save on the plan
+                 item, so only articles from an idea have this step. -->
+            <li data-step="answers">
+              <h3><button type="button" data-open="answers">Answer five questions</button></h3>
+              <p class="iq-why ar-fold">{HELPER_INTRO}</p>
+              <div class="ar-body">
+                <div class="iq-choices" role="group" aria-label="What kind of article is this?">
+                  {ARTICLE_KINDS.map((k) => <button type="button" class="a-btn i-btn" data-kind={k.value} data-hint={k.hint}>{k.label}</button>)}
+                </div>
+                <p class="i-hint" id="wr-kind-hint"></p>
+                <p class="r-privacy ar-privacy"><b>Never use a client's story,</b> even with details changed. {CLIENT_STORY_REMINDER}</p>
+                <div id="wr-questions" class="ah-questions"></div>
+                <div class="i-inline ar-go">
+                  <button type="button" class="a-btn a-btn-primary i-btn" id="wr-make-draft">Turn my answers into a draft</button>
+                  <button type="button" class="a-link" id="wr-skip">Skip, I'll write it myself</button>
+                </div>
+                <div id="wr-confirm" class="ah-confirm" hidden>
+                  <p>{ALREADY_HAS_WORDS}</p>
+                  <div class="i-inline">
+                    <button type="button" class="a-btn i-btn" data-put="below">Add below</button>
+                    <button type="button" class="a-btn i-btn" data-put="replace">Replace</button>
+                    <button type="button" class="a-link" data-put="cancel">Cancel</button>
+                  </div>
+                </div>
+                <p id="wr-answers-status" class="i-hint" role="status"></p>
+              </div>
+            </li>
+            <li data-step="words">
+              <h3><button type="button" data-open="words">Write it in your words</button></h3>
+              <p class="iq-why ar-fold">Your draft opens here. Read it out loud and change anything you wouldn't say.</p>
+              <div class="ar-body">
+                <p class="iq-why">Read it out loud and change anything you wouldn't say. <span id="wr-story">Never use a client's story, even with details changed.</span></p>
+                <RichTextEditor id="field-copy" helpText="Pick Heading 2 for each new section, and Heading 3 for a point inside one. The title goes in the next step." />
+                <div class="i-inline ar-go"><button type="button" class="a-btn a-btn-primary i-btn" data-open="ready">Next: get it ready to publish</button></div>
+              </div>
+            </li>
+            <li data-step="ready">
+              <h3><button type="button" data-open="ready">Get it ready to publish</button></h3>
+              <p class="iq-why ar-fold">A title, a photo, and the two lines people see on Google.</p>
+              <div class="ar-body i-fields">
+                <div class="i-field">
+                  <label for="wr-title-field">Title</label>
+                  <input id="wr-title-field" type="text" placeholder="What does a first EMDR session look like?" />
+                  <div id="wr-title-notes" class="ah-title-notes" aria-live="polite"></div>
+                </div>
+                <div class="i-field">
+                  <label for="wr-meta">Google description <span class="bp-count" id="wr-meta-count"></span></label>
+                  <textarea id="wr-meta" rows="3" placeholder="What to expect in your first EMDR session, from how it starts to how you'll feel afterward."></textarea>
+                  <p class="i-hint">One or two sentences about what the reader will learn. It helps people choose your article over the others.</p>
+                </div>
+                <div class="i-field">
+                  <span>How it looks on Google</span>
+                  <div class="bp-serp" aria-hidden="true">
+                    <span class="bp-serp-url" id="wr-serp-url"></span>
+                    <span class="bp-serp-t" id="wr-serp-t"></span>
+                    <span class="bp-serp-d" id="wr-serp-d"></span>
+                  </div>
+                </div>
+                <div class="i-field">
+                  <span>Photo (optional)</span>
+                  <img id="wr-photo" class="bp-img" alt="" hidden />
+                  <div class="i-inline">
+                    <button id="search-unsplash-button" type="button" class="a-btn i-btn">Find a free photo</button>
+                    <label for="wr-photo-file" class="a-btn i-btn">Upload your own</label>
+                    <input id="wr-photo-file" type="file" accept="image/*" class="sr-only" />
+                    <button id="wr-photo-remove" type="button" class="a-link" hidden>Remove the photo</button>
+                  </div>
+                  <p id="wr-photo-status" class="i-hint" role="status"></p>
+                </div>
+                <div class="i-field" id="wr-alt-wrap" hidden>
+                  <label for="wr-alt">Describe the photo</label>
+                  <input id="wr-alt" type="text" placeholder="Two chairs facing each other in a sunlit office" />
+                  <p class="i-hint">People who can't see the photo hear this read aloud.</p>
+                </div>
+                <div class="i-field">
+                  <label for="wr-takeaways">Key takeaways, one per line (optional)</label>
+                  <textarea id="wr-takeaways" rows="3" placeholder="Your first session is mostly talking and planning."></textarea>
+                  <p class="i-hint">Two to four short points. They show in a box at the top for people in a hurry.</p>
+                </div>
+                <div class="i-field">
+                  <label for="wr-slug">Web address</label>
+                  <input id="wr-slug" type="text" />
+                  <p class="i-hint" id="wr-slug-hint"></p>
+                </div>
+              </div>
+            </li>
+          </ol>
+        </section>
+      </div>
+
+      <aside class="i-detail-side">
+        <section class="t-card">
+          <h2>Before it goes live<span class="t-aside" id="wr-count"></span></h2>
+          <ul class="ar-check" id="wr-check"></ul>
+          <button type="button" class="a-btn a-btn-primary i-btn" id="wr-publish">Publish</button>
+          <p id="wr-status" class="i-hint" role="status"></p>
+          <div class="ar-quiet" id="wr-more">
+            <a class="a-link" id="wr-view" target="_blank" rel="noopener" hidden>See it on your website</a>
+            <button type="button" class="a-link" id="wr-unpublish" hidden>Take it off the website</button>
+            <button type="button" class="a-link i-danger" id="wr-delete" hidden>Delete this draft</button>
+          </div>
+        </section>
+        <section class="t-card i-fields" id="wr-details">
+          <h2>Details</h2>
+          <div class="i-field">
+            <label for="wr-author">Written by</label>
+            <select id="wr-author"></select>
+          </div>
+          <div id="wr-other-wrap" class="i-fields" hidden>
+            <div class="i-field"><label for="wr-other-name">Their name</label><input id="wr-other-name" type="text" placeholder="Jamie Lee" /></div>
+            <div class="i-field"><label for="wr-other-cred">Their license or credentials (optional)</label><input id="wr-other-cred" type="text" placeholder="LCSW" /></div>
+          </div>
+          <div class="i-field">
+            <label for="wr-topic">Topic (the service page it links to)</label>
+            <select id="wr-topic"></select>
+          </div>
+          <div class="i-field" id="wr-timing-wrap">
+            <label for="wr-timing">When it goes live</label>
+            <select id="wr-timing"><option value="now">As soon as I publish</option><option value="date">On a date I pick</option></select>
+          </div>
+          <div class="i-field" id="wr-date-wrap" hidden>
+            <label for="wr-date" id="wr-date-label">Date</label>
+            <input id="wr-date" type="date" />
+          </div>
+          <button type="button" class="a-link iq-left" id="wr-edit-plan" hidden>Change the writer or due date</button>
+        </section>
+        <section class="t-card">
+          <h2>Writing tips</h2>
+          <ul class="ar-tips">
+            <li>Say the main answer in your first few sentences. Google and AI assistants quote the articles that get to the point.</li>
+            <li hidden>Use the main words people search for in your title, and once in a heading if they fit.</li>
+            <li hidden>Start a new heading for each point. People skim before they read.</li>
+            <li hidden>Don't repeat the search over and over. Write it the way you'd say it.</li>
+          </ul>
+          <button type="button" class="a-link iq-left" id="wr-tips">Show 3 more tips</button>
+        </section>
+      </aside>
+    </form>
+  </div>
+
+  <UnsplashSearchModal />
 </AdminLayout>
 
 <script>
-  import { supabase, initAdminAuth } from '../../lib/adminAuth';
+  import { uploadImage } from '../../lib/imageUpload';
+  import { supabase, initAdminAuth, type AdminUser } from '../../lib/adminAuth';
+  import { listInquiries } from '../../lib/inquiries';
+  import { initRichTextEditor } from '../../lib/richTextEditor';
+  import { triggerRebuild } from '../../lib/publishFunction';
+  import { initUnsplashSearchModal, type UnsplashPhoto } from '../../lib/unsplashSearch';
   import { withBase } from '../../lib/url';
+  import { articleChecklist, articleState, googleTitle, headline, practiceToday, saveProblem, usDate, type ArticleFields, type ArticleState, type ChecklistKey } from '../../lib/articlePublishing';
+  import {
+    UNTITLED, answersText, draftNeeds, dueText, freeAddress, groupArticles, isLate, isPageWork, plannedStatus, searchText, slugify,
+    type Article, type PlanItem, type Work,
+  } from '../../lib/articleList';
+  import {
+    KIND_QUESTIONS, OPENING_MAX_WORDS, OPENING_TOO_LONG, TEACH_TITLE_HINT,
+    answersToMarkdown, defaultKind, hasAnyAnswer, questionFor, titleNotes, wordCount,
+    type ArticleKind, type KindAnswers, type WritingAnswers,
+  } from '../../lib/articleHelper';
 
-  function escapeHtml(value: string): string {
-    const div = document.createElement('div');
-    div.textContent = value;
-    return div.innerHTML;
-  }
-
-  interface ContentPlanItem {
-    id: string;
-    title: string;
-    keyword: string | null;
-    target_keyword_id: string | null;
-    search_volume: number | null;
-    priority: 'high' | 'medium' | 'low' | null;
-    source_note: string | null;
-    target_question: string | null;
-    content_type: 'blog_post' | 'service_page' | 'who_we_serve_page' | 'update_existing_page' | 'undecided';
-    linked_page_id: string | null;
-    category: string | null;
-    status: 'idea' | 'assigned' | 'drafted' | 'published';
-    assigned_to: string | null;
-    due_date: string | null;
-    notes: string | null;
-  }
-
-  type AdminUserRow = { id: string; email: string; role: string; status: string; display_name?: string | null };
-  type PageRow = { id: string; title: string };
-
-  const CONTENT_TYPE_LABELS: Record<string, string> = {
-    blog_post: 'Blog post',
-    service_page: 'New Service Page',
-    who_we_serve_page: 'New Who We Serve page',
-    update_existing_page: 'Update existing page',
-    undecided: 'Undecided',
+  type Post = Article & {
+    h1: string | null;
+    meta_title: string | null;
+    key_takeaways: string[] | null;
+    credentials: string | null;
+    images: { hero?: { url: string; alt: string; creditName?: string; creditUrl?: string } } | null;
   };
-  const STATUS_LABELS: Record<string, string> = {
-    idea: 'Idea',
-    assigned: 'Assigned',
-    drafted: 'Drafted',
-    published: 'Published',
-  };
+  type SitePage = { id: string; title: string; slug: string; page_type: string; category: string | null; status: string; credentials: string | null; nav_order: number | null };
+  type Person = { id: string; email: string; display_name: string | null; status: string; role: string; linked_counselor_page_id: string | null };
 
-  let isStaffSession = false;
-  let items: ContentPlanItem[] = [];
-  let assignableUsers: AdminUserRow[] = [];
-  let pages: PageRow[] = [];
-  let categories: string[] = [];
-  let editingItemId: string | null = null;
-  let actionsMenuItemId: string | null = null;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const input = (id: string) => $<HTMLInputElement>(id);
+  const pick = (id: string) => $<HTMLSelectElement>(id);
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const connected = $('ar-list-view').dataset.connected === 'yes';
 
-  const boardView = document.getElementById('plan-board-view')!;
-  const myAssignmentsView = document.getElementById('plan-my-assignments-view')!;
-  const searchField = document.getElementById('cp-search') as HTMLInputElement;
-  const addIdeaButton = document.getElementById('add-idea-button')!;
-  const planCount = document.getElementById('plan-count')!;
-  const planTableBody = document.getElementById('plan-table-body')!;
-  const planEmpty = document.getElementById('plan-empty')!;
-  const myAssignmentsList = document.getElementById('my-assignments-list')!;
-  const myAssignmentsEmpty = document.getElementById('my-assignments-empty')!;
-  const actionsMenu = document.getElementById('actions-menu')!;
-  const actionsMenuEditButton = document.getElementById('actions-menu-edit')!;
-  const actionsMenuDeleteButton = document.getElementById('actions-menu-delete')!;
-  const ideaModal = document.getElementById('idea-modal')!;
-  const ideaModalTitle = document.getElementById('idea-modal-title')!;
-  const ideaModalCloseButton = document.getElementById('idea-modal-close-button')!;
-  const ideaForm = document.getElementById('idea-form') as HTMLFormElement;
-  const ideaFormStatus = document.getElementById('idea-form-status')!;
-  const linkedPageSelect = ideaForm.elements.namedItem('linked_page_id') as HTMLSelectElement;
-  const categorySelect = ideaForm.elements.namedItem('category') as HTMLSelectElement;
-  const assignedToSelect = ideaForm.elements.namedItem('assigned_to') as HTMLSelectElement;
-  const modalDraftBlogButton = document.getElementById('modal-draft-blog-button')!;
+  let me: AdminUser;
+  let isStaff = false;
+  // Website pages have their own list (?pages=1) until the Pages screen is
+  // built (Luke, 12/29/2026). They never show among the articles.
+  let pagesMode = false;
+  let items: PlanItem[] = [];
+  let posts: Post[] = [];
+  let sitePages: SitePage[] = [];
+  let people: Person[] = [];
+  let practiceName = '';
+  let views: Map<string, number> | null = null;
+  let inquiries: Map<string, number> | null = null;
 
-  // Same-tab, consume-once handshake with admin/blog.astro — not URL
-  // query params, since this never needs to be shareable/bookmarkable.
-  // See CLAUDE.md's "Content Planning & Management screen" section. Carries
-  // keyword/target_question too, so the drafting screen can show a real
-  // "what this post needs to cover" panel instead of just prefilling
-  // title/category with no context about why.
-  function startBlogDraftHandoff(item: ContentPlanItem) {
-    sessionStorage.setItem(
-      'contentPlanDraftHandoff',
-      JSON.stringify({
-        planItemId: item.id,
-        title: item.title,
-        category: item.category,
-        linkedPageId: item.linked_page_id,
-        keyword: item.keyword,
-        targetQuestion: item.target_question,
-      })
-    );
-    window.location.href = withBase('/admin/blog');
+  const personName = (p: Person | undefined) => (p ? p.display_name || p.email.split('@')[0] : '');
+  const writerOf = (item: PlanItem | null, post: Article | null = null) =>
+    personName(people.find((p) => p.id === item?.assigned_to)) || (post?.author_name ?? '').split(',')[0];
+  const initials = (name: string) => (name.trim().split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
+  const key = (slug: string) => slug.replace(/^\/+|\/+$/g, '').toLowerCase();
+  const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+  const canEdit = (post: Article) => !isStaff || post.created_by === me.id;
+  const itemFor = (postId: string) => items.find((i) => i.linked_page_id === postId && !isPageWork(i)) ?? null;
+  const categories = () => [...new Set(sitePages.filter((p) => ['Content Pillar', 'Service Hub'].includes(p.page_type)).map((p) => p.category).filter((c): c is string => !!c))].sort();
+
+  // ---------- Which view is open ----------
+  const VIEWS = ['ar-list-view', 'ar-plan-view', 'ar-task-view', 'ar-write-view'];
+  function show(view: string, query = '') {
+    if (view === 'ar-write-view') pagesMode = false;
+    for (const v of VIEWS) $(v).classList.toggle('hidden', v !== view);
+    document.querySelectorAll('[data-back]').forEach((b) => (b.innerHTML = `&larr; ${pagesMode ? 'Website pages' : 'All articles'}`));
+    history.replaceState(history.state, '', location.pathname + query);
+    document.querySelector('.a-main')?.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => void backToList()));
+  async function backToList() {
+    if (!$('ar-write-view').classList.contains('hidden') && !(await leaveArticle())) return;
+    renderList();
+    show('ar-list-view', pagesMode ? '?pages=1' : '');
   }
 
-  function userLabel(u: AdminUserRow): string {
-    return u.display_name ? `${u.display_name} (${u.email})` : `${u.email} (${u.role})`;
-  }
-
-  function assigneeLabel(userId: string | null): string {
-    if (!userId) return 'Unassigned';
-    const u = assignableUsers.find((a) => a.id === userId);
-    return u ? (u.display_name || u.email.split('@')[0]) : 'Unknown';
-  }
-
-  function initials(name: string): string {
-    return (name.trim().split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
-  }
-
-  const todayIso = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const shortDate = (ymd: string) => new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-  // One card, shared by the board and the staff list.
-  function cardHtml(item: ContentPlanItem, opts: { board: boolean }): string {
-    const late = item.due_date && item.due_date < todayIso() && item.status !== 'published';
-    const assignee = assigneeLabel(item.assigned_to);
-    const meta = [
-      item.keyword ? `<span class="cp-kw">${escapeHtml(item.keyword)}${item.search_volume != null ? ` · ${item.search_volume.toLocaleString()}/mo` : ''}</span>` : '',
-      item.target_question ? `<span class="cp-q">"${escapeHtml(item.target_question)}"</span>` : '',
-    ].join('');
-    const statusSelect = `<select class="${opts.board ? 'row-status-select' : 'my-status-select'} cp-status" data-item-id="${item.id}" aria-label="Status">${Object.entries(STATUS_LABELS)
-      .map(([value, label]) => `<option value="${value}" ${item.status === value ? 'selected' : ''}>${label}</option>`)
-      .join('')}</select>`;
-    return `<article class="cp-card${item.priority === 'high' ? ' cp-high' : ''}" data-item-id="${item.id}" ${opts.board ? 'draggable="true"' : ''}>
-      <div class="cp-top">
-        <span class="cp-type">${CONTENT_TYPE_LABELS[item.content_type]}</span>
-        ${opts.board ? `<button type="button" class="actions-toggle i-more" data-item-id="${item.id}" aria-label="Actions for ${escapeHtml(item.title)}">···</button>` : statusSelect}
-      </div>
-      <b class="cp-title">${escapeHtml(item.title)}</b>
-      ${meta ? `<div class="cp-meta">${meta}</div>` : ''}
-      <div class="cp-foot">
-        ${opts.board ? `<span class="cp-who" title="${escapeHtml(assignee)}"><span class="i-avatar sm">${item.assigned_to ? escapeHtml(initials(assignee)) : '–'}</span>${escapeHtml(assignee)}</span>` : ''}
-        ${item.due_date ? `<span class="cp-due${late ? ' late' : ''}">${late ? 'Overdue · ' : 'Due '}${shortDate(item.due_date)}</span>` : ''}
-      </div>
-      ${
-        item.content_type === 'blog_post' && item.status !== 'published'
-          ? `<button type="button" class="draft-blog-link a-btn i-btn cp-draft" data-item-id="${item.id}">${item.linked_page_id ? 'Open draft' : 'Draft blog post'} &rarr;</button>`
-          : ''
-      }
-      ${opts.board ? `<div class="cp-move">${statusSelect}</div>` : ''}
-      ${
-        opts.board
-          ? ''
-          : `<label class="cp-notes-l">Notes<textarea class="my-notes-field" rows="2" data-item-id="${item.id}">${escapeHtml(item.notes ?? '')}</textarea></label>
-             <div class="i-inline"><button type="button" class="my-notes-save a-btn i-btn" data-item-id="${item.id}">Save notes</button><span class="my-save-status i-hint"></span></div>`
-      }
-    </article>`;
-  }
-
-  // --- Owner/agency board ---
-
-  const COLUMN_HINTS: Record<string, string> = {
-    idea: 'Not started',
-    assigned: 'Someone is on it',
-    drafted: 'Written, not live',
-    published: 'Live on the site',
-  };
-  // Each column shows 50 cards, then "Show 50 more" (Luke, 2026-11-22: no
-  // endless lists). Published is history: the latest 6 show, the rest a
-  // click away. A new search starts every column over.
-  const PAGE_SIZE = 50;
-  const startShown = (status: string) => (status === 'published' ? 6 : PAGE_SIZE);
+  // ---------- The list ----------
+  // The first few of each group show, then "Show N more" (50 at a time).
+  const FIRST = 5;
+  const PAGE = 50;
   const shown: Record<string, number> = {};
-  const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+  const row = (o: { letters: string; title: string; under: string; line: string; tone?: string; sub?: string; side: string; button: string }) =>
+    `<div class="iq-row"><span class="i-avatar" aria-hidden="true">${esc(o.letters)}</span><div><b>${esc(o.title)}</b><small>${esc(o.under)}</small></div><div><span class="iq-when ${o.tone ?? ''}">${esc(o.line)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</div><div class="ar-side">${o.side}</div>${o.button}</div>`;
+  const button = (action: string, id: string, label: string, about: string, primary = false) =>
+    `<button type="button" class="a-btn i-btn${primary ? ' a-btn-primary' : ''}" data-do="${action}" data-id="${id}" aria-label="${esc(`${label}: ${about}`)}">${label}</button>`;
+  const sideOf = (name: string, item: PlanItem | null) =>
+    `<small>${esc(name || 'No writer yet')}</small>${item && !isStaff ? `<button type="button" class="a-link" data-do="plan" data-id="${item.id}" aria-label="${esc(`Details: ${item.title}`)}">Details</button>` : ''}`;
 
-  function renderBoard() {
-    const q = searchField.value.trim().toLowerCase();
-    const visible = items.filter((i) => !q || [i.title, i.keyword ?? '', i.target_question ?? ''].some((v) => v.toLowerCase().includes(q)));
-    const open = items.filter((i) => i.status !== 'published').length;
-    planCount.textContent = `${open} in progress · ${items.length - open} published`;
-    planEmpty.hidden = items.length > 0;
-    planTableBody.hidden = items.length === 0;
-    planTableBody.innerHTML = Object.keys(STATUS_LABELS)
-      .map((status) => {
-        let col = visible.filter((i) => i.status === status);
-        // Within a column: overdue/soonest due first, then priority.
-        col.sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || (PRIORITY_RANK[a.priority ?? ''] ?? 3) - (PRIORITY_RANK[b.priority ?? ''] ?? 3));
-        const total = col.length;
-        const limit = shown[status] ?? startShown(status);
-        col = col.slice(0, limit);
-        return `<section class="cp-col cp-col-${status}" data-status="${status}">
-          <h2><span class="cp-dot"></span>${STATUS_LABELS[status]}<span class="cp-n a-num">${total}</span><small>${COLUMN_HINTS[status]}</small></h2>
-          <div class="cp-cards">${col.map((i) => cardHtml(i, { board: true })).join('') || '<p class="cp-none">Nothing here</p>'}</div>
-          ${
-            total > limit
-              ? `<button type="button" class="a-link cp-more" data-show-more="${status}">Show ${Math.min(PAGE_SIZE, total - limit)} more <span class="i-faint">(${limit} of ${total})</span></button>`
-              : limit > startShown(status) && total > startShown(status)
-                ? `<button type="button" class="a-link cp-more" data-show-fewer="${status}">Show fewer</button>`
-                : ''
-          }
-        </section>`;
-      })
-      .join('');
+  function group(id: string, heading: string, aside: string, why: string, rows: string[]) {
+    if (!rows.length) return '';
+    const limit = searching() ? PAGE : shown[id] ?? FIRST;
+    const left = rows.length - limit;
+    return `<section class="t-card iq-group" id="group-${id}"><h2>${heading}<span class="t-aside">${esc(aside)}</span></h2><p class="iq-why">${why}</p>${rows.slice(0, limit).join('')}${
+      left > 0 ? `<button type="button" class="a-link iq-more" data-more="${id}">Show ${Math.min(left, PAGE)} more</button>` : ''
+    }</section>`;
   }
+  const searching = () => input('ar-search').value.trim().toLowerCase();
 
-  searchField.addEventListener('input', () => {
-    for (const key of Object.keys(shown)) delete shown[key];
-    renderBoard();
-  });
+  function renderList() {
+    const today = practiceToday();
+    const g = groupArticles(items, posts, today);
+    // Counselors see what they're writing, not other people's drafts.
+    if (isStaff) g.next = g.next.filter((w) => w.item || w.post?.created_by === me.id);
+    if (connected) g.live = g.scheduled = [];
+    const q = searching();
+    const hit = (...text: (string | null | undefined)[]) => !q || text.some((t) => t?.toLowerCase().includes(q));
+    const itemHit = (i: PlanItem) => hit(i.title, i.keyword, i.target_question, writerOf(i));
+    const postHit = (p: Article) => hit(p.title, p.category, p.author_name);
+    const readLive = g.live.reduce((n, p) => n + (views?.get(key(p.slug)) ?? 0), 0);
+    const inquiriesLive = g.live.reduce((n, p) => n + (inquiries?.get(key(p.slug)) ?? 0), 0);
 
-  async function setStatus(itemId: string, status: string) {
-    const item = items.find((i) => i.id === itemId);
-    if (!item || item.status === status) return;
-    const previous = item.status;
-    item.status = status as ContentPlanItem['status'];
-    renderBoard();
-    const { error } = await supabase.from('content_plan_items').update({ status }).eq('id', itemId);
-    if (error) {
-      item.status = previous;
-      renderBoard();
-      window.alert('Could not update status: ' + error.message);
+    $('ar-intro').textContent = pagesMode ? 'Website pages to write or update.' : 'What to write next, and everything on your website.';
+    $('ar-summary').innerHTML = pagesMode
+      ? '<button type="button" class="a-link" data-pages="off">&larr; All articles</button>'
+      : connected
+      ? 'Your articles go on your own website. Plan them here, and mark each one done when it\'s up.'
+      : `<b>${plural(g.live.length, 'article')} on your website</b>${views ? `, read <b>${plural(readLive, 'time')}</b> in the last 30 days` : ''}.${inquiries ? ` <b>${plural(inquiriesLive, 'inquiry', 'inquiries')}</b> came from them.` : ''}`;
+    $('ar-search-wrap').hidden = items.length + posts.length <= 12;
+
+    const next = g.next.filter((w) => (w.item && itemHit(w.item)) || (w.post && postHit(w.post)));
+    const late = g.next.filter((w) => isLate(w.item, today)).length;
+    const started = g.next.filter((w) => w.post).length;
+    const nextRow = ({ item, post }: Work) => {
+      const title = post && post.title !== UNTITLED ? post.title : item?.title ?? UNTITLED;
+      const name = writerOf(item, post);
+      const due = dueText(item, today, !!post);
+      const action = post
+        ? button('article', post.id, canEdit(post) ? 'Finish it' : 'Read', title)
+        : connected
+          ? button(isStaff ? 'task' : 'plan', item!.id, 'Open', title)
+          : button('write', item!.id, 'Start writing', title, true);
+      return row({
+        letters: name ? initials(name) : '?',
+        title,
+        under: answersText(item) || post?.category || 'No search picked yet',
+        line: due.text,
+        tone: due.tone,
+        sub: post ? draftNeeds(post) : searchText(item),
+        side: sideOf(name, item),
+        button: action,
+      });
+    };
+    const ideaRow = (i: PlanItem) =>
+      row({ letters: '?', title: i.title, under: answersText(i) || 'No search picked yet', line: 'No writer yet', sub: searchText(i), side: '', button: button('plan', i.id, 'Plan it', i.title) });
+    const PAGE_KIND: Record<string, string> = { service_page: 'A new service page', who_we_serve_page: 'A new page about who you help', update_existing_page: 'A change to a page you have' };
+    const pageRow = (i: PlanItem) => {
+      const due = dueText(i, today);
+      const name = writerOf(i);
+      return row({ letters: name ? initials(name) : '?', title: i.title, under: PAGE_KIND[i.content_type], line: due.text, tone: due.tone, sub: searchText(i), side: sideOf(name, i), button: button(isStaff ? 'task' : 'page', i.id, 'Open', i.title) });
+    };
+    const liveRow = (p: Post) => {
+      const read = views?.get(key(p.slug)) ?? 0;
+      const from = inquiries?.get(key(p.slug)) ?? 0;
+      return row({
+        letters: (p.title.trim()[0] ?? '?').toUpperCase(),
+        title: p.title,
+        under: [p.category, p.author_name && `by ${p.author_name.split(',')[0]}`].filter(Boolean).join(', '),
+        line: views ? `${plural(read, 'view')} in 30 days` : `Live ${p.date_published ? usDate(p.date_published) : ''}`,
+        tone: from ? 'good' : '',
+        sub: from ? `${plural(from, 'inquiry', 'inquiries')} came from it` : '',
+        side: views && p.date_published ? `<small>Live ${usDate(p.date_published)}</small>` : '',
+        button: button('article', p.id, canEdit(p) ? 'Edit' : 'Read', p.title),
+      });
+    };
+    if (views) g.live.sort((a, b) => (views!.get(key(b.slug)) ?? 0) - (views!.get(key(a.slug)) ?? 0));
+
+    const counts = [late && `${late} overdue`, started && `${started} to finish`].filter(Boolean).join(', ');
+    const done = g.finished.filter((i) => isPageWork(i) === pagesMode);
+    const finishedGroup = () => group('finished', 'Done', plural(done.length, pagesMode ? 'page' : 'idea'), 'Finished somewhere else, or marked done.', done.filter(itemHit).map((i) =>
+      row({ letters: '✓', title: i.title, under: PAGE_KIND[i.content_type] ?? 'An article', line: 'Done', side: '', button: button('undo', i.id, 'Put it back', i.title) })));
+    if (pagesMode) {
+      const pages = group('pages', 'Website pages to write or update', plural(g.pages.length, 'page'), isStaff ? 'Mark each one done when your part is finished.' : connected ? 'Change these on your own website, then mark them done in Details.' : 'These open in Your website. Mark them done in Details.', g.pages.filter(itemHit).map(pageRow));
+      $('ar-groups').innerHTML = pages + finishedGroup() || `<section class="t-card t-empty"><b>${q ? 'Nothing matches.' : 'No website pages to write or update.'}</b>${q ? 'Try a different search.' : ''}</section>`;
+      return;
     }
+    const html = [
+      group('next', 'Write these next', counts || plural(g.next.length, 'article'), 'Each one answers something people type into Google, so they can find you.', next.map(nextRow)),
+      group('ideas', 'Ideas for later', plural(g.ideas.length, 'idea'), 'Give an idea a writer or a date, and it moves up to the list above.', g.ideas.filter(itemHit).map(ideaRow)),
+      group('scheduled', 'Going live soon', plural(g.scheduled.length, 'article'), 'Each one goes on your website the morning of its date.', (g.scheduled as Post[]).filter(postHit).map((p) =>
+        row({ letters: (p.title.trim()[0] ?? '?').toUpperCase(), title: p.title, under: p.category ?? '', line: `Goes live ${usDate(p.date_published!)}`, side: `<small>${esc((p.author_name ?? '').split(',')[0])}</small>`, button: button('article', p.id, canEdit(p) ? 'Edit' : 'Read', p.title) }))),
+      group('live', 'On your website', plural(g.live.length, 'article'), isStaff ? 'Read any of them, and change the ones you wrote.' : 'Open one to change its words. It stays live while you edit.', (g.live as Post[]).filter(postHit).map(liveRow)),
+      finishedGroup(),
+    ].join('');
+    const nothingNext = !g.next.length && !q
+      ? `<section class="t-card t-empty"><b>Nothing to write right now.</b>${isStaff ? 'When the practice picks you to write something, it shows up here.' : g.ideas.length ? 'Pick an idea below and give it a writer or a date.' : 'Add an idea, or use "Plan it" on Search rankings to turn a search into one.'}</section>`
+      : '';
+    const pagesLink = g.pages.length && !q ? `<p class="ar-pages">${plural(g.pages.length, 'website page')} to write or update. <button type="button" class="a-link" data-pages="on">See website pages</button></p>` : '';
+    $('ar-groups').innerHTML = nothingNext + html + pagesLink || '<section class="t-card t-empty"><b>Nothing matches.</b>Try a different search.</section>';
   }
 
-  // Drag a card to another column to change its status.
-  let draggingId: string | null = null;
-  planTableBody.addEventListener('dragstart', (event) => {
-    const card = (event.target as HTMLElement).closest<HTMLElement>('.cp-card');
-    if (!card) return;
-    draggingId = card.dataset.itemId!;
-    card.classList.add('dragging');
-    event.dataTransfer?.setData('text/plain', draggingId);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+  input('ar-search').addEventListener('input', renderList);
+  $('ar-list-view').addEventListener('click', (e) => {
+    const to = (e.target as HTMLElement).closest<HTMLElement>('[data-pages]')?.dataset.pages;
+    if (!to) return;
+    pagesMode = to === 'on';
+    input('ar-search').value = '';
+    void backToList();
   });
-  planTableBody.addEventListener('dragend', () => {
-    draggingId = null;
-    planTableBody.querySelectorAll('.dragging, .drop').forEach((el) => el.classList.remove('dragging', 'drop'));
-  });
-  planTableBody.addEventListener('dragover', (event) => {
-    const col = (event.target as HTMLElement).closest<HTMLElement>('.cp-col');
-    if (!col || !draggingId) return;
-    event.preventDefault();
-    planTableBody.querySelectorAll('.cp-col.drop').forEach((el) => el !== col && el.classList.remove('drop'));
-    col.classList.add('drop');
-  });
-  planTableBody.addEventListener('drop', (event) => {
-    const col = (event.target as HTMLElement).closest<HTMLElement>('.cp-col');
-    if (!col || !draggingId) return;
-    event.preventDefault();
-    setStatus(draggingId, col.dataset.status!);
-  });
-
-
-  function populateLinkedPagePicker() {
-    linkedPageSelect.innerHTML =
-      '<option value="">None</option>' + pages.map((p) => `<option value="${p.id}">${escapeHtml(p.title)}</option>`).join('');
-  }
-
-  function populateAssigneePicker() {
-    assignedToSelect.innerHTML =
-      '<option value="">Unassigned</option>' +
-      assignableUsers.map((u) => `<option value="${u.id}">${escapeHtml(userLabel(u))}</option>`).join('');
-  }
-
-  function populateCategoryPicker() {
-    categorySelect.innerHTML =
-      '<option value="">None</option>' + categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-  }
-
-  function openAddModal() {
-    editingItemId = null;
-    ideaModalTitle.textContent = 'Add idea';
-    ideaForm.reset();
-    ideaFormStatus.textContent = '';
-    modalDraftBlogButton.classList.add('hidden');
-    ideaModal.classList.remove('hidden');
-    ideaModal.classList.add('flex');
-  }
-
-  function openEditModal(itemId: string) {
-    const item = items.find((i) => i.id === itemId);
+  $('ar-groups').addEventListener('click', async (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-more]');
+    if (!el) return;
+    if (el.dataset.more) {
+      shown[el.dataset.more] = (shown[el.dataset.more] ?? FIRST) + PAGE;
+      renderList();
+      return;
+    }
+    const id = el.dataset.id!;
+    const item = items.find((i) => i.id === id);
+    if (el.dataset.do === 'article') openArticle(posts.find((p) => p.id === id)!, itemFor(id));
     if (!item) return;
-    editingItemId = itemId;
-    ideaModalTitle.textContent = 'Edit idea';
-    ideaForm.reset();
-    (ideaForm.elements.namedItem('title') as HTMLInputElement).value = item.title;
-    (ideaForm.elements.namedItem('keyword') as HTMLInputElement).value = item.keyword ?? '';
-    (ideaForm.elements.namedItem('content_type') as HTMLSelectElement).value = item.content_type;
-    linkedPageSelect.value = item.linked_page_id ?? '';
-    categorySelect.value = item.category ?? '';
-    (ideaForm.elements.namedItem('due_date') as HTMLInputElement).value = item.due_date ?? '';
-    assignedToSelect.value = item.assigned_to ?? '';
-    (ideaForm.elements.namedItem('target_question') as HTMLInputElement).value = item.target_question ?? '';
-    (ideaForm.elements.namedItem('notes') as HTMLTextAreaElement).value = item.notes ?? '';
-    ideaFormStatus.textContent = '';
-    // Only a blog_post idea has a real no-code creation screen to hand
-    // off to — Service Page/Who We Serve/update-existing-page ideas stay
-    // planning records, same as today.
-    modalDraftBlogButton.classList.toggle('hidden', item.content_type !== 'blog_post');
-    ideaModal.classList.remove('hidden');
-    ideaModal.classList.add('flex');
-  }
-
-  modalDraftBlogButton.addEventListener('click', () => {
-    if (!editingItemId) return;
-    const item = items.find((i) => i.id === editingItemId);
-    if (item) startBlogDraftHandoff(item);
+    if (el.dataset.do === 'write') startArticle(item);
+    if (el.dataset.do === 'plan') openPlan(item);
+    if (el.dataset.do === 'task') openTask(item);
+    if (el.dataset.do === 'page') openPage(item);
+    if (el.dataset.do === 'undo') {
+      const error = await saveItem(item, { status: plannedStatus('idea', item.assigned_to, item.due_date) });
+      $('ar-error').textContent = error ? `Could not put it back: ${error}` : '';
+      renderList();
+    }
   });
 
-  function closeIdeaModal() {
-    ideaModal.classList.add('hidden');
-    ideaModal.classList.remove('flex');
-    editingItemId = null;
+  /** A website page: its words are in Your website (an article's are here). */
+  function openPage(item: PlanItem) {
+    const post = posts.find((p) => p.id === item.linked_page_id);
+    if (post) return openArticle(post, null);
+    if (connected) return openPlan(item);
+    location.href = withBase(`/admin/content/page-copy/${item.linked_page_id ? `?page=${item.linked_page_id}` : ''}`);
   }
 
-  addIdeaButton.addEventListener('click', openAddModal);
-  ideaModalCloseButton.addEventListener('click', closeIdeaModal);
+  /** Save changes to one plan item, here and in the database. Returns what went wrong. */
+  async function saveItem(item: PlanItem, change: Partial<PlanItem>): Promise<string | null> {
+    const { error } = await supabase.from('content_plan_items').update(change).eq('id', item.id);
+    if (error) return error.message;
+    Object.assign(item, change);
+    return null;
+  }
 
-  // Best-effort — the item is already saved by the time this is called,
-  // so a failure here (e.g. email not configured for this site) never
-  // blocks or un-does the save itself. See supabase/functions/
-  // notify-content-assignment for the actual send + its own graceful
-  // "not configured" handling.
-  async function notifyAssignment(itemId: string) {
+  // ---------- Planning an idea (owner and Therapy Marketing Co.) ----------
+  let planning: PlanItem | null = null;
+  const options = (list: { value: string; label: string }[], empty: string) => `<option value="">${esc(empty)}</option>` + list.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+  const topicOptions = (current: string | null) => options([...new Set([...categories(), ...(current ? [current] : [])])].map((c) => ({ value: c, label: c })), 'Pick one');
+
+  function openPlan(item: PlanItem | null) {
+    planning = item;
+    if (item) pagesMode = isPageWork(item);
+    const isArticle = item ? !isPageWork(item) : !pagesMode;
+    $('plan-heading').textContent = item ? 'About this idea' : 'Add an idea';
+    input('plan-title').value = item?.title ?? '';
+    pick('plan-type').value = item?.content_type ?? (pagesMode ? 'update_existing_page' : 'blog_post');
+    // Once it has a draft here, it's an article.
+    $('plan-type-wrap').hidden = isArticle && (!item || !!item.linked_page_id);
+    pick('plan-page').innerHTML = options(sitePages.filter((p) => p.page_type !== 'Blog Index').map((p) => ({ value: p.id, label: p.title })), 'Pick a page');
+    pick('plan-page').value = isArticle ? '' : item?.linked_page_id ?? '';
+    input('plan-question').value = item?.target_question ?? '';
+    input('plan-keyword').value = item?.keyword ?? '';
+    pick('plan-topic').innerHTML = topicOptions(item?.category ?? null);
+    pick('plan-topic').value = item?.category ?? '';
+    $<HTMLTextAreaElement>('plan-notes').value = item?.notes ?? '';
+    const writers = people.filter((p) => (p.status === 'active' && p.role !== 'assistant') || p.id === item?.assigned_to);
+    pick('plan-writer').innerHTML = options(writers.map((p) => ({ value: p.id, label: personName(p) })), 'No one yet');
+    pick('plan-writer').value = item?.assigned_to ?? '';
+    input('plan-due').value = item?.due_date ?? '';
+    $('plan-more').hidden = !item;
+    $('plan-status').textContent = '';
+    planTypeChanged();
+    show('ar-plan-view', item ? `?plan=${item.id}` : '');
+  }
+  function planTypeChanged() {
+    const type = pick('plan-type').value;
+    $('plan-page-wrap').hidden = type !== 'update_existing_page';
+    $('plan-write').hidden = connected || !['blog_post', 'undecided'].includes(type);
+  }
+  pick('plan-type').addEventListener('change', planTypeChanged);
+  $('ar-add').addEventListener('click', () => { openPlan(null); input('plan-title').focus(); });
+
+  // Best effort: the idea is already saved, so a failed email never blocks it.
+  async function emailWriter(itemId: string) {
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const SUPABASE_URL = import.meta.env.PUBLIC_SUPABASE_URL;
-      const SUPABASE_ANON_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-      await fetch(`${SUPABASE_URL}/functions/v1/notify-content-assignment`, {
+      const { data } = await supabase.auth.getSession();
+      await fetch(`${import.meta.env.PUBLIC_SUPABASE_URL}/functions/v1/notify-content-assignment`, {
         method: 'POST',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${sessionData.session?.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          content_plan_item_id: itemId,
-          redirectTo: window.location.origin + withBase('/admin/content-plan'),
-        }),
+        headers: { apikey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY, Authorization: `Bearer ${data.session?.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content_plan_item_id: itemId, redirectTo: location.origin + withBase('/admin/content-plan/') }),
       });
     } catch {
-      // Swallow — see comment above.
+      // See above.
     }
   }
 
-  ideaForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    ideaFormStatus.textContent = '';
-    const formData = new FormData(ideaForm);
-    const title = (formData.get('title') as string).trim();
-    if (!title) return;
+  async function savePlan(): Promise<PlanItem | null> {
+    const status = $('plan-status');
+    const say = (text: string, cls = '') => { status.textContent = text; status.className = `i-hint ${cls}`; };
+    const title = input('plan-title').value.trim();
+    if (!title) { say('Say what it will be about first.', 'r-err'); input('plan-title').focus(); return null; }
+    const type = pick('plan-type').value as PlanItem['content_type'];
+    if (type === 'update_existing_page' && !pick('plan-page').value) { say('Pick which page it changes.', 'r-err'); return null; }
+    const assigned = pick('plan-writer').value || null;
+    const due = input('plan-due').value || null;
+    const change: Partial<PlanItem> = {
+      title,
+      content_type: type,
+      keyword: input('plan-keyword').value.trim() || null,
+      target_question: input('plan-question').value.trim() || null,
+      category: pick('plan-topic').value || null,
+      notes: $<HTMLTextAreaElement>('plan-notes').value.trim() || null,
+      assigned_to: assigned,
+      due_date: due,
+      status: plannedStatus(planning?.status ?? 'idea', assigned, due),
+      ...(type === 'update_existing_page' ? { linked_page_id: pick('plan-page').value } : {}),
+    };
+    // The number of people searching belongs to the old search words.
+    if (planning && planning.search_volume != null && change.keyword !== planning.keyword) change.search_volume = null;
+    const newWriter = !!assigned && assigned !== planning?.assigned_to;
+    say('Saving...');
+    const buttons = [$<HTMLButtonElement>('plan-save'), $<HTMLButtonElement>('plan-write')];
+    buttons.forEach((b) => (b.disabled = true));
+    let problem: string | null = null;
+    if (planning) problem = await saveItem(planning, change);
+    else {
+      const { data, error } = await supabase.from('content_plan_items').insert(change).select().single();
+      problem = error?.message ?? null;
+      if (data) { planning = data as PlanItem; items.unshift(planning); }
+    }
+    buttons.forEach((b) => (b.disabled = false));
+    if (problem || !planning) { say(`Could not save: ${problem}`, 'r-err'); return null; }
+    if (newWriter) void emailWriter(planning.id);
+    say('Saved.', 'r-ok');
+    return planning;
+  }
+  $('plan-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (await savePlan()) void backToList();
+  });
+  $('plan-write').addEventListener('click', async () => {
+    const item = await savePlan();
+    if (item) startArticle(item);
+  });
+  $('plan-done').addEventListener('click', async () => {
+    if (!planning) return;
+    const post = posts.find((p) => p.id === planning!.linked_page_id);
+    if (post && !isPageWork(planning) && articleState(post) === 'draft') {
+      $('plan-status').textContent = 'This article has a draft here. Publish it, or delete the draft first.';
+      return;
+    }
+    const error = await saveItem(planning, { status: 'published' });
+    if (error) $('plan-status').textContent = `Could not save: ${error}`;
+    else void backToList();
+  });
+  $('plan-delete').addEventListener('click', async () => {
+    if (!planning) return;
+    const hasDraft = !isPageWork(planning) && posts.some((p) => p.id === planning!.linked_page_id);
+    if (!confirm(`Delete "${planning.title}"?${hasDraft ? ' The article itself stays, but your answers to the five questions go with the idea.' : ''} This can't be undone.`)) return;
+    const { error } = await supabase.from('content_plan_items').delete().eq('id', planning.id);
+    if (error) { $('plan-status').textContent = `Could not delete it: ${error.message}`; return; }
+    items = items.filter((i) => i !== planning);
+    void backToList();
+  });
 
-    const newAssignedTo = (formData.get('assigned_to') as string) || null;
-    // Status no longer lives in this modal (moved to a row-level select on
-    // the board, matching the staff assignment card's own pattern) — never
-    // included in this payload, so saving content fields can't accidentally
-    // reset a status someone already advanced.
+  // ---------- A counselor's own page assignment ----------
+  let task: PlanItem | null = null;
+  function openTask(item: PlanItem) {
+    pagesMode = isPageWork(item);
+    task = item;
+    $('task-title').textContent = item.title;
+    $('task-line').textContent = [dueText(item, practiceToday()).text, answersText(item)].filter(Boolean).join('. ') + '.';
+    $<HTMLTextAreaElement>('task-notes').value = item.notes ?? '';
+    $('task-status').textContent = '';
+    show('ar-task-view', `?plan=${item.id}`);
+  }
+  async function saveTask(done: boolean) {
+    if (!task) return;
+    const error = await saveItem(task, { notes: $<HTMLTextAreaElement>('task-notes').value.trim() || null, ...(done ? { status: 'published' as const } : {}) });
+    $('task-status').textContent = error ? `Could not save: ${error}` : 'Saved.';
+    if (!error && done) void backToList();
+  }
+  $('task-done').addEventListener('click', () => void saveTask(true));
+  $('task-save').addEventListener('click', () => void saveTask(false));
+
+  // ---------- Writing an article ----------
+  const editor = initRichTextEditor('field-copy');
+  const titleField = input('wr-title-field');
+  const slugField = input('wr-slug');
+  const metaField = $<HTMLTextAreaElement>('wr-meta');
+  const takeaways = $<HTMLTextAreaElement>('wr-takeaways');
+  let editingId: string | null = null;
+  let plan: PlanItem | null = null; // the idea this article came from
+  let readOnly = false;
+  let ownAddress = false; // someone typed the web address
+  let titleTouched = false;
+  let photo: { url: string; creditName?: string; creditUrl?: string } | null = null;
+  let counselors: SitePage[] = [];
+
+  const saved = () => posts.find((p) => p.id === editingId) ?? null;
+  const state = (): ArticleState => articleState(saved());
+  const hasWords = () => !!editor.editor.textContent?.trim();
+
+  // Written by: the practice's counselors, or someone else by name.
+  const sameName = (a: string, b: string) => {
+    const [x, y] = [a.trim().toLowerCase(), b.trim().toLowerCase()];
+    return x === y || x.split(',')[0] === y.split(',')[0];
+  };
+  function fillAuthors(name: string | null, credentials: string | null, fallback: string | null) {
+    counselors = sitePages.filter((p) => p.page_type === 'Counselor Profile' && p.status === 'content-complete');
+    pick('wr-author').innerHTML = options([...counselors.map((c) => ({ value: c.id, label: [c.title, c.credentials && !c.title.includes(',') ? c.credentials : ''].filter(Boolean).join(', ') })), { value: 'other', label: 'Someone else' }], 'Pick one');
+    const match = name ? counselors.find((c) => sameName(c.title, name)) : counselors.find((c) => c.id === fallback);
+    pick('wr-author').value = match?.id ?? (name ? 'other' : '');
+    input('wr-other-name').value = name && !match ? name : '';
+    input('wr-other-cred').value = name && !match ? credentials ?? '' : '';
+    $('wr-other-wrap').hidden = pick('wr-author').value !== 'other';
+  }
+  function author(): { name: string; credentials: string | null } {
+    const c = counselors.find((x) => x.id === pick('wr-author').value);
+    const before = saved();
+    // The same person as before keeps the name and credentials already on it.
+    if (c && before?.author_name && sameName(c.title, before.author_name)) return { name: before.author_name, credentials: before.credentials || c.credentials };
+    if (c) return { name: c.title, credentials: c.credentials };
+    if (pick('wr-author').value !== 'other') return { name: '', credentials: null };
+    return { name: input('wr-other-name').value.trim(), credentials: input('wr-other-cred').value.trim() || null };
+  }
+  pick('wr-author').addEventListener('change', () => {
+    $('wr-other-wrap').hidden = pick('wr-author').value !== 'other';
+    if (pick('wr-author').value === 'other') input('wr-other-name').focus();
+  });
+
+  const publishDate = () => (state() === 'draft' && pick('wr-timing').value === 'now' ? practiceToday() : input('wr-date').value);
+  const address = () => {
+    if (ownAddress) return slugify(slugField.value);
+    return freeAddress(titleField.value.trim() || UNTITLED, sitePagesAndPosts().filter((p) => p.id !== editingId).map((p) => p.slug));
+  };
+  const sitePagesAndPosts = () => [...sitePages, ...posts];
+  const fields = (): ArticleFields => ({
+    title: titleField.value,
+    address: address(),
+    topic: pick('wr-topic').value,
+    description: metaField.value,
+    hasWords: hasWords(),
+    author: author().name,
+    date: publishDate(),
+    hasPhoto: !!photo,
+    photoDescription: input('wr-alt').value,
+  });
+
+  const formNow = () =>
+    JSON.stringify([
+      [titleField, slugField, metaField, takeaways, input('wr-alt'), input('wr-date'), input('wr-other-name'), input('wr-other-cred'), pick('wr-author'), pick('wr-topic'), pick('wr-timing')].map((f) => f.value),
+      editor.getMarkdown(),
+      photo?.url ?? null,
+    ]);
+  let savedForm = '';
+  const unsaved = () => !readOnly && !$('ar-write-view').classList.contains('hidden') && formNow() !== savedForm;
+
+  /** Fill the screen from an article, or from nothing for a new one. */
+  function load(post: Post | null, item: PlanItem | null) {
+    window.clearTimeout(draftTimer);
+    editingId = post?.id ?? null;
+    plan = item;
+    readOnly = !!post && !canEdit(post);
+    photo = post?.images?.hero?.url ? { ...post.images.hero } : null;
+    titleField.value = post ? (post.title === UNTITLED ? '' : post.title) : item?.title ?? '';
+    titleTouched = !!post;
+    slugField.value = post?.slug.replace(/^blog\//, '') ?? '';
+    ownAddress = !!post && (state() !== 'draft' || !slugField.value.startsWith(slugify(post.title)));
+    metaField.value = post?.meta_description ?? '';
+    takeaways.value = (post?.key_takeaways ?? []).join('\n');
+    input('wr-alt').value = post?.images?.hero?.alt ?? '';
+    editor.setMarkdown(post?.copy ?? null);
+    const topic = post?.category ?? item?.category ?? null;
+    pick('wr-topic').innerHTML = topicOptions(topic);
+    pick('wr-topic').value = topic ?? '';
+    const writer = people.find((p) => p.id === (item?.assigned_to ?? me.id));
+    fillAuthors(post?.author_name ?? null, post?.credentials ?? null, writer?.linked_counselor_page_id ?? null);
+    const waiting = !!post?.date_published && post.date_published > practiceToday();
+    pick('wr-timing').value = waiting ? 'date' : 'now';
+    input('wr-date').value = post && (waiting || state() !== 'draft') ? post.date_published ?? '' : '';
+    $('wr-saved').textContent = '';
+    say('');
+    lock(readOnly);
+    openHelper();
+    refresh();
+    savedForm = formNow();
+  }
+
+  function lock(on: boolean) {
+    $('wr-readonly').hidden = !on;
+    $('wr-form').querySelectorAll<HTMLInputElement>('input, textarea, select').forEach((f) => (f.disabled = on));
+    $<HTMLButtonElement>('search-unsplash-button').disabled = on;
+    editor.editor.contentEditable = on ? 'false' : 'true';
+    $('wr-more').hidden = on;
+  }
+
+  function startArticle(item: PlanItem) {
+    const post = posts.find((p) => p.id === item.linked_page_id);
+    if (post) return openArticle(post, item);
+    load(null, item);
+    openStep('answers');
+    show('ar-write-view', `?write=${item.id}`);
+  }
+  function openArticle(post: Post, item: PlanItem | null) {
+    load(post, item);
+    openStep(hasWords() || !item ? 'words' : 'answers');
+    show('ar-write-view', `?article=${post.id}`);
+  }
+  $('ar-blank').addEventListener('click', () => {
+    load(null, null);
+    openStep('words');
+    show('ar-write-view');
+    editor.editor.focus();
+  });
+
+  // One step open at a time. Without an idea there are no questions.
+  type Step = 'answers' | 'words' | 'ready';
+  function openStep(step: Step) {
+    document.querySelectorAll<HTMLElement>('.ar-steps > li').forEach((li) => {
+      const on = li.dataset.step === step;
+      li.classList.toggle('open', on);
+      li.querySelector('h3 button')!.setAttribute('aria-expanded', String(on));
+    });
+  }
+  $('wr-form').addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-open]');
+    if (!el) return;
+    openStep(el.dataset.open as Step);
+    const li = document.querySelector<HTMLElement>(`.ar-steps > li[data-step="${el.dataset.open}"]`)!;
+    if (el.closest('.ar-body') || el.closest('.ar-check')) li.scrollIntoView({ block: 'start' });
+    const focus = el.dataset.focus && $(el.dataset.focus);
+    if (focus) focus.focus();
+  });
+
+  /** Everything on the screen that follows from what's been typed. */
+  function refresh() {
+    const s = state();
+    const post = saved();
+    const f = fields();
+    const today = practiceToday();
+    const title = titleField.value.trim() || plan?.title || 'New article';
+    const name = author().name.split(',')[0] || writerOf(plan);
+    $('wr-title').textContent = title;
+    $('wr-avatar').textContent = name ? initials(name) : '?';
+    const when = s === 'live'
+      ? { text: `On your website since ${usDate(post!.date_published ?? today)}`, tone: 'good' }
+      : s === 'scheduled'
+        ? { text: `Goes live the morning of ${usDate(post!.date_published!)}`, tone: '' }
+        : plan ? dueText(plan, today, !!post) : { text: post ? 'Draft started' : 'New article', tone: '' };
+    $('wr-when').textContent = when.text;
+    $('wr-when').className = `iq-when ${when.tone}`;
+    $('wr-search').textContent = [answersText(plan), searchText(plan)].filter(Boolean).join('. ');
+    $('wr-work-title').textContent = readOnly ? 'The article' : s === 'draft' ? 'What to do now' : 'Change this article';
+    $('wr-why').textContent = readOnly ? '' : s === 'draft'
+      ? plan ? 'Answer the questions, make the draft sound like you, then add what Google needs.' : 'Write it the way you\'d explain it in session, then add what Google needs.'
+      : 'It stays on your website while you edit. Nothing changes there until you save.';
+    document.querySelector<HTMLElement>('[data-step="answers"]')!.hidden = !plan || readOnly;
+    $('wr-story').hidden = !!plan && !readOnly;
+
+    // Before it goes live
+    const checks = articleChecklist(f);
+    const WHERE: Record<ChecklistKey, [Step | '', string]> = {
+      title: ['ready', 'wr-title-field'], words: ['words', 'field-copy'], description: ['ready', 'wr-meta'],
+      topic: ['', 'wr-topic'], author: ['', 'wr-author'], photo: ['ready', photo ? 'wr-alt' : 'search-unsplash-button'],
+    };
+    const needed = checks.filter((c) => !c.optional);
+    const done = needed.filter((c) => c.done).length;
+    $('wr-count').textContent = `${done} of ${needed.length} done`;
+    $('wr-check').innerHTML = checks
+      .map((c) => {
+        const [step, focus] = WHERE[c.key];
+        return `<li><button type="button" ${step ? `data-open="${step}"` : ''} data-focus="${focus}"><span>${c.label}</span><span class="${c.done ? 'r-ok' : ''}">${c.done ? 'Done' : c.todo}</span></button></li>`;
+      })
+      .join('');
+    const publish = $<HTMLButtonElement>('wr-publish');
+    const later = s === 'draft' && f.date > today;
+    publish.textContent = s !== 'draft' ? 'Save changes' : later ? 'Schedule' : 'Publish';
+    publish.disabled = readOnly || done < needed.length || !!busy;
+    if (!busy && !$('wr-status').className.includes('r-')) {
+      $('wr-status').textContent = readOnly ? '' : s === 'draft' ? 'Stop any time. Your draft saves as you type.' : '';
+    }
+    $('wr-view').hidden = s !== 'live';
+    if (post) $<HTMLAnchorElement>('wr-view').href = withBase(`/${key(post.slug)}/`);
+    $('wr-unpublish').hidden = s === 'draft';
+    $('wr-unpublish').textContent = s === 'scheduled' ? 'Cancel the schedule' : 'Take it off the website';
+    $('wr-delete').hidden = s !== 'draft' || !post;
+    $('wr-edit-plan').hidden = !plan || isStaff || s !== 'draft';
+
+    // When it goes live, or the date an article already shows
+    $('wr-timing-wrap').hidden = s !== 'draft';
+    $('wr-date-wrap').hidden = s === 'draft' && pick('wr-timing').value === 'now';
+    $('wr-date-label').textContent = s === 'live' ? 'Date shown on the article' : 'Goes live the morning of';
+
+    // Google
+    if (!ownAddress) slugField.value = titleField.value.trim() ? address() : '';
+    slugField.readOnly = s !== 'draft';
+    $('wr-slug-hint').textContent = s === 'draft'
+      ? 'We make this from your title. Keep it short if you change it.'
+      : 'This stays the same once an article is published, so links to it keep working.';
+    $('wr-serp-url').textContent = `${location.host}${withBase(`/${slugField.value || 'your-article'}/`)}`;
+    $('wr-serp-t').textContent = googleTitle(titleField.value.trim() || 'Your title', practiceName, post);
+    const meta = metaField.value.trim();
+    $('wr-serp-d').textContent = meta || 'Your Google description shows here.';
+    $('wr-meta-count').textContent = `${meta.length} of 160 characters`;
+    $('wr-meta-count').className = `bp-count${meta.length > 160 ? ' r-warn' : ''}`;
+    const kind = plan && !readOnly ? helper.kind : null;
+    $('wr-title-notes').innerHTML =
+      titleNotes(kind, titleField.value, plan ? questionFor(plan.target_question, plan.title) : '').map((n) => `<p class="ah-note">${esc(n)}</p>`).join('') +
+      (kind === 'teach' ? `<p class="i-hint">${esc(TEACH_TITLE_HINT)}</p>` : '');
+
+    // Photo
+    const img = $<HTMLImageElement>('wr-photo');
+    img.hidden = !photo;
+    if (photo && img.src !== photo.url) img.src = photo.url;
+    $('wr-photo-remove').hidden = !photo || readOnly;
+    $('wr-alt-wrap').hidden = !photo;
+  }
+  $('wr-check').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+    if (b && !b.dataset.open) $(b.dataset.focus!).focus();
+  });
+  $('wr-tips').addEventListener('click', () => {
+    document.querySelectorAll<HTMLElement>('.ar-tips li').forEach((li) => (li.hidden = false));
+    $('wr-tips').hidden = true;
+  });
+  $('wr-edit-plan').addEventListener('click', async () => {
+    const item = plan;
+    if (item && (await leaveArticle())) openPlan(item);
+  });
+
+  // ---------- Step 1: the five questions ----------
+  let helper: { answers: WritingAnswers; kind: ArticleKind } = { answers: {}, kind: 'teach' };
+  let answersTimer: number | undefined;
+  let answersWaiting = false;
+  function openHelper() {
+    window.clearTimeout(answersTimer);
+    answersWaiting = false;
+    $('wr-confirm').hidden = true;
+    $('wr-answers-status').textContent = '';
+    if (!plan) return;
+    const answers = (plan.writing_answers ?? {}) as WritingAnswers;
+    helper = { answers, kind: defaultKind(answers, plan.target_question) };
+    showKind();
+  }
+  function showKind() {
+    if (!plan) return;
+    document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) => {
+      const on = b.dataset.kind === helper.kind;
+      b.setAttribute('aria-pressed', String(on));
+      if (on) $('wr-kind-hint').textContent = b.dataset.hint!;
+    });
+    // A new article's title follows the kind until someone types their own.
+    if (!editingId && !titleTouched) titleField.value = helper.kind === 'answer' ? questionFor(plan.target_question, plan.title) : plan.title;
+    renderQuestions();
+  }
+  document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) =>
+    b.addEventListener('click', () => {
+      helper.kind = b.dataset.kind as ArticleKind;
+      const clean = !unsaved();
+      showKind();
+      refresh();
+      if (clean) savedForm = formNow();
+      saveAnswersSoon();
+    })
+  );
+  const questionList = () => {
+    const k = KIND_QUESTIONS[helper.kind];
+    return [{ key: 'opening' as keyof KindAnswers, question: k.opening }, ...k.questions];
+  };
+  const answerTo = (id: keyof KindAnswers) => (helper.answers[helper.kind]?.[id] ?? '').trim();
+  function renderQuestions() {
+    const list = questionList();
+    $('wr-questions').innerHTML =
+      (helper.kind === 'answer' && plan ? `<p class="ah-label">The question this article answers: "${esc(questionFor(plan.target_question, plan.title))}"</p>` : '') +
+      `<ol class="ah-list">${list
+        .map((q, i) =>
+          `<li data-q="${q.key}"><button type="button" class="ah-head" data-ask="${q.key}" aria-controls="ah-body-${q.key}"><span id="ah-label-${q.key}">${i ? `${i}.` : 'Start here:'} ${esc(q.question)}</span><span class="ah-state"></span></button><p class="ah-peek"></p><div class="i-field ah-body" id="ah-body-${q.key}"><textarea id="ah-${q.key}" data-ah="${q.key}" rows="4" aria-labelledby="ah-label-${q.key}">${esc(helper.answers[helper.kind]?.[q.key] ?? '')}</textarea>${q.key === 'opening' ? '<p class="ah-count" id="ah-open-count"></p>' : ''}${list[i + 1] ? `<button type="button" class="a-btn i-btn" data-ask="${list[i + 1].key}">Next question</button>` : ''}</div></li>`)
+        .join('')}</ol>`;
+    countOpening();
+    // Pick up where they left off: the first question without an answer.
+    openQuestion((list.find((q) => !answerTo(q.key)) ?? list[0]).key);
+  }
+  /** One question open at a time. A closed one shows the start of its answer. */
+  function openQuestion(id: keyof KindAnswers) {
+    document.querySelectorAll<HTMLElement>('.ah-list > li').forEach((li) => {
+      const q = li.dataset.q as keyof KindAnswers;
+      const on = q === id;
+      li.classList.toggle('open', on);
+      li.querySelector('.ah-head')!.setAttribute('aria-expanded', String(on));
+      li.querySelector('.ah-state')!.textContent = !on && answerTo(q) ? 'Answered' : '';
+      li.querySelector('.ah-peek')!.textContent = on ? '' : answerTo(q);
+    });
+  }
+  $('wr-questions').addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]')?.dataset.ask as keyof KindAnswers | undefined;
+    if (!id) return;
+    openQuestion(id);
+    $(`ah-${id}`).focus();
+  });
+  function countOpening() {
+    const n = wordCount($<HTMLTextAreaElement>('ah-opening').value);
+    $('ah-open-count').innerHTML = `${plural(n, 'word')}${n > OPENING_MAX_WORDS ? ` <span class="ah-note">${esc(OPENING_TOO_LONG)}</span>` : ''}`;
+  }
+  function saveAnswersSoon() {
+    if (!plan || readOnly) return;
+    answersWaiting = true;
+    window.clearTimeout(answersTimer);
+    answersTimer = window.setTimeout(() => void saveAnswers(), 700);
+  }
+  async function saveAnswers(): Promise<boolean> {
+    window.clearTimeout(answersTimer);
+    if (!plan || !answersWaiting) return true;
+    answersWaiting = false;
+    const error = await saveItem(plan, { writing_answers: { ...helper.answers, kind: helper.kind } });
+    if (error) answersWaiting = true;
+    $('wr-answers-status').textContent = error ? `Couldn't save your answers: ${error}` : 'Answers saved.';
+    return !error;
+  }
+  $('wr-questions').addEventListener('input', (e) => {
+    const box = e.target as HTMLTextAreaElement;
+    const id = box.dataset.ah as keyof KindAnswers;
+    helper.answers = { ...helper.answers, [helper.kind]: { ...(helper.answers[helper.kind] ?? {}), [id]: box.value } };
+    if (id === 'opening') countOpening();
+    $('wr-answers-status').textContent = '';
+    saveAnswersSoon();
+  });
+  function putAnswers(mode: 'below' | 'replace') {
+    const made = answersToMarkdown(helper.kind, helper.answers[helper.kind], practiceName);
+    const current = editor.getMarkdown().trim();
+    editor.setMarkdown(mode === 'below' && current ? `${current}\n\n${made}` : made);
+    $('wr-confirm').hidden = true;
+    changed();
+    openStep('words');
+    document.querySelector('[data-step="words"]')!.scrollIntoView({ block: 'start' });
+  }
+  $('wr-make-draft').addEventListener('click', () => {
+    if (!hasAnyAnswer(helper.answers[helper.kind])) {
+      $('wr-answers-status').textContent = 'Answer at least one question first.';
+      return;
+    }
+    if (hasWords()) $('wr-confirm').hidden = false;
+    else putAnswers('replace');
+  });
+  $('wr-confirm').addEventListener('click', (e) => {
+    const mode = (e.target as HTMLElement).closest<HTMLElement>('[data-put]')?.dataset.put;
+    if (mode === 'cancel') $('wr-confirm').hidden = true;
+    else if (mode === 'below' || mode === 'replace') putAnswers(mode);
+  });
+  $('wr-skip').addEventListener('click', () => {
+    openStep('words');
+    editor.editor.focus();
+  });
+
+  // ---------- Saving ----------
+  // Drafts save themselves a moment after the last change. Anything on the
+  // website (or scheduled) waits for "Save changes".
+  let draftTimer: number | undefined;
+  let busy: Promise<boolean> | null = null;
+  function say(text: string, cls = '') {
+    $('wr-status').textContent = text;
+    $('wr-status').className = `i-hint ${cls}`;
+  }
+  function changed() {
+    say('');
+    refresh();
+    if (readOnly || !unsaved()) return;
+    if (state() !== 'draft') {
+      $('wr-saved').textContent = 'You have changes to save';
+      return;
+    }
+    window.clearTimeout(draftTimer);
+    draftTimer = window.setTimeout(() => void save('draft'), 1200);
+  }
+  titleField.addEventListener('input', () => (titleTouched = true));
+  slugField.addEventListener('input', () => (ownAddress = !!slugField.value.trim()));
+  $('wr-form').addEventListener('input', (e) => { if (!(e.target as HTMLElement).dataset.ah) changed(); });
+  $('wr-form').addEventListener('change', (e) => { if (!(e.target as HTMLElement).dataset.ah) changed(); });
+  $('wr-form').addEventListener('submit', (e) => e.preventDefault());
+
+  /** One save at a time, so a new draft can never be created twice. */
+  async function save(kind: 'draft' | 'publish'): Promise<boolean> {
+    while (busy) await busy;
+    busy = write(kind);
+    refresh();
+    const ok = await busy.catch(() => {
+      say('Could not save. Check your connection and try again.', 'r-err');
+      return false;
+    });
+    busy = null;
+    refresh();
+    if (ok && kind === 'draft' && unsaved()) changed();
+    return ok;
+  }
+
+  async function write(kind: 'draft' | 'publish'): Promise<boolean> {
+    window.clearTimeout(draftTimer);
+    const before = saved();
+    const was = state();
+    const f = fields();
+    const title = f.title.trim() || (kind === 'draft' ? UNTITLED : '');
+    const problem = saveProblem({ ...f, title }, kind, was);
+    if (problem) { say(problem, 'r-err'); return false; }
+    const snapshot = formNow();
+    const date = f.date;
+    const by = author();
+    $('wr-saved').textContent = 'Saving...';
     const payload = {
       title,
-      keyword: (formData.get('keyword') as string).trim() || null,
-      content_type: formData.get('content_type') as string,
-      linked_page_id: (formData.get('linked_page_id') as string) || null,
-      category: (formData.get('category') as string) || null,
-      due_date: (formData.get('due_date') as string) || null,
-      assigned_to: newAssignedTo,
-      target_question: (formData.get('target_question') as string).trim() || null,
-      notes: (formData.get('notes') as string).trim() || null,
+      // Articles live at the top level ("/grief-at-work/"), never "/blog/...".
+      slug: f.address || freeAddress(title, sitePagesAndPosts().filter((p) => p.id !== editingId).map((p) => p.slug)),
+      page_type: 'Blog Post',
+      h1: headline(title, before),
+      meta_title: googleTitle(title, practiceName, before),
+      meta_description: metaField.value.trim() || null,
+      category: f.topic || null,
+      copy: editor.getMarkdown(),
+      key_takeaways: takeaways.value.split('\n').map((t) => t.trim()).filter(Boolean),
+      author_name: by.name || null,
+      credentials: by.credentials,
+      status: kind === 'publish' ? 'content-complete' : 'in-progress',
+      images: photo ? { hero: { url: photo.url, alt: input('wr-alt').value.trim(), ...(photo.creditName && photo.creditUrl ? { creditName: photo.creditName, creditUrl: photo.creditUrl } : {}) } } : {},
+      // A draft keeps only a date someone picked. "As soon as I publish" is
+      // filled in on the day.
+      date_published: kind === 'publish' || pick('wr-timing').value === 'date' ? date || null : null,
     };
 
-    // Only notify on a genuine new assignment — creating/editing an item
-    // that's already assigned to the same person again shouldn't re-email
-    // them every time an unrelated field changes.
-    const previousAssignedTo = editingItemId ? items.find((i) => i.id === editingItemId)?.assigned_to ?? null : null;
-    const isNewAssignment = !!newAssignedTo && newAssignedTo !== previousAssignedTo;
-
-    const submitButton = ideaForm.querySelector('button[type="submit"]') as HTMLButtonElement;
-    submitButton.disabled = true;
-    let savedItemId = editingItemId;
-    let error: { message: string } | null;
-    if (editingItemId) {
-      ({ error } = await supabase.from('content_plan_items').update(payload).eq('id', editingItemId));
+    let message: string | null;
+    if (editingId) {
+      const { error } = await supabase.from('pages').update(payload).eq('id', editingId);
+      message = error?.message ?? null;
+      if (!error) Object.assign(before!, payload);
     } else {
-      const { data, error: insertError } = await supabase.from('content_plan_items').insert(payload).select().single();
-      error = insertError;
-      if (data) savedItemId = data.id;
+      // created_by is set once, so an owner's edit never takes over a post.
+      const { data, error } = await supabase.from('pages').insert({ ...payload, nav_placement: 'none', internal_links: [], created_by: me.id }).select().single();
+      message = error?.message ?? null;
+      if (data) {
+        posts.unshift(data as Post);
+        editingId = data.id;
+        history.replaceState(history.state, '', `${location.pathname}?article=${data.id}`);
+      }
     }
-    submitButton.disabled = false;
+    if (message) {
+      $('wr-saved').textContent = 'Not saved';
+      say(/duplicate key|unique/i.test(message) ? 'Another page already uses this web address. Change it under "Get it ready to publish".' : `Could not save: ${message}`, 'r-err');
+      return false;
+    }
+    savedForm = snapshot;
+    // Keep the idea's status in step. The article is already saved, so a
+    // failure here never blocks it.
+    const status = kind === 'publish' ? 'published' : 'drafted';
+    if (plan && (plan.status !== status || plan.linked_page_id !== editingId)) await saveItem(plan, { status, linked_page_id: editingId });
 
+    const time = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    $('wr-saved').textContent = kind === 'draft' ? `Draft saved ${time}` : `Saved ${time}`;
+    if (kind === 'draft') return true;
+    if (date > practiceToday()) {
+      say(`Scheduled. It goes live the morning of ${usDate(date)}.`, 'r-ok');
+      return true;
+    }
+    const built = await triggerRebuild();
+    if (built.ok) say(was === 'live' ? 'Saved. Your changes will be on your website in a few minutes.' : 'Published! It will be on your website in a few minutes.', 'r-ok');
+    else say("Saved, but we couldn't start an update. It will show the next time your website updates.", 'r-warn');
+    return true;
+  }
+  $('wr-publish').addEventListener('click', async () => {
+    if (await save('publish')) {
+      // The date it went live now shows in Details.
+      input('wr-date').value = saved()?.date_published ?? '';
+      slugField.value = saved()?.slug ?? '';
+      ownAddress = true;
+      if (editingId && !busy) { refresh(); savedForm = formNow(); }
+    }
+  });
+
+  /** Save what's waiting before leaving. False means stay here. */
+  async function leaveArticle(): Promise<boolean> {
+    window.clearTimeout(draftTimer);
+    if (busy) await busy;
+    const answersOk = await saveAnswers();
+    let ok = true;
+    if (unsaved()) ok = state() === 'draft' ? await save('draft') : false;
+    window.clearTimeout(draftTimer);
+    if (ok && answersOk) return true;
+    return confirm("You have changes that aren't saved. Leave without saving them?");
+  }
+  window.addEventListener('beforeunload', (e) => {
+    if ((unsaved() || answersWaiting || busy) && !$('ar-write-view').classList.contains('hidden')) e.preventDefault();
+  });
+
+  $('wr-unpublish').addEventListener('click', async () => {
+    const post = saved();
+    if (!post) return;
+    const live = state() === 'live';
+    const question = live
+      ? 'Take this article off your website? Its words are kept here as a draft, and you can publish it again any time. Links to it will stop working.'
+      : 'Cancel the schedule? The article goes back to being a draft.';
+    if (!confirm(question)) return;
+    const { error } = await supabase.from('pages').update({ status: 'in-progress' }).eq('id', post.id);
+    if (error) return say(`Could not change it: ${error.message}`, 'r-err');
+    post.status = 'in-progress';
+    if (plan) await saveItem(plan, { status: 'drafted' });
+    pick('wr-timing').value = live ? 'now' : 'date';
+    // Words changed but not saved yet become part of the draft.
+    if (unsaved()) await save('draft');
+    refresh();
+    if (!live) return say('Schedule canceled. This is a draft again.', 'r-ok');
+    const built = await triggerRebuild();
+    if (built.ok) say('Saved as a draft. It comes off your website in a few minutes.', 'r-ok');
+    else say("Saved as a draft, but we couldn't start an update. It comes off the next time your website updates.", 'r-warn');
+  });
+
+  $('wr-delete').addEventListener('click', async () => {
+    const post = saved();
+    if (!post || !confirm(`Delete this draft?${plan ? ' The idea and your answers stay.' : ''} This can't be undone.`)) return;
+    window.clearTimeout(draftTimer);
+    while (busy) await busy;
+    const { error } = await supabase.from('pages').delete().eq('id', post.id);
+    if (error) return say(`Could not delete it: ${error.message}`, 'r-err');
+    posts = posts.filter((p) => p !== post);
+    if (plan) await saveItem(plan, { status: plannedStatus('idea', plan.assigned_to, plan.due_date), linked_page_id: null });
+    savedForm = formNow();
+    renderList();
+    show('ar-list-view');
+  });
+
+  // ---------- Photo ----------
+  $('wr-photo-file').addEventListener('change', async () => {
+    const field = input('wr-photo-file');
+    const file = field.files?.[0];
+    if (!file) return;
+    const forArticle = editingId;
+    const forPlan = plan;
+    $('wr-photo-status').textContent = 'Uploading...';
+    // Shrunk to web size first (lib/imageUpload.ts).
+    const { url, error } = await uploadImage(supabase, 'site-images', 'blog', file);
+    field.value = '';
+    if (plan !== forPlan || (forArticle && editingId !== forArticle)) return; // moved on to another article
+    if (error || !url) {
+      $('wr-photo-status').textContent = `Could not upload it: ${error}`;
+      return;
+    }
+    photo = { url };
+    $('wr-photo-status').textContent = 'Photo added. Describe it below.';
+    changed();
+  });
+  initUnsplashSearchModal({
+    onSelect: (p: UnsplashPhoto) => {
+      photo = { url: p.fullUrl, creditName: p.creditName || undefined, creditUrl: p.creditUrl || undefined };
+      if (!input('wr-alt').value.trim()) input('wr-alt').value = p.alt;
+      $('wr-photo-status').textContent = p.creditName ? `Photo by ${p.creditName} on Unsplash. We credit them for you.` : 'Photo added.';
+      changed();
+    },
+  });
+  $('wr-photo-remove').addEventListener('click', () => {
+    photo = null;
+    input('wr-alt').value = '';
+    $('wr-photo-status').textContent = '';
+    changed();
+  });
+
+  // ---------- Loading ----------
+  // Views and inquiries, last 30 days (owner and Therapy Marketing Co. only,
+  // same sources as Results). Without them the list just shows dates.
+  async function loadResults() {
+    if (isStaff || connected) return;
+    const { data: session } = await supabase.auth.getSession();
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const [read, came] = await Promise.all([
+      fetch(`${import.meta.env.PUBLIC_SUPABASE_URL}/functions/v1/get-blog-analytics`, {
+        method: 'POST',
+        headers: { apikey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.session?.access_token}`, 'Content-Type': 'application/json' },
+      }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      listInquiries({ columns: 'source_page', requestsOnly: true, since }),
+    ]);
+    const count = (rows: [string, number][]) => {
+      const map = new Map<string, number>();
+      for (const [path, n] of rows) map.set(key(path), (map.get(key(path)) ?? 0) + n);
+      return map;
+    };
+    if (read) views = count((read.byPath ?? []).map((r: { path: string; pageviews: number }) => [r.path, r.pageviews]));
+    if (came.data) inquiries = count(came.data.filter((r) => r.source_page).map((r) => [r.source_page, 1]));
+    renderList();
+  }
+
+  initAdminAuth(async (user) => {
+    me = user;
+    isStaff = user.role === 'staff';
+    $('ar-add').hidden = isStaff;
+    $('ar-blank').hidden = !isStaff || connected;
+    const [i, p, s, u, b] = await Promise.all([
+      supabase.from('content_plan_items').select('*').order('created_at', { ascending: false }),
+      supabase.from('pages').select('id, title, slug, category, status, date_published, h1, meta_title, meta_description, copy, key_takeaways, author_name, credentials, images, created_by').eq('page_type', 'Blog Post'),
+      supabase.from('pages').select('id, title, slug, page_type, category, status, credentials, nav_order').neq('page_type', 'Blog Post').order('title'),
+      supabase.from('admin_users').select('id, email, display_name, status, role, linked_counselor_page_id'),
+      supabase.from('business').select('display_name').maybeSingle(),
+    ]);
+    const error = i.error ?? p.error ?? s.error;
     if (error) {
-      ideaFormStatus.textContent = 'Could not save: ' + error.message;
+      $('ar-error').textContent = `Could not load your articles: ${error.message}`;
       return;
     }
-
-    if (isNewAssignment && savedItemId) await notifyAssignment(savedItemId);
-
-    closeIdeaModal();
-    await loadBoard();
-  });
-
-  // --- Row actions menu ---
-
-  function closeActionsMenu() {
-    actionsMenu.classList.add('hidden');
-    actionsMenuItemId = null;
-  }
-
-  function openActionsMenuFor(button: HTMLElement, itemId: string) {
-    actionsMenuItemId = itemId;
-    const rect = button.getBoundingClientRect();
-    const estimatedMenuHeight = 80;
-    const openUpward = window.innerHeight - rect.bottom < estimatedMenuHeight;
-    const menuWidth = 128;
-    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
-    actionsMenu.style.left = `${left}px`;
-    if (openUpward) {
-      actionsMenu.style.top = 'auto';
-      actionsMenu.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-    } else {
-      actionsMenu.style.bottom = 'auto';
-      actionsMenu.style.top = `${rect.bottom + 4}px`;
-    }
-    actionsMenu.classList.remove('hidden');
-  }
-
-  document.addEventListener('click', (event) => {
-    if (actionsMenu.classList.contains('hidden')) return;
-    const target = event.target as HTMLElement;
-    if (target.closest('#actions-menu') || target.closest('.actions-toggle')) return;
-    closeActionsMenu();
-  });
-  window.addEventListener('scroll', closeActionsMenu, true);
-  window.addEventListener('resize', closeActionsMenu);
-
-  planTableBody.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement;
-
-    const draftLink = target.closest<HTMLElement>('.draft-blog-link');
-    if (draftLink) {
-      const item = items.find((i) => i.id === draftLink.dataset.itemId);
-      if (item) startBlogDraftHandoff(item);
-      return;
-    }
-
-    const moreButton = target.closest<HTMLElement>('[data-show-more]');
-    if (moreButton) {
-      const status = moreButton.dataset.showMore!;
-      shown[status] = (shown[status] ?? startShown(status)) + PAGE_SIZE;
-      renderBoard();
-      return;
-    }
-    const fewerButton = target.closest<HTMLElement>('[data-show-fewer]');
-    if (fewerButton) {
-      const status = fewerButton.dataset.showFewer!;
-      delete shown[status];
-      renderBoard();
-      document.querySelector(`.cp-col-${status}`)?.scrollIntoView({ block: 'start' });
-      return;
-    }
-
-    const toggleButton = target.closest<HTMLElement>('.actions-toggle');
-    if (!toggleButton) {
-      // Clicking the card itself (not a control) opens it for editing.
-      const card = target.closest<HTMLElement>('.cp-card');
-      if (card && !target.closest('select, button, a')) openEditModal(card.dataset.itemId!);
-      return;
-    }
-    const itemId = toggleButton.dataset.itemId!;
-    if (actionsMenuItemId === itemId && !actionsMenu.classList.contains('hidden')) {
-      closeActionsMenu();
-    } else {
-      openActionsMenuFor(toggleButton, itemId);
-    }
-  });
-
-  // Row-level status select — same pattern as the staff assignment card's
-  // own .my-status-select, moved here since status is no longer part of
-  // the Edit modal (see CLAUDE.md's "Content Plan" sections).
-  // Status picker on each card (the keyboard-friendly way to move it).
-  planTableBody.addEventListener('change', (event) => {
-    const select = (event.target as HTMLElement).closest<HTMLSelectElement>('.row-status-select');
-    if (select) setStatus(select.dataset.itemId!, select.value);
-  });
-
-  actionsMenuEditButton.addEventListener('click', () => {
-    const itemId = actionsMenuItemId;
-    closeActionsMenu();
-    if (itemId) openEditModal(itemId);
-  });
-
-  actionsMenuDeleteButton.addEventListener('click', async () => {
-    const itemId = actionsMenuItemId;
-    closeActionsMenu();
-    if (!itemId) return;
-    const item = items.find((i) => i.id === itemId);
-    if (!item) return;
-    if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
-    const { error } = await supabase.from('content_plan_items').delete().eq('id', itemId);
-    if (error) {
-      window.alert('Could not delete: ' + error.message);
-      return;
-    }
-    await loadBoard();
-  });
-
-  async function loadBoard() {
-    const { data, error } = await supabase
-      .from('content_plan_items')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (error) {
-      planTableBody.innerHTML = `<p class="i-hint r-err">Could not load: ${escapeHtml(error.message)}</p>`;
-      return;
-    }
-    items = (data as ContentPlanItem[]) ?? [];
-    renderBoard();
-  }
-
-  // --- Staff: my assignments ---
-
-  function renderMyAssignments() {
-    myAssignmentsEmpty.hidden = items.length > 0;
-    myAssignmentsList.innerHTML = items.map((item) => cardHtml(item, { board: false }).replace('class="cp-card', 'class="assignment-card cp-card')).join('');
-  }
-
-  myAssignmentsList.addEventListener('change', async (event) => {
-    const select = (event.target as HTMLElement).closest<HTMLSelectElement>('.my-status-select');
-    if (!select) return;
-    const itemId = select.dataset.itemId!;
-    const { error } = await supabase.from('content_plan_items').update({ status: select.value }).eq('id', itemId);
-    if (error) window.alert('Could not update status: ' + error.message);
-    const item = items.find((i) => i.id === itemId);
-    if (item && !error) item.status = select.value as ContentPlanItem['status'];
-  });
-
-  myAssignmentsList.addEventListener('click', async (event) => {
-    const target = event.target as HTMLElement;
-
-    const draftLink = target.closest<HTMLElement>('.draft-blog-link');
-    if (draftLink) {
-      const item = items.find((i) => i.id === draftLink.dataset.itemId);
-      if (item) startBlogDraftHandoff(item);
-      return;
-    }
-
-    const button = target.closest<HTMLButtonElement>('.my-notes-save');
-    if (!button) return;
-    const itemId = button.dataset.itemId!;
-    const card = button.closest<HTMLElement>('.assignment-card')!;
-    const textarea = card.querySelector<HTMLTextAreaElement>('.my-notes-field')!;
-    const statusEl = card.querySelector<HTMLElement>('.my-save-status')!;
-    statusEl.textContent = 'Saving...';
-    statusEl.className = 'my-save-status i-hint';
-    const { error } = await supabase.from('content_plan_items').update({ notes: textarea.value }).eq('id', itemId);
-    statusEl.textContent = error ? 'Could not save: ' + error.message : 'Saved.';
-    statusEl.className = 'my-save-status i-hint ' + (error ? 'r-err' : 'r-ok');
-  });
-
-  async function loadMyAssignments(userId: string) {
-    const { data, error } = await supabase
-      .from('content_plan_items')
-      .select('*')
-      .eq('assigned_to', userId)
-      .order('due_date', { ascending: true, nullsFirst: false });
-    if (error) {
-      myAssignmentsList.innerHTML = `<p class="i-hint r-err">Could not load: ${escapeHtml(error.message)}</p>`;
-      return;
-    }
-    items = (data as ContentPlanItem[]) ?? [];
-    renderMyAssignments();
-  }
-
-  // --- Shared loaders ---
-
-  async function loadAssignableUsers() {
-    const { data } = await supabase.from('admin_users').select('id, email, role, status, display_name').eq('status', 'active');
-    assignableUsers = (data as AdminUserRow[]) ?? [];
-    populateAssigneePicker();
-  }
-
-  async function loadPages() {
-    const { data } = await supabase.from('pages').select('id, title').order('title');
-    pages = (data as PageRow[]) ?? [];
-    populateLinkedPagePicker();
-  }
-
-  // Same real-categories-only query as admin/blog.astro's own category
-  // dropdown (both 'Content Pillar' and 'Service Hub' can own one) — a
-  // content-plan idea's category has to match a real hub page's category,
-  // never a typo'd free-text value the blog category dropdown then can't
-  // match against.
-  async function loadCategories() {
-    const { data, error } = await supabase.from('pages').select('category').in('page_type', ['Content Pillar', 'Service Hub']);
-    categories = error
-      ? []
-      : [...new Set((data ?? []).map((r) => r.category).filter((c): c is string => !!c))].sort();
-    populateCategoryPicker();
-  }
-
-  initAdminAuth(async (adminUser) => {
-    // Explicitly hide both before showing the right one — onAuthed can
-    // fire more than once per page load (log out, then log back in as
-    // a different role, with no full navigation in between), and
-    // without this the previous role's view stays stacked underneath
-    // instead of being replaced.
-    boardView.classList.add('hidden');
-    myAssignmentsView.classList.add('hidden');
-
-    isStaffSession = adminUser.role === 'staff';
-    if (isStaffSession) {
-      myAssignmentsView.classList.remove('hidden');
-      await loadMyAssignments(adminUser.id);
-    } else {
-      boardView.classList.remove('hidden');
-      await loadAssignableUsers();
-      await loadPages();
-      await loadCategories();
-      await loadBoard();
-    }
+    items = (i.data ?? []) as PlanItem[];
+    posts = (p.data ?? []) as Post[];
+    sitePages = (s.data ?? []) as SitePage[];
+    people = (u.data ?? []) as Person[];
+    practiceName = ((b.data as { display_name?: string } | null)?.display_name ?? '').trim();
+    const ask = new URLSearchParams(location.search);
+    pagesMode = ask.get('pages') === '1';
+    renderList();
+    const item = items.find((x) => x.id === (ask.get('write') ?? ask.get('plan')));
+    const post = posts.find((x) => x.id === ask.get('article'));
+    if (post && !connected) openArticle(post, itemFor(post.id));
+    else if (item && isPageWork(item)) isStaff ? openTask(item) : openPlan(item);
+    else if (item && (ask.get('plan') || connected)) isStaff ? openTask(item) : openPlan(item);
+    else if (item) startArticle(item);
+    void loadResults();
   });
 </script>

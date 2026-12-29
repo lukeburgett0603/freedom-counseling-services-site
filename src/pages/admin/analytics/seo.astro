@@ -48,7 +48,7 @@ import { withBase } from '../../../lib/url';
     </section>
     <section class="t-card t-s7">
       <h2>Searches other practices show up for<span class="t-aside">From the latest weekly check</span></h2>
-      <p class="i-hint s-sub">Searches a nearby practice shows up for and you don't yet. "Plan it" adds an article idea to your <a href={withBase('/admin/content-plan')}>article plan</a>.</p>
+      <p class="i-hint s-sub">Searches a nearby practice shows up for and you don't yet. "Plan it" adds an idea to <a href={withBase('/admin/content-plan')}>Articles</a>.</p>
       <ul id="gap-table-body" class="s-rows"></ul>
       <p id="gap-empty" class="i-hint" hidden>Nothing here yet. It fills in after the first weekly check.</p>
     </section>
@@ -356,7 +356,7 @@ import { withBase } from '../../../lib/url';
       source_note: sourceNote,
     });
     if (error) {
-      window.alert('Could not add to content plan: ' + error.message);
+      window.alert('Could not add it to Articles: ' + error.message);
       button.disabled = false;
       return;
     }
