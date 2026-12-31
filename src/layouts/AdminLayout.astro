@@ -19,6 +19,8 @@ interface Props {
   title: string;
   // Today renders its own greeting instead of the page heading.
   hideTitle?: boolean;
+  // A screen opened from a tab (one page in the Page Builder) hides the tabs.
+  hideTabs?: boolean;
   current:
     | 'today'
     | 'marketing-plan'
@@ -40,6 +42,7 @@ interface Props {
     | 'emails'
     | 'blog'
     | 'content-business-info'
+    | 'content-pages'
     | 'content-page-copy'
     | 'content-page-text'
     | 'lead-magnets'
@@ -49,7 +52,7 @@ interface Props {
     | 'content-plan';
 }
 
-const { title, current, hideTitle = false } = Astro.props;
+const { title, current, hideTitle = false, hideTabs = false } = Astro.props;
 
 let practiceName = 'Your practice';
 let practiceColor = '#7fb19a';
@@ -147,7 +150,18 @@ const groups: { label?: string; items: NavItem[] }[] = [
     items: [
       // Website pages and Page text are one screen since phase 5 step 3
       // (2026-12-08); /admin/content/page-text/ redirects here.
-      { key: 'content-page-copy', label: 'Your website', href: '/admin/content/page-copy', icon: 'pages' },
+      // Two tabs since 12/31/2026: what to work on first, then every page. A
+      // counselor sees only their own page, so no tabs.
+      {
+        key: 'your-website',
+        label: 'Your website',
+        href: '/admin/content/pages',
+        icon: 'pages',
+        tabs: [
+          { key: 'content-pages', label: 'What to work on', href: '/admin/content/pages', searchLabel: 'Website pages to work on' },
+          { key: 'content-page-copy', label: 'All pages', href: '/admin/content/page-copy', searchLabel: 'All website pages' },
+        ],
+      },
       { key: 'review-program', label: 'Reviews', href: '/admin/review-program', icon: 'reviews' },
     ],
   },
@@ -197,7 +211,7 @@ const isHere = (item: NavItem) => item.key === current || !!item.tabs?.some((t) 
 const here = all.find(isHere);
 const pageHeading = here?.label ?? title;
 const crumbGroup = here?.group;
-const tabs = here?.tabs ?? null;
+const tabs = hideTabs ? null : (here?.tabs ?? null);
 // Search (⌘K) lists each tab by name too ("Psychology Today", "Free guides").
 const searchOnly = [
   ...all.flatMap((item) => (item.tabs ?? []).map((t) => ({ ...t, label: t.searchLabel ?? t.label, icon: item.icon, group: item.label }))),

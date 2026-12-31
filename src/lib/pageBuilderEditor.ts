@@ -42,6 +42,7 @@ import { optionsHtml } from '../designs/fieldChoices';
 import { initPageBlocksEditor, hasDesignedBlocks, isLegalPage, opensInPageBuilder } from './pageBlocksEditor';
 import { initRichTextEditor } from './richTextEditor';
 import { initPageWordHistory } from './pageWordHistory';
+import { initPageGuide, loadPageGuide, type PageGuideEditor } from './pageGuideEditor';
 
 interface PageRow {
   id: string; title: string; slug: string; page_type: string; status: string;
@@ -154,13 +155,14 @@ function initLegalEditor(page: PageRow, canEdit: boolean, userId: string) {
 
 async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   const root = $('pb-root');
-  const [{ data: page }, { data: draft }, { data: blockRows }, { data: siteRows }, { data: versions }, { data: biz }] = await Promise.all([
+  const [{ data: page }, { data: draft }, { data: blockRows }, { data: siteRows }, { data: versions }, { data: biz }, pageGuide] = await Promise.all([
     supabase.from('pages').select('id, title, slug, page_type, status, h1, meta_title, meta_description, focus_keyword, framework, layout, section_styles, topic_kind, created_in_builder, faqs, nav_order, nav_placement, footer_column, copy, area_served_name, location_reason, location_state').eq('id', pageId).maybeSingle<PageRow>(),
     supabase.from('page_drafts').select('*').eq('page_id', pageId).maybeSingle<DraftRow>(),
     supabase.from('content_blocks').select('block_key, value').eq('page_id', pageId),
     supabase.from('pages').select(SITE_PAGE_COLUMNS).neq('status', 'archived').neq('page_type', 'Blog Post').order('nav_order'),
     supabase.from('page_versions').select('id, published_at, framework').eq('page_id', pageId).order('published_at', { ascending: false }).limit(5),
     supabase.from('business').select('service_plan, content_permission_level, telephone, street_address, address_locality, opening_hours').limit(1).maybeSingle(),
+    loadPageGuide(pageId),
   ]);
   if (!page) { root.innerHTML = '<p class="i-muted">This page wasn\'t found.</p>'; return; }
   // Legal pages have no framework: they open for their one text only. `kind`
@@ -251,6 +253,10 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     ? `<details class="t-card pb-step pb-fold" id="${id}"><summary><h2>${esc(title)}</h2><span class="pb-now" id="${id}-now">Now: ${esc(now)}</span></summary>${body}</details>`
     : `<section class="t-card pb-step" id="${id}">${body}</section>`;
 
+  // The page's guide, when it slipped on Google (page_guides, 0112).
+  let guide: PageGuideEditor | null = null;
+  const sectionKeys = (s: FrameworkSection) => [...s.blocks.map((b) => b.key), ...(s.kind === 'faq' ? ['faqs'] : [])];
+
   root.innerHTML = `
     <div class="pb-head t-card">
       <div>
@@ -268,6 +274,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <button type="button" class="a-btn a-btn-primary" id="pb-publish"${legacy ? ' hidden' : ''}>Publish</button>
       </div>
     </div>
+    <section class="t-card pg-banner" id="pb-guide-banner" hidden></section>
     <div class="pb-grid">
       <div class="pb-main">
         <div ${wordsOnly ? 'hidden' : 'style="display: contents"'}>
@@ -294,7 +301,8 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
           <ol class="pb-sections" id="pb-sections"${legacy ? ' hidden' : ''}></ol>
         </section>
         <section class="t-card pb-step" id="faqs"${showsFaqs ? '' : ' hidden'}>
-          <h2>Common questions</h2>
+          <h2>Common questions<span id="pb-faqs-tag"></span></h2>
+          <div id="pb-faqs-advice"></div>
           <div id="pb-faqs-body"></div>
         </section>
         <section class="t-card pb-step" id="pb-google">
@@ -304,6 +312,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
         <div id="pb-history-slot"></div>
       </div>
       <aside class="pb-side">
+        <section class="t-card pg-panel" id="pb-guide" hidden></section>
         <section class="t-card pb-fw-only"${legacy ? ' hidden' : ''}>
           <h2>${esc(PROGRESS_TITLE)}</h2>
           <p class="i-hint">${esc(PROGRESS_HINT)}</p>
@@ -484,8 +493,10 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
           <span class="pb-num">${n}</span><span class="pb-sec-name">${esc(s.name)}</span>
           ${empty && s.required ? '<span class="pb-chip">Empty</span>' : ''}
           ${s.optional ? '<span class="pb-sec-does">Optional</span>' : ''}
+          ${guide?.tag(sectionKeys(s)) ?? ''}
         </button>
         ${open ? `<div class="pb-sec-body">
+          ${guide?.advice(sectionKeys(s)) ?? ''}
           ${s.id === 'top' ? topBody() : ''}
           ${note ? noteHtml(note) : ''}
           ${styleChoices(s, styles[s.id])}
@@ -821,7 +832,7 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     } else {
       $('pb-legacy-slot').append($('pb-legacy-editor'));
       const blocksEditor = initPageBlocksEditor({ canEdit: canEditWords });
-      void blocksEditor.open(page as never);
+      void blocksEditor.open(page as never).then(() => markOriginalSections());
       wordsEditor = blocksEditor;
     }
     initPageWordHistory({
@@ -937,13 +948,14 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   async function saveDraft(): Promise<boolean> {
     const { error } = await supabase.from('page_drafts').upsert(draftRow());
     if (error) { $('pb-status').textContent = `Couldn't save the draft: ${error.message}`; return false; }
-    state.dirty = false; $('pb-status').textContent = `Draft saved ${mdy(new Date().toISOString())}. Nothing on your live site has changed.`;
+    state.dirty = false; state.draftSavedAt = new Date().toISOString(); $('pb-status').textContent = `Draft saved ${mdy(new Date().toISOString())}. Nothing on your live site has changed.`;
     return true;
   }
   $('pb-save').addEventListener('click', () => void saveDraft());
   $('pb-publish').addEventListener('click', async () => {
     refreshSide();
     if (!canPublish(checks)) {
+      guide?.hide();
       triedPublish = true; refreshSide();
       $('pb-checks').scrollIntoView({ behavior: 'smooth' });
       $('pb-status').textContent = 'A few things are needed before this page can go live. They\'re marked in red under "Your progress".';
@@ -959,6 +971,8 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
     $('pb-status').textContent = rebuilt.ok ? 'Published. Your site updates in about 2 minutes.' : 'Published. The site didn\'t start updating; try Publish again in a minute.';
     page!.status = page!.status === 'placeholder' ? 'content-complete' : page!.status;
     page!.framework = state.framework;
+    state.draftSavedAt = null;
+    await guide?.published();
   });
   root.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-version]');
@@ -970,7 +984,54 @@ async function openPage(pageId: string, user: AdminUser, isOwnerish: boolean) {
   });
   window.addEventListener('beforeunload', (e) => { if (state.dirty || wordsEditor?.isDirty()) e.preventDefault(); });
 
+  // ---- The guide for a page that slipped: marks on the sections, both for
+  // framework sections (drawn in renderSections) and the original design's own.
+  const originalForm = () => document.querySelector<HTMLElement>('#pb-legacy-slot .pt-form:not([hidden])');
+  function markOriginalSections() {
+    if (!legacy || !guide) return;
+    originalForm()?.querySelectorAll<HTMLElement>('.pt-sec').forEach((sec) => {
+      const keys = [...sec.querySelectorAll<HTMLElement>('.pt-field')].map((f) => f.dataset.key!);
+      sec.querySelectorAll('.pg-tag, .pg-advice').forEach((n) => n.remove());
+      sec.querySelector('.pt-chev')!.insertAdjacentHTML('beforebegin', guide!.tag(keys));
+      sec.querySelector('.pt-sec-body')!.insertAdjacentHTML('afterbegin', guide!.advice(keys));
+    });
+  }
+  if (pageGuide) {
+    const sectionWith = (block: string) => fw().sections.find((s) => s.blocks.some((b) => b.key === block));
+    const originalField = (block: string) => originalForm()?.querySelector<HTMLElement>(`.pt-field[data-key="${CSS.escape(block)}"]`);
+    guide = initPageGuide(pageGuide, {
+      canWork: canEditWords && (user.role === 'agency' || !doneForYou),
+      weDoIt: user.role !== 'agency' && doneForYou,
+      has: (block) => (block === 'faqs' ? showsFaqs : legacy ? !!originalField(block) : !!sectionWith(block)),
+      go: (block) => {
+        if (block === 'faqs') { $('faqs').scrollIntoView({ behavior: 'smooth' }); return; }
+        if (legacy) {
+          const sec = originalField(block)?.closest<HTMLElement>('.pt-sec');
+          if (!sec) return;
+          if (!sec.classList.contains('is-open')) sec.querySelector<HTMLElement>('.pt-sec-head')!.click();
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        const s = sectionWith(block);
+        if (!s) return;
+        if (s.optional) state.enabled.add(s.id);
+        state.open = s.id;
+        renderSections();
+        document.getElementById(`pb-sec-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+      unpublished: () => (legacy ? !!wordsEditor?.isDirty() : state.dirty || !!state.draftSavedAt) || JSON.stringify(faqs) !== JSON.stringify(page!.faqs ?? []),
+      redraw: () => {
+        if (!guide) return;
+        $('pb-faqs-tag').innerHTML = guide.tag(['faqs']); $('pb-faqs-advice').innerHTML = guide.advice(['faqs']);
+        markOriginalSections();
+        if (!legacy) renderSections();
+      },
+    });
+    // Words saved straight to the live page (an original design, or the questions).
+    document.addEventListener('page-words-saved', () => void guide?.published());
+  }
   renderFrameworks(); renderLayouts(); renderSections(); renderGoogle(); renderFaqs(); refreshSide();
+  if (guide) { $('pb-faqs-tag').innerHTML = guide.tag(['faqs']); $('pb-faqs-advice').innerHTML = guide.advice(['faqs']); markOriginalSections(); }
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,6 +1189,10 @@ function initNewPage(user: AdminUser) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-try]'); if (!b) return;
     ($('pb-search') as HTMLInputElement).value = b.dataset.try!; searchTyped = true; void check(b.dataset.try!);
   });
+  // From "Create these pages": the name and search are filled in and checked.
+  const asked = new URLSearchParams(location.search);
+  if (asked.get('name')) { ($('pb-name') as HTMLInputElement).value = asked.get('name')!; nameTyped = true; ($('pb-slug') as HTMLInputElement).value = slugify(asked.get('name')!); }
+  if (asked.get('search')) { ($('pb-search') as HTMLInputElement).value = asked.get('search')!; searchTyped = true; void check(asked.get('search')!.trim()); }
   $('pb-create').addEventListener('click', async () => {
     const name = ($('pb-name') as HTMLInputElement).value.trim();
     const slug = ($('pb-slug') as HTMLInputElement).value.trim();
@@ -1142,6 +1207,8 @@ function initNewPage(user: AdminUser) {
       ...(place ? { p_place: val('pb-new-place'), p_state: val('pb-new-state'), p_reason: st.reason, p_local_fact: val('pb-new-fact') } : {}),
     });
     if (error) { $('pb-create-status').textContent = error.message; return; }
+    // The idea it came from now points at the page, so the list says "Finish it".
+    if (asked.get('idea')) await supabase.from('content_plan_items').update({ linked_page_id: data }).eq('id', asked.get('idea')!);
     location.href = withBase(`/admin/content/page-builder/?page=${data}`);
   });
 }

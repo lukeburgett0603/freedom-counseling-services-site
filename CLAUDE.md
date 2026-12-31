@@ -5411,3 +5411,30 @@ the Articles editor (`admin/blog.astro`) and the site build.
   file so the real deploy is never paused with it.
 - **A draft needs only a title.** Leaving with unsaved changes asks first.
 - "Today" is the practice's date, never UTC, which is tomorrow by evening.
+
+## Your website: "What to work on" and page guides (12/31/2026, migration 0112)
+
+"Your website" has two tabs for owners and TMC: **What to work on**
+(`admin/content/pages.astro`, opens first) and **All pages**
+(`page-copy.astro`). Counselors go straight to their own page. Audit and
+pictures: Counselor Marking Co./platform-ux/screens/pages-plan/.
+
+- **When a page slipped:** `_shared/searchSlips.ts` (3+ places below the
+  search's usual spot, which is frozen when the slip starts). Researched at 3
+  weeks, listed at 4. The growth agents keep a copy
+  (`tmc-growth-agents/scripts/sync-search-slips.mjs`): run it after a change.
+- **The list:** `src/lib/pageWork.ts`, pure, `npm run test:pages`. Fix these
+  (only pages whose guide is ready), Create these, Already planned, Fixed
+  waiting on Google, and one quiet line for dips.
+- **Guides:** `page_guides`. Only the assistant files them
+  (`agent_file_page_guide`); people change them only through
+  `page_guide_update()` (check a fix off, published, skip the rest). A page
+  becomes `fixed` once its changes are live, with a check 28 days later.
+- **In the Page Builder:** `src/lib/pageGuideEditor.ts` (banner, panel, "Change
+  this" / "Fixed" / "Leave as is"). Works for framework pages and original
+  designs. A fix's `block` is a block key, or `faqs`.
+- **Done for You:** the practice sees "We're fixing this" and no buttons.
+- **"Create it"** opens the new-page check with `?name=&search=&idea=` filled in.
+- The `search-drop` step now appears once per ready guide and opens it. Tracked
+  positions are no longer loaded for the steps.
+- `content-plan?pages=1` is only for counselors and connected sites.

@@ -4,8 +4,7 @@
 // Marketing plan page. (2026-12-06, next-marketing-step phases 1-4.)
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AdminUser } from './adminAuth';
-import { fetchRankHistory } from './seoInsights';
-import { loadStepData, localDay, CUSTOM_STEP_COLUMNS, type CustomStepRow, type RankRow, type StepFacts, type StepStatusRow } from './marketingSteps';
+import { loadStepData, localDay, CUSTOM_STEP_COLUMNS, type CustomStepRow, type StepFacts, type StepStatusRow } from './marketingSteps';
 
 export {
   localDay,
@@ -14,6 +13,8 @@ export {
   STEP_STATUS_COLUMNS,
   ARTICLE_COLUMNS,
   LINK_COLUMNS,
+  PAGE_GUIDE_COLUMNS,
+  type StepPageGuide,
   BUSINESS_STEP_COLUMNS,
   type StepCounselor,
   type StepInquiryCounts,
@@ -34,10 +35,7 @@ export async function loadStepFacts(
   user: AdminUser
 ): Promise<{ facts: StepFacts; status: Map<string, StepStatusRow>; custom: CustomStepRow[] }> {
   const counselorId = user.role === 'staff' && user.linked_counselor_page_id ? user.linked_counselor_page_id : null;
-  return loadStepData(supabase, {
-    counselorId,
-    rankRows: counselorId ? Promise.resolve([]) : fetchRankHistory<RankRow>(supabase, 8, 'target_keyword_id, position, checked_at'),
-  });
+  return loadStepData(supabase, { counselorId });
 }
 
 /** Saves what the practice did with a step (marketing_step_status, 0096). */

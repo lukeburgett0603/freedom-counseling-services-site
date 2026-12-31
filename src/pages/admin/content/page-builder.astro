@@ -4,14 +4,17 @@ import PageBlocksEditor from '../../../components/PageBlocksEditor.astro';
 import RichTextEditor from '../../../components/RichTextEditor.astro';
 ---
 
-<AdminLayout title="Page Builder | Admin" current="content-page-copy">
+<AdminLayout title="Page Builder | Admin" current="content-page-copy" hideTabs>
   <!--
     Page Builder (approved by Luke 12/26/2026; plan: Counselor Marking Co./
     page-builder/plan.md). ?page=<id> builds one page from a framework and a
     layout; ?new=1 creates a page after its search passes the check. All
     wiring is in src/lib/pageBuilderEditor.ts.
   -->
-  <p class="pb-back"><a class="a-link" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/admin/content/page-copy`}>Back to Your website</a></p>
+  <p class="pb-back">
+    <a class="a-link" id="pb-back-all" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/admin/content/page-copy`}>&larr; All pages</a>
+    <a class="a-link" id="pb-back-work" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/admin/content/pages`} hidden>&larr; What to work on</a>
+  </p>
   <div id="pb-root"><p class="i-muted">Loading...</p></div>
 
   <!-- A live page still on its original design (no framework yet): step 3
@@ -42,11 +45,46 @@ import RichTextEditor from '../../../components/RichTextEditor.astro';
 <script>
   import { initAdminAuth } from '../../../lib/adminAuth';
   import { initPageBuilder } from '../../../lib/pageBuilderEditor';
+  // Opened from "What to work on": the way back goes there.
+  const from = new URLSearchParams(location.search);
+  const fromWork = from.has('guide') || from.has('idea');
+  document.getElementById('pb-back-work')!.hidden = !fromWork;
+  document.getElementById('pb-back-all')!.hidden = fromWork;
   initAdminAuth((user) => initPageBuilder(user), { allowedRoles: ['owner', 'agency', 'staff'] });
 </script>
 
 <style is:global>
   .pb-back { margin: 0 0 12px; }
+  /* The guide for a page that slipped on Google (lib/pageGuideEditor.ts) */
+  .pg-banner { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 16px; }
+  .pg-banner[hidden], .pg-panel[hidden] { display: none; }
+  .pg-banner h2 { margin: 0 0 4px; font-size: 15px; color: var(--a-fg); }
+  .pg-banner p { margin: 0; color: var(--a-muted); font-size: 13.5px; }
+  .pg-banner .pg-note { margin-top: 6px; color: var(--a-fg); }
+  .pg-banner .a-btn { flex: none; }
+  .pb-grid.is-guided .pb-side > :not(.pg-panel), .pb-grid.is-guided #pb-step-framework, .pb-grid.is-guided #pb-step-layout { display: none; }
+  #pb-root:has(.is-guided) #pb-mode-banner { display: none; }
+  .pg-panel h3 { margin: 16px 0 4px; font-size: 12.5px; font-weight: 600; color: var(--a-fg2); }
+  .pg-panel p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+  .pg-panel > p:last-child { margin-top: 6px; font-size: 13px; }
+  .pg-fixes { list-style: none; margin: 0; padding: 0; }
+  .pg-fixes li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--a-line); }
+  .pg-fixes input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--a-good, #2f9e6b); }
+  .pg-fixes label { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.4; cursor: pointer; }
+  .pg-sure { display: block; margin: 1px 0 4px; font-size: 12px; color: var(--a-muted); }
+  .pg-starter { margin-top: 6px !important; padding: 8px 10px; border-radius: 8px; background: var(--a-raise); font-size: 13px !important; }
+  .pg-fixes .a-link { margin-top: 6px; font-size: 13px; }
+  .pg-starter small, .pg-advice small { display: block; margin-top: 2px; font-size: 12px; color: var(--a-muted); }
+  .pb-sec, #pb-legacy-slot .pt-sec, #faqs { scroll-margin-top: 64px; }
+  .pg-leave { list-style: disc; margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.5; }
+  .pg-tag { flex: none; margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--a-muted); }
+  .pg-tag.is-change { color: var(--a-warn); font-weight: 500; }
+  .pg-tag.is-done { color: var(--a-good); font-weight: 500; }
+  .pg-advice { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--a-accent-soft); font-size: 13.5px; line-height: 1.5; }
+  .pg-advice span { display: block; margin-top: 6px; }
+  /* The guide stays in view and scrolls on its own beside the sections. */
+  @media (min-width: 981px) { .pg-panel { max-height: calc(100vh - 110px); overflow-y: auto; overscroll-behavior: contain; } }
+  @media (max-width: 640px) { .pg-banner { flex-direction: column; align-items: flex-start; gap: 12px; } }
   /* Steps 1 and 2 on a page that's already live: folded, for a rebuild. */
   .pb-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
   .pb-fold > summary::-webkit-details-marker { display: none; }

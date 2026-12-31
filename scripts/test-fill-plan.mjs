@@ -85,7 +85,7 @@ const counselor = (id, availability_status = 'accepting') => ({ id, title: `${id
 const facts = (o = {}) => buildStepFacts({
   isCounselor: false, counselors: [counselor('Ana')], caseloads: [row('Ana', 20, 10)], partnerCount: 0,
   business: { lead_auto_reply_enabled: true, google_maps_url: 'x' }, lastReviewLog: null, articles: [{ id: 'a', title: 'Grief', status: 'idea', due_date: null, priority: null, created_at: '2026-01-01' }],
-  links: [], kwNames: new Map(), rankRows: [], inquiryCounts: { openWithoutNextStep: 0, clientsMissingSource: 0 }, today: '2026-12-17', ...o,
+  links: [], pageGuides: [], inquiryCounts: { openWithoutNextStep: 0, clientsMissingSource: 0 }, today: '2026-12-17', ...o,
 });
 const order = (f, status = new Map()) => rankSteps(libraryCandidates(f), status, f.today, f.band).map((c) => c.key);
 const basicsDone = new Map(['gbp-main-category', 'gbp-more-categories', 'gbp-basics', 'gbp-photos', 'listings', 'find-us-link', 'pt-profile@Ana'].map((k) => [k, { step_key: k, status: 'done', done_at: '2026-11-03T12:00:00Z', snoozed_until: null, counselor_page_id: null }]));

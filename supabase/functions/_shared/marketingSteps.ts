@@ -98,7 +98,8 @@ export type StepFacts = {
   lastReviewLog: string | null; // YYYY-MM-DD
   nextArticle: { id: string; title: string; status: string; due: string | null } | null;
   nextLink: { id: string; name: string; due: string | null } | null;
-  droppedSearches: { id: string; keyword: string; was: number; now: number | null; checkedOn: string; wasOn: string }[];
+  // Pages that slipped and stayed down, each with its guide ready (0112).
+  pageGuides: { id: string; pageId: string; page: string; search: string; usual: number; now: number | null; fixes: number }[];
   openWithoutNextStep: number;
   clientsMissingSource: number;
   // Done for You (0097): agency-owned steps show as "What we're doing".
@@ -655,26 +656,27 @@ export const STEP_LIBRARY: LibraryStep[] = [
     kind: 'data',
     tier: 2,
     impact: 4,
-    minutes: 20,
-    title: 'Keep your tracked searches on Google\'s first page',
+    minutes: 45,
+    title: 'Fix a page that slipped on Google',
     alert: true,
     dfy: 'agency',
-    weTitle: 'Watching your tracked searches on Google\'s first page',
-    why: 'Most people never look past the first page, so a drop costs visits. Most drops are small and easy to win back when caught early.',
+    weTitle: 'Fixing a page that slipped on Google',
+    why: 'Your page dropped and stayed down, so fewer people find it. We compared it with the pages above it and wrote you a guide.',
     howTo: [
-      'Open Search rankings and find the search.',
-      'Search it yourself and look at what now ranks above you: is it a newer page, a longer answer, or a directory?',
-      'Check your page for that search still loads and still answers the question in the first paragraph.',
-      'Leave the page\'s address and main heading as they are. Changing them can make a drop worse.',
-      'Note what you find. Rankings move week to week, so give a change a few weeks before judging it.',
+      'Open the page. Your guide sits beside it and marks the sections to change.',
+      'Work through the list, and check each one off. Leave the other sections as they are.',
+      'Publish your changes. Google usually takes a few weeks to notice, so we check again four weeks later.',
     ],
-    link: { href: '/admin/analytics/seo', text: 'Open Search rankings' },
+    link: { href: '/admin/content/pages', text: 'See which page' },
+    clearHint: 'Publish the changes in your guide.',
+    // Only once the page's guide is written (page_guides, 0112).
     open: (f) =>
-      f.droppedSearches.map((s) => ({
-        suffix: `${s.id}@${s.checkedOn}`,
-        title: `"${s.keyword}" fell off Google's first page`,
-        weTitle: `Looking into why "${s.keyword}" fell off Google's first page`,
-        why: `It was #${s.was} at the check on ${mdy(s.wasOn)} and is ${s.now ? `#${s.now}` : 'past the first page'} at the check on ${mdy(s.checkedOn)}. Most drops are small and easy to win back when caught early.`,
+      f.pageGuides.map((g) => ({
+        suffix: g.id,
+        title: `Fix your ${g.page} page: it slipped on Google`,
+        weTitle: `Fixing your ${g.page} page, which slipped on Google`,
+        why: `It was #${g.usual} for "${g.search}" and ${g.now ? `is now #${g.now}` : 'no longer shows in the first 100 results'}. Your guide has ${g.fixes === 1 ? 'one thing' : `${g.fixes} things`} to fix.`,
+        link: { href: `/admin/content/page-builder/?page=${g.pageId}&guide=1`, text: 'Fix this page' },
       })),
   },
   {
@@ -928,7 +930,7 @@ export function libraryCandidates(f: StepFacts): Candidate[] {
           owner: ownerOf(s, f),
           weTitle: weTitleOf(s, c, f, i),
           counselorPageId: c?.id ?? null,
-          done: s.kind === 'data' && s.key !== 'search-drop' ? 'auto' : 'manual',
+          done: s.kind === 'data' ? 'auto' : 'manual',
           clearHint: s.clearHint,
           canSkip: Boolean(s.canSkip) || s.kind === 'data',
           repeatDays: s.repeatFor ? s.repeatFor(f) : s.repeatDays,
@@ -1322,6 +1324,16 @@ export function rankChecks(rows: RankRow[], activeIds: Set<string>): Map<string,
   return checks;
 }
 
+/** A ready guide, with its page's name (page_guides, 0112). */
+export type StepPageGuide = {
+  id: string;
+  page_id: string;
+  searches: { search: string; usual: number; now: number | null }[];
+  guide: { fixes?: unknown[] } | null;
+  pages: { title: string } | null;
+};
+export const PAGE_GUIDE_COLUMNS = 'id, page_id, searches, guide, pages(title)';
+
 export type StepInput = {
   isCounselor: boolean;
   counselors: StepCounselor[]; // already limited to the login's scope
@@ -1338,8 +1350,7 @@ export type StepInput = {
   lastReviewLog: string | null;
   articles: { id: string; title: string; status: string; due_date: string | null; priority: string | null; created_at: string }[];
   links: { id: string; name: string; next_step_date: string | null; created_at: string }[];
-  kwNames: Map<string, string>;
-  rankRows: RankRow[];
+  pageGuides?: StepPageGuide[];
   // Name-free counts (0103 inquiry counts), so no inquiry rows are needed.
   inquiryCounts: StepInquiryCounts;
   today?: string;
@@ -1355,11 +1366,6 @@ export function buildStepFacts(i: StepInput): StepFacts {
       a.created_at.localeCompare(b.created_at)
   );
   const links = [...i.links].sort((a, b) => (a.next_step_date ?? '9999').localeCompare(b.next_step_date ?? '9999') || a.created_at.localeCompare(b.created_at));
-  const checks = rankChecks(i.rankRows, new Set(i.kwNames.keys()));
-  const droppedSearches = [...checks]
-    .filter(([, l]) => l.length === 2 && l[1].position != null && l[1].position <= 10 && (l[0].position == null || l[0].position > 10))
-    .map(([id, l]) => ({ id, keyword: i.kwNames.get(id) ?? 'A tracked search', was: l[1].position!, now: l[0].position, checkedOn: l[0].day, wasOn: l[1].day }))
-    .sort((a, b) => a.was - b.was);
   const totals = caseloadTotals(i.caseloads, i.counselors.map((c) => c.id));
   return {
     today: i.today ?? localDay(),
@@ -1386,7 +1392,15 @@ export function buildStepFacts(i: StepInput): StepFacts {
     lastReviewLog: i.lastReviewLog,
     nextArticle: articles[0] ? { id: articles[0].id, title: articles[0].title, status: articles[0].status, due: articles[0].due_date } : null,
     nextLink: links[0] ? { id: links[0].id, name: links[0].name, due: links[0].next_step_date } : null,
-    droppedSearches,
+    pageGuides: (i.pageGuides ?? []).filter((g) => g.searches?.[0]).map((g) => ({
+      id: g.id,
+      pageId: g.page_id,
+      page: g.pages?.title ?? 'website',
+      search: g.searches[0].search,
+      usual: g.searches[0].usual,
+      now: g.searches[0].now,
+      fixes: g.guide?.fixes?.length ?? 0,
+    })),
     openWithoutNextStep: i.inquiryCounts.openWithoutNextStep,
     clientsMissingSource: i.inquiryCounts.clientsMissingSource,
     servicePlan: i.business?.service_plan === 'done_for_you' ? 'done_for_you' : 'self_guided',
@@ -1412,8 +1426,7 @@ export const BUSINESS_STEP_COLUMNS = 'lead_auto_reply_enabled, google_maps_url, 
  * Loads everything the step library reads, with any supabase-js client (the
  * admin's signed-in client, or the service role in an Edge Function). One
  * set of queries for Today's plan page and the weekly email.
- * `counselorId`: a counselor login (only their steps). `rankRows`: recent
- * rank checks (the admin uses fetchRankHistory; the email its own query).
+ * `counselorId`: a counselor login (only their steps).
  */
 export type StepInquiryCounts = { openWithoutNextStep: number; clientsMissingSource: number };
 
@@ -1438,7 +1451,7 @@ export async function loadStepInquiryCounts(db: any, counselorId: string | null)
 }
 
 // deno-lint-ignore no-explicit-any
-export async function loadStepData(db: any, o: { counselorId: string | null; rankRows: Promise<RankRow[]> }): Promise<{
+export async function loadStepData(db: any, o: { counselorId: string | null }): Promise<{
   facts: StepFacts;
   status: Map<string, StepStatusRow>;
   custom: CustomStepRow[];
@@ -1452,7 +1465,7 @@ export async function loadStepData(db: any, o: { counselorId: string | null; ran
     counselorQ = counselorQ.eq('id', o.counselorId);
     caseQ = caseQ.eq('counselor_page_id', o.counselorId);
   }
-  const [statusRes, counselorRes, caseRes, partnerRes, bizRes, reviewRes, articleRes, linkRes, kwRes, rankRows, inquiryCounts, customRes] = await Promise.all([
+  const [statusRes, counselorRes, caseRes, partnerRes, bizRes, reviewRes, articleRes, linkRes, guideRes, inquiryCounts, customRes] = await Promise.all([
     db.from('marketing_step_status').select(STEP_STATUS_COLUMNS).limit(5000),
     counselorQ,
     caseQ,
@@ -1461,8 +1474,7 @@ export async function loadStepData(db: any, o: { counselorId: string | null; ran
     isFull ? db.from('review_snapshots').select('recorded_on').order('recorded_on', { ascending: false }).limit(1) : none,
     isFull ? db.from('content_plan_items').select(ARTICLE_COLUMNS).in('status', ['idea', 'assigned']).limit(200) : none,
     isFull ? db.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200) : none,
-    isFull ? db.from('target_keywords').select('id, keyword').eq('status', 'active') : none,
-    isFull ? o.rankRows.catch(() => [] as RankRow[]) : Promise.resolve([] as RankRow[]),
+    isFull ? db.from('page_guides').select(PAGE_GUIDE_COLUMNS).eq('status', 'ready').order('created_at').limit(20) : none,
     loadStepInquiryCounts(db, o.counselorId),
     db.from('marketing_custom_steps').select(CUSTOM_STEP_COLUMNS).neq('status', 'archived').order('created_at').limit(500),
   ]);
@@ -1476,8 +1488,7 @@ export async function loadStepData(db: any, o: { counselorId: string | null; ran
     lastReviewLog: ((reviewRes.data ?? []) as { recorded_on: string }[])[0]?.recorded_on ?? null,
     articles: (articleRes.data ?? []) as StepInput['articles'],
     links: (linkRes.data ?? []) as StepInput['links'],
-    kwNames: new Map(((kwRes.data ?? []) as { id: string; keyword: string }[]).map((k) => [k.id, k.keyword])),
-    rankRows: rankRows as RankRow[],
+    pageGuides: (guideRes.data ?? []) as StepPageGuide[],
     inquiryCounts,
   });
   const status = new Map(((statusRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r]));

@@ -27,6 +27,8 @@ const FILES = [
   // Page Builder (12/26/2026): real terms are allowed there with an ⓘ note
   // (TERM_NOTES), but the rest of the rules still apply.
   join(ROOT, 'src/lib/pageBuilderEditor.ts'),
+  join(ROOT, 'src/lib/pageGuideEditor.ts'),
+  join(ROOT, 'src/lib/pageWork.ts'),
   join(ROOT, 'src/lib/pageChecks.ts'),
   join(ROOT, 'src/designs/frameworks.ts'),
   join(ROOT, 'src/designs/frameworkNotes.ts'),

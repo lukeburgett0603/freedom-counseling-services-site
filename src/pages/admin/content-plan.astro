@@ -339,9 +339,11 @@ try {
 
   let me: AdminUser;
   let isStaff = false;
-  // Website pages have their own list (?pages=1) until the Pages screen is
-  // built (Luke, 12/29/2026). They never show among the articles.
+  // Website pages never show among the articles (Luke, 12/29/2026). They're on
+  // Your website; only a counselor, or a practice whose website is built with
+  // its own website builder, has them here (?pages=1).
   let pagesMode = false;
+  const pagesHere = () => isStaff || connected;
   let items: PlanItem[] = [];
   let posts: Post[] = [];
   let sitePages: SitePage[] = [];
@@ -373,6 +375,9 @@ try {
   async function backToList() {
     if (!$('ar-write-view').classList.contains('hidden') && !(await leaveArticle())) return;
     renderList();
+    // Website pages are on Your website (What to work on); a counselor or a
+    // practice with its own website still sees theirs here.
+    if (pagesMode && !pagesHere()) { location.href = withBase('/admin/content/pages'); return; }
     show('ar-list-view', pagesMode ? '?pages=1' : '');
   }
 
@@ -486,7 +491,7 @@ try {
     const nothingNext = !g.next.length && !q
       ? `<section class="t-card t-empty"><b>Nothing to write right now.</b>${isStaff ? 'When the practice picks you to write something, it shows up here.' : g.ideas.length ? 'Pick an idea below and give it a writer or a date.' : 'Add an idea, or use "Plan it" on Search rankings to turn a search into one.'}</section>`
       : '';
-    const pagesLink = g.pages.length && !q ? `<p class="ar-pages">${plural(g.pages.length, 'website page')} to write or update. <button type="button" class="a-link" data-pages="on">See website pages</button></p>` : '';
+    const pagesLink = pagesHere() && g.pages.length && !q ? `<p class="ar-pages">${plural(g.pages.length, 'website page')} to write or update. <button type="button" class="a-link" data-pages="on">See website pages</button></p>` : '';
     $('ar-groups').innerHTML = nothingNext + html + pagesLink || '<section class="t-card t-empty"><b>Nothing matches.</b>Try a different search.</section>';
   }
 
@@ -1302,6 +1307,7 @@ try {
     practiceName = ((b.data as { display_name?: string } | null)?.display_name ?? '').trim();
     const ask = new URLSearchParams(location.search);
     pagesMode = ask.get('pages') === '1';
+    if (pagesMode && !pagesHere()) { location.replace(withBase('/admin/content/pages')); return; }
     renderList();
     const item = items.find((x) => x.id === (ask.get('write') ?? ask.get('plan')));
     const post = posts.find((x) => x.id === ask.get('article'));

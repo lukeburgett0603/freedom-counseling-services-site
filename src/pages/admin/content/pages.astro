@@ -1,0 +1,144 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+---
+
+<!--
+  "What to work on", the first tab of Your website (approved by Luke
+  12/31/2026; Counselor Marking Co./platform-ux/screens/pages-plan/).
+  Pages that slipped on Google and stayed down come first, each with a guide
+  (page_guides, migration 0112), then new pages to create, then fixed pages
+  waiting on Google. Sorting: src/lib/pageWork.ts.
+-->
+<AdminLayout title="What to work on | Admin" current="content-pages">
+  <p class="i-intro pw-intro">Which page to work on next, and what to do to it.</p>
+  <p id="pw-error" class="a-error" role="alert"></p>
+  <div id="pw-groups"><p class="i-muted">Loading...</p></div>
+  <p class="pw-dips" id="pw-dips" hidden></p>
+  <div id="pw-dip-list" hidden></div>
+</AdminLayout>
+
+<script>
+  import { supabase, initAdminAuth, type AdminUser } from '../../../lib/adminAuth';
+  import { fetchRankHistory } from '../../../lib/seoInsights';
+  import { opensInPageBuilder } from '../../../lib/pageBlocksEditor';
+  import { withBase } from '../../../lib/url';
+  import { placeText, sortPageWork, usDay, type PageGuide, type PageIdea, type RankRow, type WorkPage, type WorkSearch } from '../../../lib/pageWork';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+  const FIRST = 5;
+
+  type Row = { title: string; search?: string | null; line: string; tone?: string; sub?: string; side: string[]; action: string };
+  const row = (r: Row) => `<div class="pw-row">
+      <div><b>${esc(r.title)}</b>${r.search ? `<small>"${esc(r.search)}"</small>` : ''}</div>
+      <div><span class="iq-when ${r.tone ?? ''}">${esc(r.line)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>
+      <div>${r.side.filter(Boolean).map((s) => `<small>${s}</small>`).join('')}</div>
+      ${r.action}</div>`;
+  const button = (href: string, label: string, about: string, primary = false) => `<a class="a-btn i-btn${primary ? ' a-btn-primary' : ''}" href="${withBase(href)}" aria-label="${esc(`${label}: ${about}`)}">${label}</a>`;
+  const ours = (text: string) => `<span class="pw-ours">${text}</span>`;
+  const group = (id: string, heading: string, why: string, rows: string[]) => {
+    if (!rows.length) return '';
+    const more = rows.slice(FIRST);
+    return `<section class="t-card iq-group" id="group-${id}"><h2>${heading}<span class="t-aside">${plural(rows.length, 'page')}</span></h2><p class="iq-why">${why}</p>${rows.slice(0, FIRST).join('')}${more.length ? `<div hidden>${more.join('')}</div><button type="button" class="a-link iq-more" data-more>Show ${more.length} more</button>` : ''}</section>`;
+  };
+  const monthly = (n: number | null | undefined) => (n ? `About ${n.toLocaleString('en-US')} searches a month` : '');
+  const openPage = (p: WorkPage) => `/admin/content/${opensInPageBuilder(p) ? 'page-builder' : 'page-copy'}/?page=${p.id}`;
+
+  initAdminAuth(async (user: AdminUser) => {
+    const [guides, ideas, pages, searches, biz, ranks] = await Promise.all([
+      supabase.from('page_guides').select('*').neq('status', 'closed'),
+      supabase.from('content_plan_items').select('*').in('content_type', ['service_page', 'who_we_serve_page', 'update_existing_page']).neq('status', 'published'),
+      supabase.from('pages').select('id, title, slug, page_type, focus_keyword, status, framework').neq('page_type', 'Blog Post').neq('status', 'archived'),
+      supabase.from('target_keywords').select('id, keyword, search_volume').eq('status', 'active'),
+      supabase.from('business').select('service_plan').maybeSingle(),
+      fetchRankHistory<RankRow>(supabase, 140, 'id, target_keyword_id, position, checked_at, ranking_url').catch(() => null),
+    ]);
+    const error = guides.error ?? ideas.error ?? pages.error ?? searches.error ?? biz.error;
+    if (error || !ranks) {
+      $('pw-groups').innerHTML = '';
+      $('pw-error').textContent = `Could not load your pages: ${error?.message ?? 'the Google history did not load. Refresh this page to try again.'}`;
+      return;
+    }
+    const w = sortPageWork({ guides: guides.data as PageGuide[], ideas: ideas.data as PageIdea[], pages: pages.data as WorkPage[], searches: searches.data as WorkSearch[], ranks });
+    // Done for You: Therapy Marketing Co. does this work, so the practice sees it without buttons.
+    const weDoIt = user.role === 'owner' && biz.data?.service_plan === 'done_for_you';
+
+    const fix = w.fix.map(({ guide, page }) => {
+      const s = guide.searches[0];
+      const at = placeText(s.now, s.usual);
+      const left = (guide.guide.fixes?.length ?? 0) - guide.done_fixes.length;
+      const others = guide.searches.length - 1;
+      return row({
+        title: page.title, search: s.search, line: at.text, tone: at.tone,
+        sub: [guide.down_since && `Down since ${usDay(guide.down_since)}`, others && `${plural(others, 'other search', 'other searches')} slipped too`].filter(Boolean).join('. '),
+        side: [monthly(s.volume), guide.done_fixes.length ? (left ? `${plural(left, 'thing')} left to fix` : 'Ready to publish') : `${plural(left, 'thing')} to fix`],
+        action: weDoIt ? ours("We're fixing this") : button(`/admin/content/page-builder/?page=${page.id}&guide=1`, 'Fix this page', page.title, true),
+      });
+    });
+    const create = w.create.map(({ idea, now, tracked }) => {
+      const q = new URLSearchParams({ new: '1', idea: idea.id, name: idea.title, ...(idea.keyword ? { search: idea.keyword } : {}) });
+      return row({
+        title: idea.title, search: idea.keyword, line: now ? `#${now} on Google, with no page of its own` : tracked ? "You don't show up yet" : 'No page for this yet',
+        sub: idea.offered_by ?? '', side: [monthly(idea.search_volume)],
+        action: weDoIt ? ours("We're writing this") : button(`/admin/content/page-builder/?${q}`, 'Create it', idea.title),
+      });
+    });
+    const planned = w.planned.map(({ idea, page }) => row({
+      title: idea.title, search: idea.keyword, line: page?.status === 'placeholder' ? 'Started, not published yet' : 'A change to a page you have', sub: page && page.title !== idea.title ? page.title : '',
+      side: [monthly(idea.search_volume), weDoIt ? '' : `<a class="a-link" href="${withBase(`/admin/content-plan?plan=${idea.id}`)}" aria-label="${esc(`Details: ${idea.title}`)}">Details</a>`],
+      action: weDoIt ? ours("We're on it") : button(page ? openPage(page) : `/admin/content-plan?plan=${idea.id}`, page?.status === 'placeholder' ? 'Finish it' : 'Open', idea.title),
+    }));
+    const fixed = w.fixed.map(({ guide, page }) => {
+      const s = guide.searches[0];
+      return row({
+        title: page.title, search: s.search, line: `Fixed ${usDay(guide.fixed_at)}`, sub: s.now ? `#${s.now} at the last check` : 'Not showing at the last check',
+        side: [`We check it ${usDay(guide.check_on)}`], action: button(`/admin/content/page-builder/?page=${page.id}&guide=1`, 'Open', page.title),
+      });
+    });
+
+    const html = [
+      group('fix', 'Fix these pages', 'These slipped on Google and stayed down for about four weeks. Each one comes with a guide: what changed, and what to fix.', fix),
+      group('create', 'Create these pages', 'People near you search for these, and no page on your website answers them yet.', create),
+      group('planned', 'Already planned', 'Pages someone here started or planned to change.', planned),
+      group('fixed', 'Fixed, waiting on Google', 'Google takes a few weeks to notice a change. Leave these alone until we check them.', fixed),
+    ].join('');
+    const nothing = fix.length ? '' : `<section class="t-card t-empty"><b>No pages to fix right now.</b>${ranks.length ? 'We check where your pages show up on Google every week. A page comes here when it slips and stays down.' : 'Once we start tracking your searches, a page comes here when it slips on Google and stays down.'}</section>`;
+    $('pw-groups').innerHTML = nothing + html;
+
+    if (w.dips.length) {
+      const n = w.dips.length;
+      $('pw-dips').hidden = false;
+      $('pw-dips').innerHTML = `${n} ${fix.length ? 'more ' : ''}${n === 1 ? 'page has' : 'pages have'} dipped. Most dips fix themselves, so we're watching ${n === 1 ? 'it' : 'them'}. <button type="button" class="a-link" id="pw-see" aria-expanded="false" aria-controls="pw-dip-list">See ${n === 1 ? 'it' : 'them'}</button>`;
+      $('pw-dip-list').innerHTML = `<section class="t-card iq-group"><h2>Pages we're watching<span class="t-aside">${plural(n, 'page')}</span></h2><p class="iq-why">Nothing to do yet. Changing a page while Google is still settling can make a small dip worse.</p>${w.dips.map((d) => {
+        const at = placeText(d.now, d.usual);
+        return row({ title: d.page.title, search: d.search, line: at.text, sub: d.since ? `Since ${usDay(d.since)}` : '', side: [esc(d.reason ?? '')], action: '' });
+      }).join('')}</section>`;
+      $('pw-see').addEventListener('click', () => {
+        const list = $('pw-dip-list');
+        list.hidden = !list.hidden;
+        $('pw-see').textContent = list.hidden ? `See ${n === 1 ? 'it' : 'them'}` : 'Hide';
+        $('pw-see').setAttribute('aria-expanded', String(!list.hidden));
+      });
+    }
+    $('pw-groups').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-more]');
+      if (b) { (b.previousElementSibling as HTMLElement).hidden = false; b.remove(); }
+    });
+  }, { allowedRoles: ['owner', 'agency'] });
+</script>
+
+<style is:global>
+  .pw-intro { margin-top: -8px; }
+  .pw-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.35fr) minmax(0, 1fr) 124px; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--a-line); }
+  .pw-row b { display: block; font-weight: 500; }
+  .pw-row small { display: block; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+  .pw-row .i-btn { justify-content: center; }
+  .pw-ours { color: var(--a-muted); font-size: 13px; text-align: right; }
+  .pw-dips { margin: 4px 2px 14px; color: var(--a-muted); font-size: 13.5px; }
+  @media (max-width: 760px) {
+    .pw-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .pw-row .i-btn { margin-top: 4px; }
+    .pw-ours { text-align: left; }
+  }
+</style>

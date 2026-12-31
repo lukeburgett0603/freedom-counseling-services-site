@@ -26,7 +26,7 @@ import {
   type StepStatusRow,
   type Tier,
 } from './marketingSteps';
-import { buildStepFacts, localDay, loadCustomSteps, loadStepInquiryCounts, STEP_STATUS_COLUMNS, ARTICLE_COLUMNS, LINK_COLUMNS, type RankRow, type StepInput } from './stepFacts';
+import { buildStepFacts, localDay, loadCustomSteps, loadStepInquiryCounts, STEP_STATUS_COLUMNS, ARTICLE_COLUMNS, LINK_COLUMNS, PAGE_GUIDE_COLUMNS, type RankRow, type StepPageGuide, type StepInput } from './stepFacts';
 
 export type Lead = {
   id: string;
@@ -89,7 +89,7 @@ export async function loadToday(db: SupabaseClient, user: AdminUser): Promise<To
   const seasonKeys = touchesInSeason().map((t) => seasonalKey(t));
   const inquiryCountsP = loadStepInquiryCounts(db, isCounselor ? user.linked_counselor_page_id! : null);
   const fillP = loadFillPlanData(db, isCounselor ? user.linked_counselor_page_id! : null);
-  const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes, customSteps] = await Promise.all([
+  const [leadsRes, counselorsRes, caseRes, partnersRes, kwRes, rankRes, bizRes, healthRes, availRes, contactsRes, seasonRes, stepRes, reviewRes, articleRes, linkRes, guideRes, customSteps] = await Promise.all([
     leadsQuery,
     db.from('pages').select('id, title, availability_status, images, session_rate_usd').eq('page_type', 'Counselor Profile').neq('status', 'archived').order('title'),
     caseQuery,
@@ -124,6 +124,8 @@ export async function loadToday(db: SupabaseClient, user: AdminUser): Promise<To
     isFull
       ? db.from('link_opportunities').select(LINK_COLUMNS).in('status', ['todo', 'in_progress']).eq('owner_party', 'practice').limit(200)
       : Promise.resolve({ data: [] }),
+    // Pages that slipped on Google, each with its guide ready (0112).
+    isFull ? db.from('page_guides').select(PAGE_GUIDE_COLUMNS).eq('status', 'ready').order('created_at').limit(20) : Promise.resolve({ data: [] }),
     // Steps the agency or the assistant filed (0097).
     loadCustomSteps(db),
   ]);
@@ -158,8 +160,7 @@ export async function loadToday(db: SupabaseClient, user: AdminUser): Promise<To
       lastReviewLog: ((reviewRes.data ?? []) as { recorded_on: string }[])[0]?.recorded_on ?? null,
       articles: (articleRes.data ?? []) as StepInput['articles'],
       links: (linkRes.data ?? []) as StepInput['links'],
-      kwNames,
-      rankRows,
+      pageGuides: (guideRes.data ?? []) as unknown as StepPageGuide[],
       inquiryCounts: await inquiryCountsP,
     },
     stepStatus: new Map(((stepRes.data ?? []) as StepStatusRow[]).map((r) => [r.step_key, r])),

@@ -22,7 +22,7 @@
 // this goes to an inbox, and the admin is where client records live.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type { PartnerHealthRow } from '../_shared/partnerHealth.ts';
-import { loadStepData, weeklySteps, type RankRow } from '../_shared/marketingSteps.ts';
+import { loadStepData, weeklySteps } from '../_shared/marketingSteps.ts';
 import { buildFillPlan, loadFillPlanData, monthLine } from '../_shared/fillPlan.ts';
 import { composeDigest, type DigestPartner } from '../_shared/weeklyDigest.ts';
 import { currentProblems, type ConnectedSiteCheck } from '../_shared/connectedSite.ts';
@@ -100,16 +100,7 @@ Deno.serve(async (req: Request) => {
     db.from('inquiry_daily_counts').select('value').eq('metric', 'source_no_partner').in('dimension', REFERRAL_LEAD_SOURCES).gte('day', weekAgoDay).limit(1000),
     // The practice's step: same library and queries as Today (owner view).
     includeStep
-      ? loadStepData(db, {
-          counselorId: null,
-          rankRows: db
-            .from('keyword_rank_snapshots')
-            .select('target_keyword_id, position, checked_at')
-            .gte('checked_at', new Date(now.getTime() - 15 * DAY).toISOString())
-            .order('checked_at', { ascending: false })
-            .limit(1000)
-            .then((r: { data: RankRow[] | null }) => r.data ?? []),
-        })
+      ? loadStepData(db, { counselorId: null })
           .catch((e: unknown) => {
             console.error('send-partner-digest: step not loaded', e);
             return null;
