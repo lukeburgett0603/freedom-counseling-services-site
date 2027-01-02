@@ -1,0 +1,243 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+---
+
+<!--
+  "What to do", the second tab of Search rankings (approved by Luke
+  01/02/2027; Counselor Marking Co./platform-ux/screens/search-rankings/).
+  One row per page, in the order to work on them. Rules and groups:
+  src/lib/searchRankings.ts. A page with a guide opens it in the Page Builder.
+-->
+<AdminLayout title="What to do | Admin" current="analytics-seo-pages">
+  <p class="i-intro sr-intro">Your pages, in the order to work on them. Each one says what to change, what to leave alone, and why.</p>
+  <p id="sr-error" class="a-error" role="alert"></p>
+  <div id="sr-groups"><p class="i-muted">Loading...</p></div>
+</AdminLayout>
+
+<script>
+  import { supabase, initAdminAuth, type AdminUser } from '../../../lib/adminAuth';
+  import { opensInPageBuilder } from '../../../lib/pageBlocksEditor';
+  import { usDay, type PageGuide } from '../../../lib/pageWork';
+  import { linkFrom, pageRows, weeksNear, type PageGroup, type PageRow, type PageText } from '../../../lib/searchRankings';
+  import { esc, historyLine, loadSearchData, monthly, plural, spotBadge, type SearchData, type SitePage } from '../../../lib/searchRankingsView';
+  import { withBase } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const FIRST = 5;
+  let data: SearchData;
+  let weDoIt = false;
+  const rowsById = new Map<string, PageRow>();
+
+  const address = (p: { slug: string; page_type: string }) => (p.page_type === 'Homepage' ? '/' : `/${p.slug}/`);
+  const weeks = (n: number) => plural(n, 'week');
+
+  function rowHtml(r: PageRow, i: string): string {
+    rowsById.set(i, r);
+    const others = r.rows.length - 1;
+    const isGuide = r.kind === 'guide';
+    const label = r.kind === 'near' || r.kind === 'back' ? (weDoIt ? 'See details' : 'What to do') : 'See details';
+    const about = `aria-label="${esc(`${label}: ${r.page.title}`)}"`;
+    const action = isGuide
+      ? weDoIt
+        ? '<span class="sr-ours">We\'re fixing this</span>'
+        : `<a class="a-btn i-btn a-btn-primary" href="${withBase(`/admin/content/page-builder/?page=${r.page.id}&guide=1`)}" aria-label="${esc(`Open the guide: ${r.page.title}`)}">Open the guide</a>`
+      : `<button type="button" class="a-btn i-btn" data-open="${i}" data-label="${label}" aria-expanded="false" aria-controls="sr-open-${i}" ${about}>${label}</button>`;
+    return `<div class="sr-item"><div class="sr-row">
+        ${spotBadge(r.lead.now, r.tone === 'bad')}
+        <div class="sr-main"><b>${esc(r.page.title)}</b><small>"${esc(r.lead.search.keyword)}"</small>${others ? `<small>and ${plural(others, 'more search', 'more searches')}</small>` : ''}</div>
+        <div class="sr-say"><span class="iq-when ${r.tone}">${esc(r.say)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>
+        ${historyLine(r.lead.spots)}
+        <div class="sr-act">${action}</div>
+      </div>${isGuide ? '' : `<div class="sr-open" id="sr-open-${i}" hidden></div>`}</div>`;
+  }
+
+  function group(id: PageGroup, heading: string, why: string, list: PageRow[]): string {
+    if (!list.length) return '';
+    const html = list.map((r, n) => rowHtml(r, `${id}-${n}`));
+    const more = html.slice(FIRST);
+    return `<section class="t-card iq-group" id="group-${id}"><h2>${heading}<span class="t-aside">${plural(list.length, 'page')}</span></h2><p class="iq-why">${why}</p>${html.slice(0, FIRST).join('')}${more.length ? `<div hidden>${more.join('')}</div><button type="button" class="a-link iq-more" data-more>Show ${more.length} more</button>` : ''}</section>`;
+  }
+
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  function firstWhy(list: PageRow[]): string {
+    const slipped = list.filter((r) => r.kind === 'guide').length;
+    const near = list.length - slipped;
+    const say = (n: number) => ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] ?? String(n);
+    const a = slipped ? `${cap(say(slipped))} ${slipped === 1 ? 'page' : 'pages'} slipped and ${slipped === 1 ? 'has a guide' : 'have guides'} ready.` : '';
+    const b = near ? `${cap(say(near))} ${slipped ? '' : near === 1 ? 'page ' : 'pages '}${near === 1 ? 'is' : 'are'} close to page 1, where a little work goes furthest.` : '';
+    return [a, b].filter(Boolean).join(' ');
+  }
+
+  /* ---------------------------------------------------- One page, opened */
+
+  // The words on every page, loaded once, the first time a page needs links.
+  let texts: Promise<PageText[]> | null = null;
+  function loadTexts(): Promise<PageText[]> {
+    return (texts ??= (async () => {
+      const { data: pages, error } = await supabase.from('pages').select('id, title, slug, page_type, focus_keyword, status, category, copy, faqs').eq('status', 'content-complete');
+      if (error) throw error;
+      const words = new Map<string, string>();
+      for (let at = 0; ; at += 1000) {
+        const blocks = await supabase.from('content_blocks').select('page_id, value').order('page_id').order('block_key').range(at, at + 999);
+        if (blocks.error) throw blocks.error;
+        for (const b of blocks.data ?? []) words.set(b.page_id, `${words.get(b.page_id) ?? ''} ${JSON.stringify(b.value)}`);
+        if ((blocks.data ?? []).length < 1000) break;
+      }
+      return (pages ?? []).map((p) => ({ ...p, text: `${p.copy ?? ''} ${JSON.stringify(p.faqs ?? [])} ${words.get(p.id) ?? ''}` })) as PageText[];
+    })().catch((err) => { texts = null; throw err; }));
+  }
+
+  const editHref = (t: PageText) => {
+    if (t.page_type === 'Blog Post') return `/admin/content-plan?article=${t.id}`;
+    const page = data.pages.find((p) => p.id === t.id) as SitePage;
+    return `/admin/content/${opensInPageBuilder(page) ? 'page-builder' : 'page-copy'}/?page=${t.id}`;
+  };
+
+  function linkStep(r: PageRow, from: PageText[] | null): string {
+    if (data.connected) return '<li><b>Link to this page from two others.</b> Pick two pages on your website that talk about the same thing, and link a few words in each one to this page.</li>';
+    const copy = (text: string) => `<span class="sr-paste"><code>${esc(text)}</code><button type="button" class="a-btn i-btn" data-copy="${esc(text)}">Copy</button></span>`;
+    // Page Builder boxes take the link as typed; the article editor has a Link button.
+    const typed = (how: string) => `${how} The words in the square brackets become the link.${copy(`[${r.page.title}](${address(r.page)})`)}`;
+    const button = (how: string) => `${how}${copy(address(r.page))}`;
+    if (!from?.length) return `<li><b>Link to this page from two others.</b> Pick pages or articles that talk about the same thing, and add this to a paragraph where it helps the reader. In an article, use the Link button instead.${copy(`[${r.page.title}](${address(r.page)})`)}</li>`;
+    const places = from.map((t) => {
+      const name = `<a href="${withBase(editHref(t))}">${esc(t.title)}</a>`;
+      if (t.page_type === 'Blog Post') return `<li>Your article ${name}. ${button('Select a few words where it helps the reader, press Link, and paste this address.')}</li>`;
+      return `<li>Your page ${name}. ${editHref(t).includes('page-builder') ? typed('Paste this into a paragraph where it helps the reader.') : button('Select a few words where it helps the reader, press Link, and paste this address.')}</li>`;
+    });
+    return `<li><b>Link to this page from ${from.length === 1 ? 'another one' : 'two others'}.</b> ${from.length === 1 ? 'A good place:' : 'Good places:'}<ul>${places.join('')}</ul></li>`;
+  }
+
+  function details(r: PageRow, from: PageText[] | null): string {
+    const s = r.lead;
+    const near = weeksNear(s.spots);
+    const nearMe = /\bnear me\b/i.test(s.search.keyword) ? ' This is a "near me" search, so the spot changes with where the person is standing. Read it as a rough guide.' : '';
+    const links = `<a href="${withBase('/admin/links')}">Links and listings</a>`;
+    const block = (heading: string, body: string) => `<h3>${heading}</h3>${body}`;
+    const p = (text: string) => `<p>${text}</p>`;
+    let going = '', todo = '', leave = '', why = '';
+
+    if (r.kind === 'near') {
+      going = p(`This page is ${esc(r.say)}${near >= 3 ? `, and it has been on page 2 for at least ${weeks(near)}` : ''}. Most people only look at page 1.${nearMe}`);
+      todo = `<ol>${linkStep(r, from)}<li><b>Get one new link from another website.</b> Start with the next one on your ${links} page.</li><li><b>Give it four weeks.</b> Google takes time to notice.</li></ol>`;
+      leave = 'The headline, the Google title and the page address. Google already understands what this page is about.';
+      why = 'A link tells Google that a page matters. When a page is this close, a few good links are often the missing piece.';
+    } else if (r.kind === 'back') {
+      going = p(`Google shows this page, but on page ${Math.ceil(s.now! / 10)}, where few people look. Newer pages often start here and climb.${nearMe}`);
+      todo = `<ol><li><b>Read the page as someone looking for help.</b> It should say who it's for, what sessions are like, what they cost and how to start. Add whatever is missing.</li>${linkStep(r, from)}<li><b>Look again in a month or two.</b> Changing it every week makes it hard to tell what worked.</li></ol>`;
+      leave = 'The page address, and what the page is about. Starting over on either one means starting over with Google.';
+      why = 'Google moves a page up when it answers what people came to find out, and when other pages point to it.';
+    } else if (r.kind === 'page1') {
+      going = p(`${s.now === 1 ? 'This is the first result people see.' : s.now! <= 3 ? 'This page is one of the first three results, which get most of the clicks.' : `This page is on page 1, at #${s.now}.`} It's doing its job.${nearMe}`);
+      todo = p('Nothing right now. Spend your time on the pages above this one.');
+      leave = 'The headline, the Google title, the page address and the wording. It\'s fine to fix a fact, like a price or a name.';
+      why = 'Rewriting a page that works can cost you its spot. Google has to read it again from the start.';
+    } else if (r.kind === 'fixed') {
+      going = p(`The changes went live ${usDay(r.guide!.fixed_at)}.${r.guide!.check_on ? ` We check how it did on ${usDay(r.guide!.check_on)}.` : ''}`);
+      todo = p('Nothing until then.');
+      leave = 'The whole page. A second change now would hide whether the first one worked.';
+      why = 'Google usually takes a few weeks to notice a change.';
+    } else {
+      const since = s.slip ? ` since ${usDay(s.slip.since)}` : ' this week';
+      going = p(r.kind === 'slipped'
+        ? `For "${esc(s.search.keyword)}", this page has been lower${since}, and it has stayed down.${nearMe}`
+        : `For "${esc(s.search.keyword)}", this page has been lower${since}. Most small drops fix themselves.${nearMe}`);
+      todo = p(r.guide?.watch_reason
+        ? esc(r.guide.watch_reason)
+        : r.kind === 'slipped'
+          ? "Nothing yet. We compare a page with the ones above it before we suggest a change. If there's something to fix, the guide shows up here."
+          : 'Nothing yet. We check again every week.');
+      leave = 'The whole page, for now.';
+      why = 'Changing a page while Google is still settling can make a small drop worse, and you can\'t tell what helped.';
+    }
+    if (weDoIt && (r.kind === 'near' || r.kind === 'back')) todo = p("This part is our job on your plan, so there's nothing for you to change.");
+
+    const list = r.rows.map((x) => `<div class="sr-search"><span>"${esc(x.search.keyword)}"</span><span>${monthly(x.search.search_volume)}</span><span>${x.now === null ? 'Not found this week' : `<b>#${x.now}</b>`}${x.usual ? `, usually #${x.usual}` : ''}</span>${historyLine(x.spots)}</div>`).join('');
+    return `<div class="sr-two"><div>${block("What's going on", going)}${block('What to do', todo)}</div><div>${block('What to leave alone', p(leave))}${block('Why', p(why))}</div></div>
+      <h3>Every tracked search this page shows up for</h3>${list}`;
+  }
+
+  $('sr-groups').addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    const copy = t.closest<HTMLButtonElement>('[data-copy]');
+    if (copy) {
+      try { await navigator.clipboard.writeText(copy.dataset.copy!); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select and copy'; }
+      setTimeout(() => (copy.textContent = 'Copy'), 2000);
+      return;
+    }
+    const more = t.closest<HTMLElement>('[data-more]');
+    if (more) { (more.previousElementSibling as HTMLElement).hidden = false; more.remove(); return; }
+    const open = t.closest<HTMLButtonElement>('[data-open]');
+    if (!open) return;
+    const r = rowsById.get(open.dataset.open!)!;
+    const box = $(`sr-open-${open.dataset.open}`);
+    const show = box.hidden;
+    box.hidden = !show;
+    open.textContent = show ? 'Close' : open.dataset.label!;
+    open.setAttribute('aria-expanded', String(show));
+    open.setAttribute('aria-label', `${open.textContent}: ${r.page.title}`);
+    if (!show || box.dataset.ready) return;
+    const needsLinks = (r.kind === 'near' || r.kind === 'back') && !weDoIt && !data.connected;
+    box.innerHTML = needsLinks ? '<p class="i-muted">Loading...</p>' : details(r, null);
+    if (needsLinks) {
+      const from = await loadTexts().then((all) => linkFrom(r.page, all, data.town)).catch(() => null);
+      box.innerHTML = details(r, from);
+    }
+    box.dataset.ready = '1';
+  });
+
+  initAdminAuth(async (user: AdminUser) => {
+    try {
+      const [loaded, guides] = await Promise.all([loadSearchData(supabase), supabase.from('page_guides').select('*').neq('status', 'closed')]);
+      if (guides.error) throw guides.error;
+      data = loaded;
+      weDoIt = user.role === 'owner' && data.doneForYou;
+      if (weDoIt) document.querySelector('.sr-intro')!.textContent = 'Your pages, in the order we work on them. Each one says what\'s going on and why.';
+      const g = pageRows(data.rows, guides.data as PageGuide[]);
+      const html = [
+        group('first', weDoIt ? "We're working on these first" : 'Work on these first', firstWhy(g.first), g.first),
+        group('waiting', 'Leave these for now', "These moved down or were just fixed. We're watching them, and there's nothing to change yet.", g.waiting),
+        group('page1', 'On page 1', 'These are working, so leave their words alone.', g.page1),
+        group('back', 'Further back', weDoIt ? 'Newer pages often start here. These come after the ones above.' : 'Newer pages often start here. Work on these after the ones above.', g.back),
+      ].join('');
+      const none = g.first.length ? '' : `<section class="t-card t-empty"><b>${html ? 'Nothing to work on first right now.' : 'None of your pages show up yet.'}</b>${html ? 'No page has a guide waiting, and none is just off page 1.' : data.lastCheck ? 'Google can take a few months to show a new page. We check every week, and your pages appear here as they show up.' : 'Your pages appear here after the first weekly check.'}</section>`;
+      $('sr-groups').innerHTML = none + html;
+    } catch (err) {
+      console.error('search rankings: what to do', err);
+      $('sr-groups').innerHTML = '';
+      $('sr-error').textContent = "We couldn't load your pages. Reload the page to try again.";
+    }
+  }, { allowedRoles: ['owner', 'agency'] });
+</script>
+
+<style is:global>
+  .sr-intro { margin-top: -8px; }
+  .sr-item { border-top: 1px solid var(--a-line); }
+  .sr-row { display: grid; grid-template-columns: 44px minmax(0, 1.5fr) minmax(0, 1.15fr) 120px 128px; gap: 16px; align-items: center; padding: 13px 0; }
+  .sr-main b { display: block; font-weight: 500; }
+  .sr-main small, .sr-say small { display: block; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+  .sr-act { text-align: right; }
+  .sr-ours { color: var(--a-muted); font-size: 13px; }
+  .sr-open { margin: 0 0 16px 60px; padding: 18px 20px; border: 1px solid var(--a-line); border-radius: 12px; background: var(--a-raise); }
+  .sr-open h3 { margin: 16px 0 4px; color: var(--a-fg); font-size: 13.5px; font-weight: 600; }
+  .sr-two > div > h3:first-child { margin-top: 0; }
+  .sr-open p, .sr-open li { margin: 0; color: var(--a-fg2); font-size: 13.5px; line-height: 1.55; }
+  .sr-open li b { color: var(--a-fg); font-weight: 600; }
+  .sr-open ol { display: grid; gap: 8px; margin: 0; padding-left: 20px; list-style: decimal; }
+  .sr-open ul { display: grid; gap: 10px; margin: 6px 0 0; padding-left: 16px; list-style: disc; }
+  .sr-open li a, .sr-open p a { color: var(--a-fg); text-decoration: underline; text-underline-offset: 3px; }
+  .sr-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 28px; }
+  .sr-paste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .sr-paste code { padding: 6px 10px; border: 1px solid var(--a-line2); border-radius: 8px; background: var(--a-panel, transparent); font-size: 12.5px; overflow-wrap: anywhere; }
+  .sr-search { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 120px; gap: 14px; align-items: center; min-height: 42px; color: var(--a-fg2); font-size: 13px; }
+  .sr-search + .sr-search { border-top: 1px solid var(--a-line); }
+  @media (max-width: 760px) {
+    .sr-row { grid-template-columns: 44px minmax(0, 1fr); gap: 8px 14px; }
+    .sr-row > .s-spark, .sr-search > .s-spark { display: none; }
+    .sr-say, .sr-act { grid-column: 2; text-align: left; }
+    .sr-open { margin-left: 0; padding: 16px; }
+    .sr-two { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .sr-two > div + div > h3:first-child { margin-top: 16px; }
+    .sr-search { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; }
+  }
+</style>

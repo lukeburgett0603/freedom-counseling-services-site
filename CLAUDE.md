@@ -5459,3 +5459,30 @@ Co./platform-ux/screens/monthly-report/. It replaced TMC's monthly PDF.
   descriptions and wording, without notes or reasons); `report_items`, numbers
   the agents file through `agent_file_report_item()` (Google Maps changes, and
   where a page sits after an approved change). The screen writes the sentences.
+
+## Search rankings: three tabs (01/02/2027, no migration)
+
+Replaces the single screen from phase 3. Plan and pictures: Counselor Marking
+Co./`platform-ux/screens/search-rankings/`. Rules in `src/lib/searchRankings.ts`
+(`npm run test:rankings`), one shared load in `src/lib/searchRankingsView.ts`.
+
+- **Overview** (`analytics/seo`): the stat cards and every tracked search, best
+  spot first. The page named is the one Google usually shows, then the page
+  written for the search, then the page about the same topic
+  (`coveringPage`, built on `_shared/searchTargets.ts`). "No page yet" only
+  when none of those exist. Before this, only an exact main-search match
+  counted, which was wrong for 51 of Freedom's 76 searches; now 4.
+- "Slipped MM/DD/YYYY" only for a slip of 4 weeks or more (`searchSlips.ts`).
+  A search missing for one week says so and isn't "New" when it returns.
+- **What to do** (`analytics/seo-pages`): one row per page, each page in one
+  group. First: a guide that's ready, then spots 11 to 20. "Leave these for
+  now": slipped with no guide yet, dipped, or just fixed (same as "What to
+  work on"). Then page 1, then further back. Pages just off page 1 name up to
+  two of the practice's own pages to link from (`linkFrom`; page text loads
+  only when a row is opened).
+- **New searches** (`analytics/seo-new`): one row per topic that no page or
+  draft covers. "Create a page" opens the Page Builder's overlap check;
+  "Save as an article idea" adds to `content_plan_items`. "Plan it" is gone.
+- Done for You owners see "We're fixing this" and no steps. Connected sites
+  name pages from the addresses Google shows and get no "Create a page".
+- TMC's priority label is hidden from the list but still edited in the form.

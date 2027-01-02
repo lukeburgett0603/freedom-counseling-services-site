@@ -1,0 +1,121 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+---
+
+<!--
+  "New searches", the third tab of Search rankings (approved by Luke
+  01/02/2027). Only searches no page covers, so nobody writes a second page
+  that competes with the first. "Create a page" opens the Page Builder's
+  overlap check. Rules: newSearches() in src/lib/searchRankings.ts.
+-->
+<AdminLayout title="New searches | Admin" current="analytics-seo-new">
+  <p class="i-intro sr-intro">Searches you could go after next, and whether each one needs a page or an article.</p>
+  <p id="sn-error" class="a-error" role="alert"></p>
+  <div id="sn-groups"><p class="i-muted">Loading...</p></div>
+</AdminLayout>
+
+<script>
+  import { supabase, initAdminAuth, type AdminUser } from '../../../lib/adminAuth';
+  import { nameFor, newSearches } from '../../../lib/searchRankings';
+  import { placeWords } from '../../../../supabase/functions/_shared/searchTargets';
+  import { esc, loadSearchData, monthly, plural } from '../../../lib/searchRankingsView';
+  import { fetchLatestGapRows } from '../../../lib/seoInsights';
+  import { withBase } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const FIRST = 5;
+  const norm = (s: string | null) => (s ?? '').trim().toLowerCase();
+  type Idea = { id: string; title: string; keyword: string | null; target_keyword_id: string | null; content_type: string | null; linked_page_id: string | null; status: string };
+  type Item = { search: string; volume: number | null; trackedId: string | null; competitor: string | null };
+  const items: Item[] = [];
+
+  const saved = `<span class="sn-saved">Saved in <a class="a-link" href="${withBase('/admin/content-plan')}">Articles</a></span>`;
+  const row = (title: string, sub: string, action: string) => `<div class="sn-row"><div><b>${esc(title)}</b><small>${sub}</small></div><div class="sn-act">${action}</div></div>`;
+  const group = (id: string, heading: string, why: string, rows: string[], none: string) => {
+    const more = rows.slice(FIRST);
+    return `<section class="t-card iq-group" id="${id}"><h2>${heading}<span class="t-aside">${rows.length ? plural(rows.length, 'search', 'searches') : ''}</span></h2><p class="iq-why">${rows.length ? why : none}</p>${rows.slice(0, FIRST).join('')}${more.length ? `<div hidden>${more.join('')}</div><button type="button" class="a-link iq-more" data-more>Show ${more.length} more</button>` : ''}</section>`;
+  };
+  const saveButton = (item: Item, quiet = false) => {
+    const i = items.push(item) - 1;
+    return `<button type="button" class="${quiet ? 'a-link' : 'a-btn i-btn'}" data-save="${i}" aria-label="${esc(`Save as an article idea: ${item.search}`)}">${quiet ? 'or save as an article idea' : 'Save as an article idea'}</button>`;
+  };
+
+  $('sn-groups').addEventListener('click', async (e) => {
+    const more = (e.target as HTMLElement).closest<HTMLElement>('[data-more]');
+    if (more) { (more.previousElementSibling as HTMLElement).hidden = false; more.remove(); return; }
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-save]');
+    if (!b) return;
+    const item = items[Number(b.dataset.save)];
+    b.disabled = true;
+    $('sn-error').textContent = '';
+    const { error } = await supabase.from('content_plan_items').insert({
+      title: item.search, keyword: item.search, search_volume: item.volume, target_keyword_id: item.trackedId, content_type: 'blog_post',
+      source_note: item.competitor ? `${item.competitor} shows up for this search.` : null,
+    });
+    if (error) {
+      b.disabled = false;
+      $('sn-error').textContent = `We couldn't save "${item.search}". Try again.`;
+      return;
+    }
+    b.closest('.sn-act')!.innerHTML = saved;
+  });
+
+  initAdminAuth(async (user: AdminUser) => {
+    try {
+      const [data, gaps, ideas] = await Promise.all([
+        loadSearchData(supabase),
+        fetchLatestGapRows(supabase),
+        supabase.from('content_plan_items').select('id, title, keyword, target_keyword_id, content_type, linked_page_id, status'),
+      ]);
+      if (ideas.error) throw ideas.error;
+      const plan = (ideas.data ?? []) as Idea[];
+      const place = placeWords(data.town);
+      const found = newSearches({ rows: data.rows, gaps, pages: data.pages, ranks: data.ranks, town: data.town });
+      const weDoIt = user.role === 'owner' && data.doneForYou;
+      const planned = (search: string, id: string | null) => plan.find((i) => (id && i.target_keyword_id === id) || norm(i.keyword) === norm(search) || norm(i.title) === norm(search));
+      const isPage = (i: Idea) => ['service_page', 'who_we_serve_page'].includes(i.content_type ?? '');
+
+      const noPage = found.noPage.map(({ row: r, others }) => {
+        const s = r.search;
+        const idea = planned(s.keyword, s.id);
+        const sub = [monthly(s.search_volume), others.length ? `Also "${esc(others[0])}"${others.length > 1 ? ` and ${others.length - 1} more` : ''}` : ''].filter(Boolean).join(' · ');
+        if (idea && !isPage(idea)) return row(s.keyword, sub, saved);
+        if (weDoIt) return row(s.keyword, sub, '<span class="sn-saved">We handle new pages on your plan</span>');
+        const article = saveButton({ search: s.keyword, volume: s.search_volume, trackedId: s.id, competitor: null }, !data.connected);
+        // Their website builder holds the pages, so there is no page to create here.
+        if (data.connected) return row(s.keyword, sub, article);
+        const q = new URLSearchParams({ new: '1', name: idea?.title ?? nameFor(s.keyword, place), search: s.keyword, ...(idea ? { idea: idea.id } : {}) });
+        return row(s.keyword, sub, `<a class="a-btn i-btn" href="${withBase(`/admin/content/page-builder/?${q}`)}" aria-label="${esc(`Create a page: ${s.keyword}`)}">Create a page</a>${idea ? '' : article}`);
+      });
+      const others = found.others.map((g) => row(g.keyword, monthly(g.search_volume), planned(g.keyword, null) ? saved : saveButton({ search: g.keyword, volume: g.search_volume, trackedId: null, competitor: g.competitor_domain })));
+
+      $('sn-groups').innerHTML =
+        group('sn-pages', 'No page yet',
+          data.connected
+            ? "None of your pages are about these. If you offer one of them, add a page for it in your website builder. If it's more of a question people ask, write an article."
+            : 'None of your pages are about these. Create a page for the help you offer. If it\'s more of a question people ask, write an article instead.',
+          noPage, 'Every search we track for you has a page about it, or one being written.') +
+        group('sn-others', 'Searches other practices show up for', "A nearby practice shows up for these and you don't. None of your pages cover them, so an article is a good place to start.", others,
+          "Nothing new in the latest weekly check. We only list a search here when none of your pages cover it.");
+    } catch (err) {
+      console.error('new searches', err);
+      $('sn-groups').innerHTML = '';
+      $('sn-error').textContent = "We couldn't load this page. Reload it to try again.";
+    }
+  }, { allowedRoles: ['owner', 'agency'] });
+</script>
+
+<style is:global>
+  .sr-intro { margin-top: -8px; }
+  .sn-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--a-line); }
+  .sn-row b { display: block; font-weight: 500; }
+  .sn-row small { display: block; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; }
+  .sn-act { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+  .sn-act .a-link { font-size: 12.5px; }
+  .sn-saved { color: var(--a-muted); font-size: 13px; }
+  .sn-saved .a-link { font-size: inherit; }
+  @media (max-width: 760px) {
+    .sn-row { display: grid; gap: 8px; }
+    .sn-act { align-items: flex-start; }
+  }
+</style>

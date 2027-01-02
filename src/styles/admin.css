@@ -4251,6 +4251,14 @@ html.cmc-admin .hidden {
 .s-pos.s-p2 {
   color: var(--a-fg);
 }
+.s-pos.s-bad {
+  border-color: color-mix(in srgb, var(--a-bad) 40%, transparent);
+  background: color-mix(in srgb, var(--a-bad) 9%, transparent);
+  color: var(--a-bad);
+}
+.s-slip {
+  color: var(--a-bad);
+}
 .s-pos.s-none {
   color: var(--a-faint);
   border-style: dashed;

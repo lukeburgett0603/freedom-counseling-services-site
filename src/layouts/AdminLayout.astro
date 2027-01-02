@@ -33,6 +33,8 @@ interface Props {
     | 'analytics-blog'
     | 'analytics-gbp'
     | 'analytics-seo'
+    | 'analytics-seo-pages'
+    | 'analytics-seo-new'
     | 'crm'
     | 'referral-partners'
     | 'talks'
@@ -120,7 +122,14 @@ const groups: { label?: string; items: NavItem[] }[] = [
   {
     label: 'Get found',
     items: [
-      { key: 'analytics-seo', label: 'Search rankings', href: '/admin/analytics/seo', icon: 'rank' },
+      {
+        key: 'search-rankings', label: 'Search rankings', href: '/admin/analytics/seo', icon: 'rank',
+        tabs: [
+          { key: 'analytics-seo', label: 'Overview', href: '/admin/analytics/seo', searchLabel: 'Search rankings' },
+          { key: 'analytics-seo-pages', label: 'What to do', href: '/admin/analytics/seo-pages', searchLabel: 'Search rankings: what to do' },
+          { key: 'analytics-seo-new', label: 'New searches', href: '/admin/analytics/seo-new', searchLabel: 'New searches to go after' },
+        ],
+      },
       { key: 'analytics-traffic', label: 'Website traffic', href: '/admin/analytics/traffic', icon: 'traffic' },
       { key: 'analytics-gbp', label: 'Google profile', href: '/admin/analytics/gbp', icon: 'gbp' },
       {
