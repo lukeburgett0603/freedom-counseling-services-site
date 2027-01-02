@@ -14,6 +14,7 @@
     "check:schema": "node scripts/check-structured-data.mjs",
     "check:words": "node scripts/check-admin-words.mjs",
     "check:weight": "node scripts/check-page-weight.mjs",
+    "test:month": "node --experimental-strip-types --no-warnings scripts/test-month-work.mjs",
     "test:builder": "node --experimental-strip-types --no-warnings scripts/test-page-builder.mjs",
     "preview": "astro preview",
     "export:site": "node scripts/export-static-site.mjs",

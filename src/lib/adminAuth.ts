@@ -72,6 +72,7 @@ const ROLE_NAV_ACCESS: Record<AdminUser['role'], string[]> = {
     'marketing-plan',
     'analytics',
     'analytics-overview',
+    'analytics-work',
     'analytics-caseload',
     'analytics-leads',
     'analytics-referrals',
@@ -159,8 +160,10 @@ export function initAdminAuth(
   // too, on top of the static role-based list above — everyone else's
   // access to it is already role-based (owner/agency), so this only ever
   // adds, never removes.
-  function applyNavAccess(adminUser: AdminUser) {
+  function applyNavAccess(adminUser: AdminUser, doneForYou = false) {
     const allowed = new Set(ROLE_NAV_ACCESS[adminUser.role]);
+    // "What we found and did" (0113): the practice sees it on Done for You.
+    if (adminUser.role === 'owner' && doneForYou) allowed.add('analytics-work');
     if (adminUser.role === 'staff' && adminUser.linked_counselor_page_id) {
       allowed.add('counselor-settings');
       // Same page copy access an owner has, but only on Page Copy — never
@@ -271,6 +274,13 @@ export function initAdminAuth(
     hideAllViews();
     adminContent.style.display = '';
     applyNavAccess(adminUser);
+    // The plan is read only on the Monthly report, the one page where it
+    // changes the tabs. Results is always there, so nothing waits on this.
+    if (adminUser.role === 'owner' && document.querySelector('[data-tabbar] [data-nav-key="analytics-work"]')) {
+      void supabase.from('business').select('service_plan').maybeSingle().then(({ data }) => {
+        if (data?.service_plan === 'done_for_you') applyNavAccess(adminUser, true);
+      });
+    }
     // AdminLayout.astro's shell listens for this to fill in the account
     // menu and the Inquiries badge.
     window.dispatchEvent(new CustomEvent('admin:authed', { detail: adminUser }));

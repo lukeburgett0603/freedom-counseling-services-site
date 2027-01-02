@@ -25,6 +25,7 @@ interface Props {
     | 'today'
     | 'marketing-plan'
     | 'analytics-overview'
+    | 'analytics-work'
     | 'analytics-caseload'
     | 'analytics-leads'
     | 'analytics-referrals'
@@ -183,7 +184,14 @@ const groups: { label?: string; items: NavItem[] }[] = [
       { key: 'analytics-caseload', label: 'Caseload', href: '/admin/analytics/caseload', icon: 'caseload' },
       { key: 'analytics-leads', label: 'Inquiry trends', href: '/admin/analytics/leads', icon: 'trends' },
       { key: 'analytics-referrals', label: 'Referral report', href: '/admin/analytics/referrals', icon: 'partners' },
-      { key: 'analytics-overview', label: 'Monthly report', href: '/admin/analytics/overview', icon: 'report' },
+      {
+        key: 'monthly-report', label: 'Monthly report', href: '/admin/analytics/overview', icon: 'report',
+        tabs: [
+          { key: 'analytics-overview', label: 'Results', href: '/admin/analytics/overview', searchLabel: 'Monthly report: results' },
+          // Done for You only (adminAuth.ts shows it once it knows the plan).
+          { key: 'analytics-work', label: 'What we found and did', href: '/admin/analytics/work' },
+        ],
+      },
     ],
   },
 ];

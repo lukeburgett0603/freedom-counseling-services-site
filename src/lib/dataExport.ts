@@ -35,6 +35,7 @@ export const EXPORT_TABLES: { table: string; label: string }[] = [
   { table: 'lead_magnets', label: 'Free guides' },
   { table: 'lead_magnet_sequence_steps', label: 'Guide follow-up emails' },
   { table: 'page_guides', label: 'Guides for pages that slipped on Google' },
+  { table: 'report_items', label: 'Google Maps and after-a-change checks' },
   { table: 'content_plan_items', label: 'Content plan' },
   { table: 'content_suggestions', label: 'Content suggestions' },
   { table: 'target_keywords', label: 'Target searches' },

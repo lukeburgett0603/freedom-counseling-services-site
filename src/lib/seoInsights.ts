@@ -149,6 +149,19 @@ export async function fetchRankHistory<T = RankSnapshot>(supabase: SupabaseClien
   return since ? rowsSince<T>(supabase, 'keyword_rank_snapshots', columns, since) : [];
 }
 
+/** Ranking rows checked between two times, for looking back at one month. */
+export async function fetchRanksBetween<T = RankSnapshot>(supabase: SupabaseClient, from: string, to: string, columns = '*'): Promise<T[]> {
+  const rows: T[] = [];
+  for (let at = 0; ; at += PAGE) {
+    const { data, error } = await supabase.from('keyword_rank_snapshots').select(columns)
+      .gte('checked_at', from).lte('checked_at', to)
+      .order('checked_at', { ascending: false }).order('id', { ascending: true }).range(at, at + PAGE - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < PAGE) return rows;
+  }
+}
+
 /** Competitor-gap rows from the latest weekly run only (what the page shows). */
 export async function fetchLatestGapRows(supabase: SupabaseClient): Promise<GapSnapshot[]> {
   const since = await windowStart(supabase, 'keyword_gap_snapshots', 1);

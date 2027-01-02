@@ -1,0 +1,212 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { withBase } from '../../../lib/url';
+---
+
+<!--
+  "What we found and did": the second tab on Monthly report, for practices on
+  Done for You, and for TMC on every site (approved by Luke 01/02/2027;
+  Counselor Marking Co./platform-ux/screens/monthly-report/). One month at a
+  time: what the checks found, what got done and by whom, and what happened
+  after. The rules live in src/lib/monthWork.ts; migration 0113.
+  Counts and page names only, never anything about a client or an inquiry.
+-->
+<AdminLayout title="What we found and did | Admin" current="analytics-work">
+  <div class="w-top">
+    <p class="i-intro m-intro">What was checked, what slipped, what got done, and what happened after.</p>
+    <div class="i-inline w-months">
+      <button type="button" class="a-btn i-btn" id="w-prev" aria-label="Month before">&larr;</button>
+      <span class="w-month" id="w-month" aria-live="polite"></span>
+      <button type="button" class="a-btn i-btn" id="w-next" aria-label="Month after">&rarr;</button>
+      <button type="button" class="a-btn i-btn" id="w-print">Print</button>
+    </div>
+  </div>
+  <p class="m-print-title" id="w-title"></p>
+  <p class="w-note" id="w-plan" hidden>Only you see this tab here. The practice sees it once it's on Done for You.</p>
+  <p id="w-error" class="a-error" role="alert"></p>
+  <div id="w-body"><p class="i-muted">Loading...</p></div>
+  <p class="w-note" id="w-next-steps" hidden>What to do next is on your <a class="a-link" href={withBase('/admin/marketing-plan')}>Marketing plan</a>.</p>
+</AdminLayout>
+
+<script>
+  import { supabase, initAdminAuth, type AdminUser } from '../../../lib/adminAuth';
+  import { practiceToday, usDate } from '../../../lib/articlePublishing';
+  import { planEntries } from '../../../lib/marketingSteps';
+  import { monthName, monthWork, shiftMonth, type ArticleRow, type ChangeRow, type DoneRow, type GuideRow, type IdeaRow, type MonthInput, type ReportItem, type WorkRow } from '../../../lib/monthWork';
+  import { fetchRanksBetween } from '../../../lib/seoInsights';
+  import { loadStepFacts } from '../../../lib/stepFacts';
+  import { withBase } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+  const FIRST = 3;
+  const DAY = 86_400_000;
+
+  const today = practiceToday();
+  const thisMonth = today.slice(0, 7);
+  let firstMonth = thisMonth;
+  let month = thisMonth;
+  type Fixed = Omit<MonthInput, 'month' | 'today' | 'ranks' | 'changes'>;
+  let fixed: Fixed;
+  let practice = '';
+
+  const row = (r: WorkRow) => `<div class="w-row">
+      <div class="w-day">${r.waiting ? 'Waiting' : usDate(r.day)}</div>
+      <div><b>${esc(r.title)}</b>${r.under ? `<small>${esc(r.under)}</small>` : ''}</div>
+      <div>${r.line ? `<span class="iq-when ${r.tone}">${esc(r.line)}</span>` : ''}${r.lineSub ? `<small>${esc(r.lineSub)}</small>` : ''}</div>
+      <div class="w-side">${esc(r.side)}</div>
+    </div>`;
+  const card = (id: string, heading: string, count: string, why: string, rows: WorkRow[], none: string, foot = '') => {
+    const more = rows.slice(FIRST);
+    return `<section class="t-card iq-group" id="${id}"><h2>${heading}<span class="t-aside">${rows.length ? count : ''}</span></h2><p class="iq-why">${why}</p>
+      ${rows.length ? rows.slice(0, FIRST).map(row).join('') : `<p class="w-none">${none}</p>`}
+      ${more.length ? `<div class="w-more" hidden>${more.map(row).join('')}</div><button type="button" class="a-link iq-more" data-more aria-expanded="false">Show ${more.length} more</button>` : ''}
+      ${foot}</section>`;
+  };
+  const kpi = (label: string, n: number, note: string) => `<div class="t-kpi"><span class="t-lbl">${label}</span><span class="t-v a-num">${n.toLocaleString('en-US')}</span><span class="t-delta">${note}</span></div>`;
+  const whoDid = (rows: DoneRow[]) => {
+    const us = rows.filter((r) => r.by === 'us').length;
+    const them = rows.filter((r) => r.by === 'practice').length;
+    return [us && `${us} by us`, them && `${them} by your practice`].filter(Boolean).join(', ') || (rows.length ? 'This month' : 'Nothing finished yet');
+  };
+
+  let asked = 0;
+  async function show() {
+    const mine = ++asked;
+    const current = month === thisMonth;
+    $('w-month').textContent = monthName(month);
+    $('w-title').textContent = `${practice}: what we found and did, ${monthName(month)}`;
+    ($('w-prev') as HTMLButtonElement).disabled = month <= firstMonth;
+    ($('w-next') as HTMLButtonElement).disabled = current;
+    $('w-error').textContent = '';
+    $('w-body').setAttribute('aria-busy', 'true');
+    try {
+      const start = Date.parse(`${month}-01T00:00:00Z`);
+      const end = Date.parse(`${shiftMonth(month, 1)}-01T00:00:00Z`);
+      const at = (ms: number) => new Date(ms).toISOString();
+      const [ranks, changes] = await Promise.all([
+        // A little either side: the week before says what moved, the week after says if it came back.
+        fetchRanksBetween<MonthInput['ranks'][number]>(supabase, at(start - 10 * DAY), at(end + 10 * DAY), 'target_keyword_id, position, checked_at'),
+        supabase.rpc('approved_page_changes', { p_from: at(start - 130 * DAY), p_to: at(end + DAY) }),
+      ]);
+      if (changes.error) throw changes.error;
+      if (mine !== asked) return; // someone moved on to another month
+      const w = monthWork({ ...fixed, month, today, ranks, changes: (changes.data ?? []) as ChangeRow[] });
+      const c = w.checked;
+      const total = c.up + c.same + c.down + c.unclear;
+      const waiting = w.after.filter((r) => r.waiting).length;
+      $('w-body').innerHTML = `<div class="m-kpis">
+          ${kpi('Google searches checked', w.searches, w.checks ? `Checked ${w.checks === 1 ? 'once' : `${w.checks} times`}${current ? ' so far' : ''}` : 'No checks yet')}
+          ${kpi('Pages that slipped', w.slipped, w.slipped ? 'And stayed down' : 'None found')}
+          ${kpi('Things done', w.done.length, whoDid(w.done))}
+          ${kpi('Earlier fixes checked', total, total ? [c.up && `${c.up} up`, c.same && `${c.same} the same`, c.down && `${c.down} down`, c.unclear && `${c.unclear} unclear`].filter(Boolean).join(', ') : waiting ? `${waiting} waiting on Google` : 'None were due')}
+        </div>
+        ${card('w-found', 'What we found', plural(w.found.length, 'thing'), 'What the weekly checks turned up, good or bad.', w.found, w.searches ? 'The checks ran and nothing new turned up.' : current ? 'Nothing yet this month.' : 'No checks were saved for this month.')}
+        ${card('w-done', 'What got done', plural(w.done.length, 'thing'), 'The work on your marketing this month, and who did it.', w.done, current ? 'Nothing finished yet this month.' : 'Nothing was finished this month.')}
+        ${card('w-after', 'What happened after', plural(w.after.length, 'fix', 'fixes'), 'We check each fix about four weeks later, because Google takes time to notice.', w.after, 'No earlier fixes were due for a check.', w.after.length ? '<p class="w-foot">Other things move Google results too, so a fix is never the only possible reason a page moved.</p>' : '')}`;
+      $('w-next-steps').hidden = false;
+    } catch (err) {
+      console.error('what we found and did', err);
+      if (mine !== asked) return;
+      $('w-body').innerHTML = '';
+      $('w-error').textContent = "We couldn't load this month. Reload the page to try again.";
+    } finally {
+      if (mine === asked) $('w-body').removeAttribute('aria-busy');
+    }
+  }
+
+  $('w-body').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-more]');
+    if (!b) return;
+    const rest = b.previousElementSibling as HTMLElement;
+    rest.hidden = !rest.hidden;
+    b.setAttribute('aria-expanded', String(!rest.hidden));
+    b.textContent = rest.hidden ? `Show ${rest.children.length} more` : 'Show fewer';
+  });
+  $('w-prev').addEventListener('click', () => { month = shiftMonth(month, -1); void show(); });
+  $('w-next').addEventListener('click', () => { month = shiftMonth(month, 1); void show(); });
+  $('w-print').addEventListener('click', () => window.print());
+
+  async function load(user: AdminUser) {
+    const business = await supabase.from('business').select('display_name, service_plan').maybeSingle();
+    if (user.role === 'owner' && business.data?.service_plan !== 'done_for_you') {
+      window.location.replace(withBase('/admin/analytics/overview'));
+      return;
+    }
+    practice = business.data?.display_name ?? 'Your practice';
+    $('w-plan').hidden = business.data?.service_plan === 'done_for_you';
+    try {
+      const [guides, ideas, items, articles, newPages, posts, links, talks, status, team, first, steps] = await Promise.all([
+        supabase.from('page_guides').select('*, pages(title)').limit(500),
+        supabase.from('content_plan_items').select('title, keyword, search_volume, offered_by, status, created_at').not('offered_by', 'is', null).limit(500),
+        supabase.from('report_items').select('kind, happened_on, search, was, now_at, place, suggestion_id').order('happened_on', { ascending: false }).limit(1000),
+        supabase.from('pages').select('title, date_published, author_name, created_by').eq('page_type', 'Blog Post').eq('status', 'content-complete').limit(1000),
+        supabase.from('pages').select('title, first_published_at').neq('page_type', 'Blog Post').not('first_published_at', 'is', null).limit(500),
+        supabase.from('google_post_log').select('posted_at, posted_by').order('posted_at', { ascending: false }).limit(1000),
+        supabase.from('link_opportunities').select('name, live_on, owner_party').eq('status', 'live').limit(1000),
+        supabase.from('talks').select('title, talk_date, place').eq('status', 'given').limit(500),
+        supabase.from('marketing_step_status').select('step_key, done_at, done_by').eq('status', 'done').limit(1000),
+        supabase.from('admin_users').select('id, role'),
+        supabase.from('keyword_rank_snapshots').select('checked_at').order('checked_at', { ascending: true }).limit(1),
+        loadStepFacts(supabase, user),
+      ]);
+      const bad = [guides, ideas, items, articles, newPages, posts, links, talks, status, team].find((r) => r.error);
+      if (bad?.error) throw bad.error;
+      // Steps that are already on this list as the thing itself (a post, a
+      // link, an article, a page fix), or that only mean "read this", stay out.
+      const SKIP = new Set(['gbp-post', 'next-link', 'next-article', 'search-drop', 'next-talk', 'monthly-report']);
+      const titles = new Map(planEntries(steps.facts, steps.status, today, steps.custom).filter((p) => !SKIP.has(p.libraryKey ?? '')).map((p) => [p.key, p.title]));
+      fixed = {
+        guides: (guides.data ?? []) as unknown as GuideRow[],
+        ideas: (ideas.data ?? []) as IdeaRow[],
+        items: (items.data ?? []) as ReportItem[],
+        articles: (articles.data ?? []) as ArticleRow[],
+        newPages: (newPages.data ?? []) as MonthInput['newPages'],
+        posts: (posts.data ?? []) as MonthInput['posts'],
+        links: (links.data ?? []) as MonthInput['links'],
+        talks: (talks.data ?? []) as MonthInput['talks'],
+        steps: (status.data ?? []).filter((s) => s.done_at && titles.has(s.step_key)).map((s) => ({ title: titles.get(s.step_key)!, done_at: s.done_at, done_by: s.done_by })),
+        roles: new Map((team.data ?? []).map((t) => [t.id, t.role])),
+      };
+      firstMonth = first.data?.[0]?.checked_at ? practiceToday(new Date(first.data[0].checked_at)).slice(0, 7) : thisMonth;
+      // The first days of a month have little to show, so start on the last full one.
+      if (Number(today.slice(8)) <= 7 && firstMonth < thisMonth) month = shiftMonth(thisMonth, -1);
+    } catch (err) {
+      console.error('what we found and did', err);
+      $('w-body').innerHTML = '';
+      $('w-error').textContent = "We couldn't load this page. Reload it to try again.";
+      return;
+    }
+    await show();
+  }
+
+  initAdminAuth(load, { allowedRoles: ['owner', 'agency'] });
+</script>
+
+<style is:global>
+  .w-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+  .w-months { flex-wrap: nowrap; }
+  .w-month { min-width: 124px; font-weight: 500; text-align: center; }
+  .w-months button:disabled { opacity: 0.45; cursor: default; }
+  #w-body[aria-busy] { opacity: 0.55; }
+  .w-row { display: grid; grid-template-columns: 86px minmax(0, 1.5fr) minmax(0, 1.35fr) 150px; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--a-line); }
+  .w-row b { display: block; font-weight: 500; }
+  .w-row small { display: block; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; }
+  .w-day { color: var(--a-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .w-side { color: var(--a-muted); font-size: 13px; text-align: right; }
+  .w-none { margin: 0; padding-top: 12px; border-top: 1px solid var(--a-line); color: var(--a-fg2); }
+  .w-foot { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--a-line); color: var(--a-muted); font-size: 12.5px; }
+  .w-note { margin: 4px 2px 14px; color: var(--a-muted); font-size: 13.5px; }
+  @media screen and (max-width: 760px) {
+    .w-top { flex-wrap: wrap; }
+    .w-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .w-side { text-align: left; }
+  }
+  @media print {
+    .w-top, .w-note, [data-more] { display: none !important; }
+    .w-more[hidden] { display: block !important; }
+    #w-body .iq-group h2, #w-body .iq-why { break-after: avoid; }
+    .w-row { grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1.35fr) 118px; gap: 12px; padding: 9px 0; break-inside: avoid; }
+  }
+</style>

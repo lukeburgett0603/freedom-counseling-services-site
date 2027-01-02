@@ -5438,3 +5438,24 @@ pictures: Counselor Marking Co./platform-ux/screens/pages-plan/.
 - The `search-drop` step now appears once per ready guide and opens it. Tracked
   positions are no longer loaded for the steps.
 - `content-plan?pages=1` is only for counselors and connected sites.
+
+## Monthly report: "What we found and did" (01/02/2027, migration 0113)
+
+A second tab on Monthly report (`admin/analytics/work.astro`), one month at a
+time. **Done for You owners only**, plus TMC on every site; `adminAuth.ts`
+adds the tab once it reads `business.service_plan`, and a Self-Guided owner
+who opens the address goes to Results. Plan and pictures: Counselor Marking
+Co./platform-ux/screens/monthly-report/. It replaced TMC's monthly PDF.
+
+- **Rules:** `src/lib/monthWork.ts`, pure, `npm run test:month`. Drops show as
+  plainly as wins; "up" and "down" both take 3 places; a fix is never said to
+  have caused a result; only work with a saved date is listed.
+- **A week many searches dipped:** 4 or more, and 1 in 7 of those compared.
+  "Nothing to fix" only when most came back the next week.
+- **Who did it** comes from a saved role. Nothing saved, no claim.
+- **Opens on last month** for the first 7 days of a month.
+- **0113:** `page_guides.fixed_by_role`; a slip filed again keeps its first
+  date; `approved_page_changes()` (the owner's read of approved titles,
+  descriptions and wording, without notes or reasons); `report_items`, numbers
+  the agents file through `agent_file_report_item()` (Google Maps changes, and
+  where a page sits after an approved change). The screen writes the sentences.
